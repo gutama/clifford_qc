@@ -1,10 +1,10 @@
 {
   "generator": {
     "path": "paper_weighted_precision/make_tables.py",
-    "sha256": "e17a7d62189564b5765e42a3fbd34c29420220859664990a44143ccb9c3e9e9b"
+    "sha256": "d43adb79e05c32ba9716ebb377146ce57b07c48d5082103fc21c385f63559181"
   },
   "outputs": {
-    "numbers.tex": "6600d79fb1dda12b105628619b8690089bd5ff0f8f8e8f4b8dd6b0548593dba8",
+    "numbers.tex": "aa0db17c157daa2407699686d9ff28dcfe45ab5d66a93e855004aa0d23316076",
     "p1_verdicts.tex": "5e2d91274200537c04e5f377ff744fbabd2ee8ea7e62321779182d04d9a125c5",
     "p2_and_width.tex": "15d0109990e53457897e1cd7d70978dfca4e5b2826e4d5e32c5ef9bfd65396af",
     "part_a_full.tex": "5fedd7a189bbf5d26b29a82440fd8bcb84582da08eeb25299f4f22c3aa060fe5",

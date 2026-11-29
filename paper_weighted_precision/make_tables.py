@@ -400,9 +400,9 @@ def render_numbers_macros(
     p2_si_k2 = next(c for c in p2_cells if c["arm"] == "si_k2")
     p2_ritz_k2 = next(c for c in p2_cells if c["arm"] == "ritz_si_k2")
 
+    # The manuscript cites no repository commit identifiers; the record's
+    # declaration commit is audited by check_weighted_precision.py instead.
     macros = {
-        "wpDeclCommitFull": record["declaration_commit"],
-        "wpDeclCommitShort": record["declaration_commit"][:7],
         "wpPythonVer": record["environment"]["python"],
         "wpNumpyVer": record["environment"]["numpy"],
         "wpScipyVer": record["environment"]["scipy"],
