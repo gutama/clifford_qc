@@ -41,3 +41,18 @@ bibtex manuscript
 pdflatex -halt-on-error -interaction=nonstopmode manuscript.tex
 pdflatex -halt-on-error -interaction=nonstopmode manuscript.tex
 ```
+
+## arXiv Package
+
+```bash
+python paper_weighted_precision/make_arxiv.py --check   # structure only, no TeX
+python paper_weighted_precision/make_arxiv.py           # build and verify
+```
+
+The full build refuses to run unless `check_manuscript.py` passes. It stages
+only the files the manuscript reads, plus the `.bbl`, and rebuilds them with
+`pdflatex` alone, without `references.bib`, as arXiv does. It then writes
+`arxiv/manuscript-arxiv.tar.gz`, a preview PDF, a SHA-256 `MANIFEST.txt`, and
+the plain-text `abstract.txt` for the submission form, with the generated
+number macros expanded. The `arxiv/` directory is a build product and is not
+versioned.

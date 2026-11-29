@@ -11,3 +11,6 @@
 manuscript.pdf
 manuscriptNotes.bib
 __pycache__/
+
+# The arXiv submission package, rebuilt by make_arxiv.py from committed sources.
+/arxiv/
