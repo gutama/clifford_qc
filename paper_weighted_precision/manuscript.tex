@@ -25,10 +25,17 @@
 \newcommand{\CZmax}{\mathrm{CZ}_{\max}}
 \newcommand{\tightcolumns}{\setlength{\tabcolsep}{3.5pt}}
 \newcommand{\compactcolumns}{\setlength{\tabcolsep}{2.4pt}}
+\usepackage{catchfile}
 \makeatletter
-% Use the primitive input inside alignments so booktabs' \noalign is legal
-% immediately after the final generated table row.
-\let\tableinput\@@input
+% Read each generated table fragment through LaTeX's own file lookup, which
+% also searches \input@path (the primitive \input does not, and arXiv's
+% compiler relies on it). The rows are caught into a macro inside a \noalign
+% between rows and then expanded as plain row tokens, so booktabs' \noalign
+% stays legal immediately after the final generated row.
+\newcommand{\tableinput}[1]{%
+  \noalign{\CatchFileDef{\wp@caughtrows}{#1}{}%
+    \global\let\wp@tablerows\wp@caughtrows}%
+  \wp@tablerows}
 \makeatother
 \renewcommand{\labelitemi}{\(\bullet\)}
 \raggedbottom

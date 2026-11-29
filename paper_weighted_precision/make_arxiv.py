@@ -17,7 +17,12 @@ three by building the submission the way arXiv will:
   3.  it rebuilds that staging tree with ``pdflatex`` alone, with no
       ``references.bib`` in reach, and compares the page count against the full
       local build, so a submission that compiles but drops its bibliography is
-      still a failure.
+      still a failure;
+  4.  it builds the staging tree once more under arXiv's file lookup, where
+      files are found through LaTeX's ``\\input@path`` and not the engine's
+      search path.  A raw primitive ``\\input`` of a relative path passes every
+      ordinary local build and is rejected there ("I can't find file"), so
+      this build must also match the plain one.
 
 It also writes the plain-text abstract for the submission form.  This abstract
 is assembled from generated ``\\wp...`` number macros; the web form takes text,
@@ -242,21 +247,58 @@ def manuscript_gate_problems() -> list[str]:
     return [f"manuscript gate: {error}" for error in errors]
 
 
-def _run(command: list[str], cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+def _run(command: list[str], cwd: Path,
+         env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True,
+                          env=env)
 
 
 def _pages(log: str) -> int | None:
-    match = re.search(r"Output written on .*? \((\d+) pages?", log)
+    # TeX wraps long output paths across lines, so let the name span them.
+    match = re.search(r"Output written on .*? \((\d+) pages?", log, re.S)
     return int(match.group(1)) if match else None
 
 
-def _typeset(directory: Path, *, bibtex: bool) -> tuple[int | None, str]:
+def _restricted_lookup_env() -> dict[str, str]:
+    """TeX's search path without the working directory.
+
+    arXiv's compiler finds the upload's files through LaTeX's ``\\input@path``
+    rather than through the engine's own search path: a file read by LaTeX's
+    ``\\input`` is found there, while the same relative name handed to the
+    primitive ``\\input`` is not ("I can't find file"). Dropping ``.`` from
+    TEXINPUTS, setting ``\\input@path`` to ``./`` and writing auxiliary files
+    to a separate ``-output-directory`` (which pdflatex searches first, so the
+    kernel can still re-read its own ``.aux``) reproduces that rejection
+    character for character, so the package is also built that way.
+    """
+    import os
+
+    value = _run(["kpsewhich", "-var-value=TEXINPUTS"], HERE).stdout.strip()
+    kept = [entry for entry in value.split(os.pathsep) if entry not in {".", ""}]
+    env = dict(os.environ)
+    env["TEXINPUTS"] = os.pathsep.join(kept)
+    return env
+
+
+def _output_dir(directory: Path, restricted_lookup: bool) -> Path:
+    """Where pdflatex writes: the build tree, or its ``out`` subdirectory."""
+    return directory / "out" if restricted_lookup else directory
+
+
+def _typeset(directory: Path, *, bibtex: bool,
+             restricted_lookup: bool = False) -> tuple[int | None, str]:
     """pdflatex three times (aux, bibliography and references, floats)."""
     log = ""
+    env = _restricted_lookup_env() if restricted_lookup else None
+    source = (["-output-directory", str(_output_dir(directory, restricted_lookup)),
+               "-jobname", STEM,
+               r"\makeatletter\def\input@path{{./}}\makeatother"
+               rf"\input{{./{STEM}.tex}}"]
+              if restricted_lookup else [f"{STEM}.tex"])
+    _output_dir(directory, restricted_lookup).mkdir(exist_ok=True)
     for index in range(3):
         done = _run(["pdflatex", "-interaction=nonstopmode",
-                     "-halt-on-error", f"{STEM}.tex"], directory)
+                     "-halt-on-error", *source], directory, env)
         log = done.stdout + done.stderr
         if done.returncode != 0:
             raise SystemExit(f"pdflatex failed in {directory}:\n" + log[-4000:])
@@ -316,6 +358,30 @@ def build(out: Path, *, keep_scratch: bool = False) -> int:
                 f"the staged package typesets {pages} pages against "
                 f"{reference_pages} for the full local build")
 
+        # The same build under arXiv's file lookup (see _restricted_lookup_env):
+        # every file must be reachable through LaTeX's search, not only the
+        # engine's, and the result must match the plain build page for page.
+        restricted = Path(scratch) / "restricted"
+        shutil.copytree(staged, restricted)
+        restricted_pages, restricted_log = _typeset(
+            restricted, bibtex=False, restricted_lookup=True)
+        if re.search(r"(Citation|Reference)\s+.*undefined", restricted_log):
+            raise SystemExit(
+                "the build under arXiv's file lookup leaves a citation or "
+                "cross-reference undefined")
+        if restricted_pages != pages:
+            raise SystemExit(
+                f"the build under arXiv's file lookup typesets "
+                f"{restricted_pages} pages against {pages}")
+        if shutil.which("pdftotext"):
+            texts = [_run(["pdftotext", str(pdf), "-"], HERE).stdout
+                     for pdf in (_output_dir(restricted, True) / f"{STEM}.pdf",
+                                 verify / f"{STEM}.pdf")]
+            if texts[0] != texts[1]:
+                raise SystemExit(
+                    "the build under arXiv's file lookup differs in text from "
+                    "the plain pdflatex-only build")
+
         out.mkdir(parents=True, exist_ok=True)
         archive = out / f"{STEM}-arxiv.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
@@ -334,7 +400,8 @@ def build(out: Path, *, keep_scratch: bool = False) -> int:
             shutil.copytree(staged, out / "package", dirs_exist_ok=True)
 
     print(f"{archive} ({archive.stat().st_size} bytes)")
-    print(f"  {len(shipped)} files, {pages} pages from pdflatex alone")
+    print(f"  {len(shipped)} files, {pages} pages from pdflatex alone, "
+          "identical under arXiv's file lookup")
     print(f"  abstract {len(abstract)} of {ABSTRACT_LIMIT} characters")
     return 0
 
