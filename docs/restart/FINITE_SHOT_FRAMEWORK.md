@@ -116,5 +116,8 @@ smokes only. Original 180-cell matrix replay still requires the original
 external seed records; those matrices cannot supply histogram covariance.
 
 See [REPRODUCING](../../REPRODUCING.md#finite-shot-estimator-framework-and-paired-prd-regeneration).
+The [development receipts](finite_shot_framework_smoke/README.md) retain
+three new paired cells and a separate naturally near-dependent H2O stress
+check; they are not a completed or preregistered validation campaign.
 The previous studies and negative decisions remain historical. No result
 from this implementation authorizes a hardware accuracy or cost claim.
