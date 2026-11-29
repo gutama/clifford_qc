@@ -7,6 +7,33 @@ find a campaign and its declaration, result and checks. The
 recorded numerical verification from strict replay. Commands and environments
 below are scoped to their individual records; they are not interchangeable.
 
+## Finite-shot estimator framework and paired PRD regeneration
+
+The opt-in sampled precision policy is documented in
+[`docs/restart/FINITE_SHOT_FRAMEWORK.md`](docs/restart/FINITE_SHOT_FRAMEWORK.md).
+It retains every compiled joint-shot receipt, reruns the nonlinear estimator
+and any declared sector control variates in the bootstrap, and offers a
+separately labelled conditional time-uniform full-span bound.
+
+The fresh paired PRD comparison uses the original frozen packet bases and
+180-cell grid, a different seed namespace, and one histogram cache per cell.
+Its policies and bootstrap budget are fixed in the linked producer. It is
+an exploratory regeneration, **not** a replay of missing original seed files
+or a confirmatory coverage result. Run on committed scientific sources;
+outputs are exclusive-create compressed records, outside the tracked archive.
+
+```bash
+python benchmarks/run_finite_shot_framework.py --output-directory work/finite-shot-framework
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_finite_shot_framework.py --output-directory work/finite-shot-framework \
+    --systems hubbard_2x2_u4 --shot-budgets 100000 --seeds 0 --execute
+```
+
+Omit the subset flags for the full new grid; expect substantially greater
+classical and storage costs for covariance and bootstrap on the wide H2O bank.
+For original matrix-only seed files use the existing `replay_pencil_estimators`
+tool instead. Do not overwrite old records or mark regenerated data as archived.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

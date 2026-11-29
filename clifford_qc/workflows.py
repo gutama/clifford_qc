@@ -279,6 +279,7 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
                        "The sampled Ritz energy is not a ground-state certificate or confidence interval."]
         tier = "finite_sample_empirical"
     elif path == "sampled_precision":
+        finite_shot = precision_config.estimation is not None
         run = provider.acquire_precision(precision_config, seed=seed, solve_options=options,
                                          delta=delta)
         failed = run.error is not None
@@ -289,7 +290,8 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
             seconds=run.inference_seconds, scope="reconstruction, rank margins, allocation, projected solves and any bootstrap")
         status = run.status
         residual = {"status": "not_computed", "value": None}
-        details = {"controller": "acquire_ritz_precision", "estimator": "raw_ritz",
+        details = {"controller": "acquire_finite_shot" if finite_shot else "acquire_ritz_precision",
+                   "estimator": precision_config.estimation.method if finite_shot else "raw_ritz",
                    "settings_identity": provider.circuit_identity,
                    "requests": run.requests, "looks": run.looks,
                    "observations": [{**_sampled_observation_details(o),
@@ -305,13 +307,27 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
             rank, condition, energies = solved.effective_rank, solved.condition_number, solved.energies
             resources = solved.resources
             details["schedule"] = acquired.schedule
-            uncertainty = {"status": "asymptotic_schedule_adjusted",
-                           "energy_interval": asdict(acquired.interval),
-                           "naive_energy_interval": asdict(acquired.naive_interval),
+            uncertainty = {"status": ("heuristic_whole_pipeline_bootstrap" if finite_shot
+                                      else "asymptotic_schedule_adjusted"),
+                           "energy_interval": (None if acquired.interval is None else asdict(acquired.interval)),
+                           "naive_energy_interval": (None if acquired.naive_interval is None else asdict(acquired.naive_interval)),
                            "bootstrap_interval": (None if acquired.bootstrap_interval is None
                                                   else asdict(acquired.bootstrap_interval)),
                            "root": precision_config.root, "certified": False,
                            "scope": "predeclared-look Gaussian delta method; bootstrap and rank guard are heuristic, not confidence sequences"}
+            if finite_shot:
+                if acquired.interval is None:
+                    uncertainty["status"] = "bootstrap_unavailable"
+                uncertainty["scope"] = ("whole-pipeline grouped bootstrap conditional on observed budgets; "
+                                        "rank gate and bootstrap remain heuristic")
+                uncertainty["confidence_sequence"] = acquired.confidence_sequence
+                details["reported_root_estimate"] = acquired.energy
+                details["uncorrected_energies"] = solved.energies
+                if acquired.control_variate is not None:
+                    details["control_variate"] = asdict(acquired.control_variate)
+                # Do not mix a corrected root with uncorrected roots into a
+                # pseudo-spectrum. Keep the original diagnostic spectrum above.
+                energies = (acquired.energy,)
         measurement = {"shots": run.confirmed_shots, "circuits": run.confirmed_circuits,
                        "seed": int(seed), "shots_scope": "confirmed observations across this acquisition only",
                        "physical_cost_complete": not unconfirmed,
@@ -322,6 +338,9 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
                        "Independent declared bank; full rank and statistical separation are required for a precision stop.",
                        "Adaptive pooled estimation, delta-method intervals and bootstrap diagnostics are not finite-sample certificates.",
                        "Schedule exhaustion does not meet the declared precision target; no full-space ground-state claim."]
+        if finite_shot:
+            assumptions.append("Nonlinear estimators use whole-pipeline resampling; fixed-vector allocation is a proxy. "
+                               "Sector correction is conditional on the explicitly declared preparation sector.")
         tier = "finite_sample_empirical"
     else:
         solved = solve_sector(provider, config=sector_config)
@@ -380,11 +399,17 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
         record["evidence"]["rank_stop"] = {"tier": "illustrative_model",
             "scope": "heuristic statistical cutoff margins on a declared independent bank; not a spectral certificate"}
         if not failed:
-            record["evidence"]["energy_interval"] = {"tier": "asymptotic_bound",
-                "scope": "Gaussian delta method with predeclared-look multiplicity adjustment; not finite-sample"}
+            if run.acquisition.interval is not None:
+                record["evidence"]["energy_interval"] = ({"tier": "finite_sample_empirical",
+                    "scope": "heuristic whole-pipeline bootstrap; conditional on observed budgets"} if finite_shot else
+                    {"tier": "asymptotic_bound", "scope": "Gaussian delta method with predeclared-look multiplicity adjustment; not finite-sample"})
             if run.acquisition.bootstrap_interval is not None:
                 record["evidence"]["bootstrap_interval"] = {"tier": "finite_sample_empirical",
                     "scope": "heuristic spread of grouped resamples conditional on the observed setting budgets"}
+            if finite_shot and run.acquisition.confidence_sequence is not None:
+                record["evidence"]["confidence_sequence"] = {"tier": "finite_sample_empirical",
+                    "scope": "conditional time-uniform Hoeffding/min-max bound on the full declared pencil; "
+                             "abstains without resolved overlap; assumes stationary IID unbiased bounded readouts"}
     from .evidence import validate_evidence
     validate_evidence(record)
     return WorkflowResult(record)

@@ -93,12 +93,19 @@ is asymptotic with a predeclared-look multiplicity adjustment, and bootstrap
 resampling conditions on the observed budgets. Neither is an anytime-valid
 confidence sequence, finite-sample certificate, or chemical accuracy claim.
 
-The raw Ritz estimator is supported with fixed numerical overlap cutoffs
+The default raw Ritz estimator is supported with fixed numerical overlap cutoffs
 (`tau_s`, `rel_tau`, `max_condition`, `norm_floor`). Sector control variate
 certification currently requires exact-reference information and is **not**
 silently enabled on this path. The frozen molecular studies with corrected
 estimators remain distinct, as does the independent-pilot finite-sample ratio
 consumer. The fixed-endpoint path is unchanged.
+
+For an opt-in corrected/nonlinear estimator, pass `estimation=FiniteShotPolicy(...)`
+to `PrecisionAcquisitionConfig`. This separate route reruns the entire policy
+in each grouped bootstrap and supports explicitly assumed preparation sectors
+without an exact-state oracle, plus a conditional time-uniform full-span bound.
+See [finite-shot framework](FINITE_SHOT_FRAMEWORK.md) for the options, scope and
+the distinction between the reported corrected root and the raw spectrum.
 
 `target_met` means the declared guards passed; `schedule_exhausted` returns a
 diagnostic estimate, not successful precision attainment; `failed` returns
