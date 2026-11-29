@@ -392,11 +392,23 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             return neyman_group_plan(shared.groups, cache, functional, count,
                        setting_keys=shared.acquisition_setting_keys) or uniform_group_plan(shared.groups, count)
         try:
-            rank_budget = ((budget+1)//2 if rank_proxy is not None and not look.get("rank_guard", {}).get("resolved")
+            # A time-uniform interval depends on every bank word, not just the
+            # current Ritz direction. Continue measuring every setting if the
+            # confidence guard is the only obstacle; otherwise reserve half
+            # for that guard and use the rest for the rank/energy proxies.
+            confidence_budget = 0
+            if policy.confidence_half_width is not None and not confidence_ok:
+                other_pass = (interval is not None and interval.std_error <= target
+                              and rank_ok and width_ok)
+                confidence_budget = budget if other_pass else (budget+1)//2
+                look["next_confidence_budget"] = confidence_budget
+            remaining = budget-confidence_budget
+            rank_budget = ((remaining+1)//2 if rank_proxy is not None and not look.get("rank_guard", {}).get("resolved")
                            else 0)
-            plan = plan_for(rank_proxy, rank_budget)
-            for code, count in plan_for(proxy, budget-rank_budget).items():
-                plan[code] = plan.get(code, 0)+count
+            plan = plan_for(None, confidence_budget)
+            for addition in (plan_for(rank_proxy, rank_budget), plan_for(proxy, remaining-rank_budget)):
+                for code, count in addition.items():
+                    plan[code] = plan.get(code, 0)+count
             shared.measure_plan(reference, plan, cache)
         except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
             raise AcquisitionError(f"look {index+1} acquisition failed: {exc}", cache=cache,

@@ -86,6 +86,9 @@ Set `confidence_half_width` to require the *entire* bound to lie within that
 distance of the reported point before `target_met`. This is not triggered by
 a small plug-in SE on a truncated or biased result. If omitted, the interval
 is only a diagnostic; the rank/bootstrap stop remains heuristic.
+While a required bound is unresolved, half the next budget (all of it if
+the other guards already pass) is assigned uniformly across settings so that
+word radii do not freeze on directions the Ritz proxy neglects.
 
 ## Fixed-data exploratory comparators
 

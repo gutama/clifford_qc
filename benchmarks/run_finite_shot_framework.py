@@ -88,7 +88,7 @@ def compare(session, cache, task):
                 if not np.all(np.isfinite(values)):
                     raise ValueError("nonfinite bootstrap")
                 row["bootstrap"] = {"seed": seed, "draws": values.tolist(), "intervals": {
-                    str(level): list(np.quantile(values, [(1-level)/2, (1+level)/2]))
+                    str(level): [float(v) for v in np.quantile(values, [(1-level)/2, (1+level)/2])]
                     for level in (.68, .95)}}
             except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
                 row["bootstrap_failure"] = f"{type(exc).__name__}: {exc}"
@@ -113,7 +113,16 @@ def execute(task, context, source):
     session.measure_plan(context["sampler"], context["plans"][task["shot_budget"]], cache)
     if cache.total_shots != task["shot_budget"]:
         raise ValueError("actual physical shots differ from the declared budget")
-    rows, partitioned, posterior = compare(session, cache, task)
+    groups = encode_groups(cache)
+    try:
+        rows, partitioned, posterior = compare(session, cache, task)
+    except Exception as exc:
+        # An unexpected inference failure still retains the measured data and
+        # counts against every arm, rather than losing a cell from the census.
+        error = f"{type(exc).__name__}: {exc}"
+        rows = [{"estimator": name, "status": "failed", "energy": None,
+                 "bootstrap": None, "error": error} for name in ARMS]
+        partitioned = posterior = {"status": "failed", "error": error}
     exact, span = context["exact_energy"], context["exact_packet_energy"]
     for row in rows:
         if row["status"] == "ok":
@@ -121,12 +130,13 @@ def execute(task, context, source):
                        span_error_mHa=1000*abs(row["energy"]-span),
                        below_ground=row["energy"] < exact-1e-9)
             if row["bootstrap"] is not None:
-                row["bootstrap"]["span_coverage"] = {k: a <= span <= b for k, (a, b)
+                row["bootstrap"]["span_coverage"] = {k: bool(a <= span <= b) for k, (a, b)
                                     in row["bootstrap"]["intervals"].items()}
     return {"schema": SCHEMA, "task": task, "source": source, "policy": policy(),
             "basis_sha256": context["basis_sha256"], "physical_shots": cache.total_shots,
             "circuits": cache.total_circuits, "exact_ground_energy": exact, "exact_span_energy": span,
-            "groups": encode_groups(cache), "arms": rows,
+            "groups": groups, "cache_n": cache.n, "pooling": cache.pooling,
+            "exact_kappa_s": context["basis_record"]["exact_kappa_S"], "arms": rows,
             "partitioned": partitioned, "posterior": posterior}
 
 

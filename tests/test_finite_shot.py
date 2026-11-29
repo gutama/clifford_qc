@@ -117,6 +117,8 @@ def test_confidence_guard_never_promotes_small_bootstrap_alone():
     assert run.status == "schedule_exhausted"
     assert run.confirmed_shots == 800*len(p.plan.settings)+6000
     assert all(not look["confidence_width_passed"] for look in run.looks)
+    assert run.looks[0]["next_confidence_budget"] == 1000
+    assert run.looks[1]["next_confidence_budget"] == 4000
 
 
 def test_bootstrap_failure_never_passes_stop_and_preserves_cost(monkeypatch):
