@@ -325,9 +325,15 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
                 details["uncorrected_energies"] = solved.energies
                 if acquired.control_variate is not None:
                     details["control_variate"] = asdict(acquired.control_variate)
-                # Do not mix a corrected root with uncorrected roots into a
-                # pseudo-spectrum. Keep the original diagnostic spectrum above.
-                energies = (acquired.energy,)
+                # Keep the index contract of every other path: energies[root]
+                # is the reported root. Without a correction the spectrum
+                # comes from one estimator and is reported whole. A corrected
+                # root is never mixed with uncorrected roots into a
+                # pseudo-spectrum: the others are null, and the uncorrected
+                # spectrum stays in method_details.
+                if acquired.control_variate is not None:
+                    energies = tuple(acquired.energy if i == precision_config.root else None
+                                     for i in range(len(solved.energies)))
         measurement = {"shots": run.confirmed_shots, "circuits": run.confirmed_circuits,
                        "seed": int(seed), "shots_scope": "confirmed observations across this acquisition only",
                        "physical_cost_complete": not unconfirmed,

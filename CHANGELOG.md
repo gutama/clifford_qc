@@ -17,7 +17,7 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 - **Opt-in corrected finite-shot acquisition.** A `FiniteShotPolicy` on
   `PrecisionAcquisitionConfig` runs repair, rotation or constrained-ratio
   estimators through the compiled sample-only workflow. It reruns the full
-  policy and optional sector-assumed control variates in grouped bootstrap
+  policy and, for the raw estimator, optional sector-assumed control variates in grouped bootstrap
   replicas, keeps rank and width guards, and provides an optional conservative
   time-uniform full-span bound under explicit IID readout assumptions. The
   legacy raw estimator and historical records retain their behavior. See

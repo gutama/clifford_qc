@@ -253,7 +253,7 @@ joint-shot settings, retains the observations and actual resource ledger, and
 can opt into the bootstrap-width guard. See the [unified workflow guide](docs/restart/UNIFIED_WORKFLOW.md).
 
 For nonlinear pencil repair, fixed rotation, constrained-ratio estimation,
-conditional sector control variates and a conservative anytime full-span
+conditional sector control variates (raw estimator) and a conservative anytime full-span
 interval, opt in with `FiniteShotPolicy` on the same config. See the
 [finite-shot estimator framework](docs/restart/FINITE_SHOT_FRAMEWORK.md).
 

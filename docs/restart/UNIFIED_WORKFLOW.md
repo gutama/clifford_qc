@@ -102,8 +102,8 @@ consumer. The fixed-endpoint path is unchanged.
 
 For an opt-in corrected/nonlinear estimator, pass `estimation=FiniteShotPolicy(...)`
 to `PrecisionAcquisitionConfig`. This separate route reruns the entire policy
-in each grouped bootstrap and supports explicitly assumed preparation sectors
-without an exact-state oracle, plus a conditional time-uniform full-span bound.
+in each grouped bootstrap and, for the raw estimator, supports explicitly
+assumed preparation sectors without an exact-state oracle, plus a conditional time-uniform full-span bound.
 See [finite-shot framework](FINITE_SHOT_FRAMEWORK.md) for the options, scope and
 the distinction between the reported corrected root and the raw spectrum.
 

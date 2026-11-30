@@ -96,7 +96,7 @@ this is raw Ritz transport, not a new corrected-estimator coverage study.
 
 The opt-in [finite-shot estimator framework](FINITE_SHOT_FRAMEWORK.md) extends
 the sampled-only workflow to nonlinear repair, fixed rotation and constrained
-ratio, whole-pipeline bootstrap, conditional sector shifts, and a conservative
+ratio, whole-pipeline bootstrap, conditional sector shifts (raw estimator), and a conservative
 time-uniform full-span interval. Fixed-data principal-block and trimmed
 Gaussian-posterior comparators and a fresh histogram-retaining PRD grid runner
 are also available. These implementations do not supersede earlier outcomes;

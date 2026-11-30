@@ -1,5 +1,6 @@
 """Measured-only estimator transport, conditional sector shifts and CS guards."""
 from dataclasses import replace
+import gzip
 
 import numpy as np
 import pytest
@@ -71,7 +72,7 @@ def test_conditional_sector_correction_and_workflow_report(monkeypatch):
     p, truth = fixture(conserving=True)
     monkeypatch.setattr(p.session, "exact_matrices", forbidden)
     monkeypatch.setattr("clifford_qc.subspace.symmetry_shifts._reference_density", forbidden)
-    policy = FiniteShotPolicy("repair", sector=SectorAssumption(1), confidence_delta=.05)
+    policy = FiniteShotPolicy("raw", sector=SectorAssumption(1), confidence_delta=.05)
     doc = run_workflow(p, path="sampled_precision", problem="number sector", unit="Ha",
                        precision_config=config(policy), seed=7, solve_options={"tau_s": .001}).as_dict()
     out = doc["outcome"]
@@ -84,6 +85,52 @@ def test_conditional_sector_correction_and_workflow_report(monkeypatch):
     assert out["uncertainty"]["energy_interval"]["evidence"] == "heuristic"
     assert not out["uncertainty"]["certified"]
     assert details["control_variate"]["raw_energy"] == details["uncorrected_energies"][0]
+    # The corrected root keeps its index; uncorrected roots are never mixed in.
+    assert len(out["energies"]) == len(details["uncorrected_energies"])
+    assert all(e is None for i, e in enumerate(out["energies"]) if i != out["uncertainty"]["root"])
+
+
+def test_sector_control_variates_require_the_raw_estimator():
+    for method, extra in (("repair", {}), ("rotation", {"angle": .05}),
+                          ("repair_rotation", {"angle": .05}),
+                          ("ratio", {"ratio_error_budget": 1.})):
+        with pytest.raises(ValueError, match="raw estimator"):
+            FiniteShotPolicy(method, sector=SectorAssumption(1), **extra)
+
+
+def test_excited_root_keeps_the_energies_index_contract():
+    p, _ = fixture()
+    doc = run_workflow(p, path="sampled_precision", problem="excited root", unit="Ha",
+                       precision_config=config(FiniteShotPolicy("repair"), root=1), seed=7,
+                       solve_options={"tau_s": .001}).as_dict()
+    out = doc["outcome"]
+    root = out["uncertainty"]["root"]
+    assert root == 1
+    assert out["energies"] == out["method_details"]["uncorrected_energies"]
+    assert out["energies"][root] == out["method_details"]["reported_root_estimate"]
+    assert out["energies"][0] <= out["energies"][root]
+
+
+@pytest.mark.parametrize("target, expected", [(10., [2000, 4000]), (1e-9, [1000, 2000])])
+def test_unresolved_rank_without_margin_functional_is_measured_uniformly(monkeypatch, target, expected):
+    """As in acquire_ritz: half of each round (all once the SE passes) goes to an
+    unresolved rank, uniformly when rank_margin returns no functional."""
+    import clifford_qc.subspace.finite_shot as fs
+
+    p, _ = fixture()
+    unresolved = {"required_rank": 2, "live_rank": 1, "resolved": False, "comparisons": [],
+                  "lower_margin": None, "weakest": None, "evidence": "heuristic"}
+    monkeypatch.setattr(fs, "rank_margin", lambda *args, **kwargs: (dict(unresolved), None))
+    uniform = []
+    real_uniform = fs.uniform_group_plan
+    monkeypatch.setattr(fs, "uniform_group_plan",
+                        lambda groups, count: uniform.append(count) or real_uniform(groups, count))
+    run = p.acquire_precision(config(FiniteShotPolicy("repair"), target_std_error=target), seed=19,
+                              solve_options={"tau_s": .001})
+    assert run.status == "schedule_exhausted"
+    assert [look["next_rank_budget"] for look in run.looks[:-1]] == expected
+    assert all(count in uniform for count in expected)
+    assert run.confirmed_shots == 800*len(p.plan.settings)+6000
 
 
 def test_sector_violation_and_policy_incompatibility_refuse_before_shots():
@@ -182,3 +229,44 @@ def test_comparison_receipt_retains_histograms_and_unconditional_denominators():
     summary = summarize([{"task": task, "arms": [good]}, {"task": task, "arms": [bad]}])[0]
     assert summary["failed"] == 1
     assert summary["span_coverage_all_cells"] == {"0.68": .5, "0.95": .5}
+
+
+def test_record_writes_are_whole_or_absent_and_never_overwrite(tmp_path, monkeypatch):
+    from benchmarks import run_finite_shot_framework as runner
+
+    output = tmp_path/"cell.json.gz"
+    runner.write_record(output, {"a": 1})
+    assert runner.load_record(output) == {"a": 1}
+    with pytest.raises(FileExistsError):
+        runner.write_record(output, {"a": 2})
+    assert runner.load_record(output) == {"a": 1}
+
+    def interrupt(descriptor):
+        raise KeyboardInterrupt
+    interrupted = tmp_path/"interrupted.json.gz"
+    monkeypatch.setattr(runner.os, "fsync", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        runner.write_record(interrupted, {"a": 3})
+    assert not interrupted.exists()
+    assert not list(tmp_path.glob("*.partial"))
+
+
+@pytest.mark.parametrize("content", [b"", gzip.compress(b'{"task": "complete"}', mtime=0)[:-6]])
+def test_resume_reports_an_unreadable_record(tmp_path, content):
+    from benchmarks import run_finite_shot_framework as runner
+
+    path = tmp_path/"cell.json.gz"
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match="cannot resume from unreadable record"):
+        runner.load_record(path)
+
+
+def test_source_guard_covers_every_imported_benchmark_module():
+    from benchmarks import run_finite_shot_framework as runner
+
+    files = runner.scientific_files()
+    for path in ("benchmarks/run_finite_shot_framework.py", "benchmarks/run_prd_case_finite_shot.py",
+                 "benchmarks/run_prd_case_paper_suite.py", "benchmarks/run_preconditioned_expansion.py",
+                 *runner.CONFIG_FILES):
+        assert path in files
+    assert not any(path.startswith("clifford_qc/") for path in files)

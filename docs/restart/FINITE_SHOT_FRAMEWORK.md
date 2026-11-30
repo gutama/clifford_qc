@@ -14,8 +14,9 @@ from clifford_qc.workflows import run_workflow
 
 # provider is an existing SampledProjectedProvider
 policy = FiniteShotPolicy("repair_rotation", angle=0.1, energy_scale=100.0,
-                          sector=SectorAssumption(n_electrons=4, sz=0),
                           confidence_delta=0.05)
+# Sector control variates are available with the raw estimator only:
+# FiniteShotPolicy("raw", sector=SectorAssumption(n_electrons=4, sz=0), ...)
 config = PrecisionAcquisitionConfig(
     200, (500 * len(provider.plan.settings), 1500 * len(provider.plan.settings)),
     target_std_error=0.0016, bootstrap_replicates=64,
@@ -24,7 +25,12 @@ result = run_workflow(provider, path="sampled_precision", problem="molecule",
                       unit="Ha", seed=20261129, precision_config=config)
 ```
 
-Remove `sector` if the preparation sector is not known. `SectorAssumption`
+`sector` applies to the `raw` estimator only. The shifts are fitted to the
+raw Ritz linearization `c^H(H - E S)c`, which is not the fluctuation of a
+repaired, rotated or ratio energy, so a fitted correction could add variance
+there; any other estimator refuses a sector before the first shot, as
+`bootstrap_ritz_samples` refuses control variates on a non-ordinary solve.
+Omit `sector` if the preparation sector is not known. `SectorAssumption`
 requires a caller-declared, fixed particle/spin sector and spin-orbital
 ordering. All shift operators are checked for Hermiticity and commutation of
 each charge with multipliers, H, and every bank generator; no density, exact
@@ -51,13 +57,18 @@ standard deviation (not trimmed spread) for the SE and schedule-adjusted
 width guards. It does not pretend the derivative of an unrepaired raw Ritz
 value is the derivative of a nonlinear estimator. The fixed-vector Ritz
 functional remains a shot-allocation proxy. The full measured raw overlap
-rank/margin guard stays in force; a failed measured solve may buy another
+rank/margin guard stays in force; as in the raw controller, an unresolved
+rank receives half of each round, or all of it once the energy guards pass,
+spent uniformly when no margin functional is available; a failed measured solve may buy another
 round, and a failed bootstrap prevents a precision stop. The terminal
 receipt never presents an interval computed by dropping failed draws. An
 exhausted solve may have a diagnostic point but no interval. Bootstrap
 intervals are empirical heuristics conditional on the observed budgets.
-The reported energy list contains only the requested, potentially corrected
-root; the uncorrected spectrum is separate metadata. All requested,
+The reported energy list keeps the index contract of every other path:
+`energies[root]` is the requested root. Without a sector correction it is
+the chosen estimator's full spectrum; with one, only the corrected requested
+root is reported and the other entries are null, so corrected and
+uncorrected roots never mix. The uncorrected spectrum is separate metadata. All requested,
 confirmed and unconfirmed shots and measured/replica solve attempts are
 retained under the existing workflow contract.
 

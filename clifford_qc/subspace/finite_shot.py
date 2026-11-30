@@ -90,8 +90,15 @@ class FiniteShotPolicy:
             _real(self.ratio_max_denominator_cv, "ratio_max_denominator_cv", positive=True)
         elif self.ratio_error_budget is not None or self.ratio_max_denominator_cv != 0.1:
             raise ValueError("ratio controls require the ratio estimator")
-        if self.sector is not None and not isinstance(self.sector, SectorAssumption):
-            raise TypeError("sector must be a SectorAssumption")
+        if self.sector is not None:
+            if not isinstance(self.sector, SectorAssumption):
+                raise TypeError("sector must be a SectorAssumption")
+            # The correction is fitted to the raw Ritz linearization
+            # c^H(H - E S)c, which is not the fluctuation of a repaired,
+            # rotated or ratio energy; bootstrap_ritz_samples refuses control
+            # variates on a non-ordinary solve for the same reason.
+            if self.method != "raw":
+                raise ValueError("sector control variates require the raw estimator")
         if self.confidence_delta is not None:
             if not 0 < _real(self.confidence_delta, "confidence_delta") < 1:
                 raise ValueError("confidence_delta must lie in (0,1)")
@@ -282,13 +289,15 @@ def acquire_finite_shot(shared, reference, config, options, delta):
         _real(config.max_bootstrap_half_width, "max_bootstrap_half_width", positive=True)
     from ..sampled_reference import nonnegative_integer
     seed = nonnegative_integer(config.bootstrap_seed, "bootstrap_seed")
+    if policy.method == "ratio" and config.root != 0:
+        raise ValueError("constrained ratio returns only the ground root")
+    # Reject an invalid request the same way whether or not SciPy is present;
+    # only a valid ratio request is then refused for the missing extra.
+    solver_options = policy.solver_options(options)
     if policy.method == "ratio":
-        if config.root != 0:
-            raise ValueError("constrained ratio returns only the ground root")
         import importlib.util
         if importlib.util.find_spec("scipy") is None:
             raise ValueError("constrained ratio requires the research extra (SciPy)")
-    solver_options = policy.solver_options(options)
     terms, certification = sector_terms(shared.bank, policy.sector)
     family = len(budgets)+1
     cache = shared.measure(reference, pilot)
@@ -350,8 +359,10 @@ def acquire_finite_shot(shared, reference, config, options, delta):
                     raise ValueError("nonfinite bootstrap spread")
                 # Preserve tails instead of trimming away failed or extreme
                 # replicas. This is a heuristic resampling interval, not CS.
-                radius = simultaneous_z_radius(sigma*sigma, delta, family)
-                single = simultaneous_z_radius(sigma*sigma, delta, 1)
+                # Scale the unit radius rather than squaring sigma, which
+                # would overflow for an extreme spread.
+                radius = simultaneous_z_radius(1.0, delta, family)*sigma
+                single = simultaneous_z_radius(1.0, delta, 1)*sigma
                 interval = Interval(energy, energy-radius, energy+radius, delta, HEURISTIC, sigma)
                 naive = Interval(energy, energy-single, energy+single, delta, HEURISTIC, sigma)
                 look.update(std_error=sigma, bootstrap_half_width=radius)
@@ -383,7 +394,9 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             break
         budget = budgets[index]
         # Nonlinear estimators lack the raw Ritz derivative. Treat this as a
-        # prioritization proxy; reserve half the budget for unresolved rank.
+        # prioritization proxy. As in acquire_ritz, an unresolved rank gets
+        # half the round, or all of it once the energy guards already pass,
+        # and a missing margin functional is spent uniformly, never dropped.
         def plan_for(functional, count):
             if not count:
                 return {}
@@ -403,8 +416,11 @@ def acquire_finite_shot(shared, reference, config, options, delta):
                 confidence_budget = budget if other_pass else (budget+1)//2
                 look["next_confidence_budget"] = confidence_budget
             remaining = budget-confidence_budget
-            rank_budget = ((remaining+1)//2 if rank_proxy is not None and not look.get("rank_guard", {}).get("resolved")
-                           else 0)
+            rank_budget = 0
+            if not look.get("rank_guard", {}).get("resolved"):
+                energy_ok = interval is not None and interval.std_error <= target and width_ok
+                rank_budget = remaining if energy_ok else (remaining+1)//2
+            look["next_rank_budget"] = rank_budget
             plan = plan_for(None, confidence_budget)
             for addition in (plan_for(rank_proxy, rank_budget), plan_for(proxy, remaining-rank_budget)):
                 for code, count in addition.items():

@@ -12,9 +12,11 @@ from collections import defaultdict
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
@@ -40,17 +42,76 @@ ARMS = {
 }
 
 
+CONFIG_FILES = ["benchmarks/configs/prd_case_paper_suite_v3.json",
+                "benchmarks/configs/prd_case_finite_shot_bases.json"]
+
+
+def scientific_files():
+    """This runner's local import closure outside the package, plus its configs.
+
+    The closure is the one CI uses to select gates, so every benchmark helper
+    that builds banks, plans or tasks (run_preconditioned_expansion,
+    run_prd_case_paper_suite, run_phase10_hybrid, ...) is covered without
+    being listed by hand. ``clifford_qc`` is guarded as a whole tree.
+    """
+    from benchmarks.ci_gates import dependencies
+
+    modules = dependencies(ROOT, [["benchmarks/run_finite_shot_framework.py"]])
+    return sorted(path for path in modules if not path.startswith("clifford_qc/")) + CONFIG_FILES
+
+
 def source_identity():
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
-    files = ["benchmarks/run_finite_shot_framework.py", "benchmarks/run_prd_case_finite_shot.py",
-             "benchmarks/configs/prd_case_paper_suite_v3.json",
-             "benchmarks/configs/prd_case_finite_shot_bases.json"]
+    files = scientific_files()
     if git("status", "--porcelain", "--untracked-files=all", "--", "clifford_qc", *files):
         raise ValueError("execute only on committed, unchanged scientific sources")
     return {"commit": git("rev-parse", "HEAD"), "package_tree": git("rev-parse", "HEAD:clifford_qc"),
             "sha256": {path: hashlib.sha256((ROOT/path).read_bytes()).hexdigest() for path in files},
             "python": sys.version, "numpy": np.__version__}
+
+
+def write_record(output: Path, record) -> None:
+    """Publish one per-cell record whole or not at all; never overwrite one.
+
+    The record is compressed and fsynced under a unique temporary name in the
+    same directory, then hard-linked to its final name, which fails if that
+    name already exists. An interruption therefore leaves at most a stray
+    ``*.partial`` file, never a truncated ``.json.gz`` that resume would read.
+    """
+    payload = gzip.compress(json.dumps(record, sort_keys=True, allow_nan=False).encode(), mtime=0)
+    descriptor, temporary = tempfile.mkstemp(dir=output.parent, prefix=output.name+".",
+                                             suffix=".partial")
+    temporary = Path(temporary)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, output)
+        except FileExistsError:
+            raise
+        except OSError:
+            # A filesystem without hard links: keep the never-overwrite rule
+            # with an explicit check (not atomic, but no partial file appears).
+            if output.exists():
+                raise FileExistsError(f"refusing to overwrite {output}") from None
+            os.rename(temporary, output)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def load_record(output: Path):
+    """Read a finished per-cell record, or explain why it cannot be resumed."""
+    try:
+        with gzip.open(output, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, EOFError, UnicodeDecodeError, ValueError) as exc:
+        raise ValueError(
+            f"cannot resume from unreadable record {output} ({type(exc).__name__}: {exc}); "
+            "it may be the remnant of an interrupted run by an earlier version of this "
+            "runner. Move it aside to recompute that cell.") from exc
 
 
 def policy():
@@ -189,8 +250,7 @@ def main(argv=None):
     for task in tasks:
         output = args.output_directory/(task["task_id"]+".json.gz")
         if output.exists():
-            with gzip.open(output, "rt", encoding="utf-8") as handle:
-                record = json.load(handle)
+            record = load_record(output)
             if (record.get("source") != source or record.get("task") != task
                     or record.get("policy") != policy()):
                 raise ValueError(f"refusing to resume incompatible record {output}")
@@ -200,10 +260,7 @@ def main(argv=None):
                 current = task["system"]
                 context = prd._prepare_system(current, manifest, frozen)
             record = execute(task, context, source)
-            # Exclusive creation, never rewrite previous observations.
-            payload = json.dumps(record, sort_keys=True, allow_nan=False).encode()
-            with output.open("xb") as handle:
-                handle.write(gzip.compress(payload, mtime=0))
+            write_record(output, record)
         summary.append({k: record[k] for k in ("task", "basis_sha256", "physical_shots", "arms", "partitioned", "posterior")})
         print(json.dumps({"task": task["task_id"], "statuses": {r["estimator"]: r["status"]
                          for r in record["arms"]}}), flush=True)

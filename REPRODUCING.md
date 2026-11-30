@@ -12,7 +12,7 @@ below are scoped to their individual records; they are not interchangeable.
 The opt-in sampled precision policy is documented in
 [`docs/restart/FINITE_SHOT_FRAMEWORK.md`](docs/restart/FINITE_SHOT_FRAMEWORK.md).
 It retains every compiled joint-shot receipt, reruns the nonlinear estimator
-and any declared sector control variates in the bootstrap, and offers a
+(and, for the raw estimator, any declared sector control variates) in the bootstrap, and offers a
 separately labelled conditional time-uniform full-span bound.
 
 The fresh paired PRD comparison uses the original frozen packet bases and

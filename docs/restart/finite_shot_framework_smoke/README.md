@@ -51,7 +51,10 @@ variates per look. The 1.6 mHa anytime-width constraint is never met. This
 is a stress check of abstention, not an operational FCI preparation or a
 prospectively selected molecular validation bank.
 
-Reproduce on the recorded source commit using one BLAS thread:
+Reproduce on the recorded source commit using one BLAS thread. Later code
+restricts sector control variates to the `raw` estimator and refuses the
+`repair` policy below before any shot; this record documents the earlier
+combination and is not rerun on current sources.
 
 ```python
 import numpy as np
