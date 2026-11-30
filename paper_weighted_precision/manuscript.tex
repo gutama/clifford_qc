@@ -25,15 +25,22 @@
 \newcommand{\CZmax}{\mathrm{CZ}_{\max}}
 \newcommand{\tightcolumns}{\setlength{\tabcolsep}{3.5pt}}
 \newcommand{\compactcolumns}{\setlength{\tabcolsep}{2.4pt}}
+\usepackage{catchfile}
 \makeatletter
-% Use the primitive input inside alignments so booktabs' \noalign is legal
-% immediately after the final generated table row.
-\let\tableinput\@@input
+% Read each generated table fragment through LaTeX's own file lookup, which
+% also searches \input@path (the primitive \input does not, and arXiv's
+% compiler relies on it). The rows are caught into a macro inside a \noalign
+% between rows and then expanded as plain row tokens, so booktabs' \noalign
+% stays legal immediately after the final generated row.
+\newcommand{\tableinput}[1]{%
+  \noalign{\CatchFileDef{\wp@caughtrows}{#1}{}%
+    \global\let\wp@tablerows\wp@caughtrows}%
+  \wp@tablerows}
 \makeatother
 \renewcommand{\labelitemi}{\(\bullet\)}
 \raggedbottom
 
-% Auto-generated numeric macros derived from the frozen Commit 2 record.
+% Auto-generated numeric macros derived from the frozen evaluation record.
 \input{tables/numbers.tex}
 
 \begin{document}
@@ -50,7 +57,7 @@ Bandung, Indonesia}
 \affiliation{Department of Engineering Physics, Institut Teknologi Bandung,
 Bandung, Indonesia}
 
-\date{November 22, 2026}
+\date{November 29, 2026}
 
 \begin{abstract}
 Quantum subspace eigensolvers must control the joint sampling uncertainty of
@@ -348,10 +355,9 @@ and stopping are nonlinear.
 \section{Preregistered Experimental Protocol}
 \label{sec:protocol}
 
-The complete protocol was frozen prior to evaluation in
-\path{docs/restart/weighted_precision_declaration.json} at commit
-\href{https://github.com/gutama/clifford_qc/commit/\wpDeclCommitFull}{\texttt{\wpDeclCommitShort}}
-(Commit~1), binding the SHA-256 digests of every
+The complete protocol was frozen prior to evaluation in the result-free
+declaration \path{docs/restart/weighted_precision_declaration.json},
+binding the SHA-256 digests of every
 tracked Python file under \texttt{clifford\_qc/} and \texttt{benchmarks/}, all
 four FCIDUMP files \cite{knowles1989fcidump}, historical anchor records, and
 the illustrative superconducting device card.  Development seed~\texttt{501}
@@ -366,7 +372,7 @@ deterministically from \texttt{seed\_root = \wpSeedRoot} via NumPy
 normalized overlap eigenvalue and cutoff (shown as \(\lambda_{\min}; \tau_S\)),
 Pauli word counts, and static
 Part~A compiled \texttt{graph\_state} plan metrics.  All numbers are generated
-from the committed Commit~2 record.}
+from the frozen evaluation record.}
 \label{tab:protocol_banks}
 \tightcolumns
 \small
@@ -493,7 +499,7 @@ controller fault or a confidence-interval miss.
 \section{Results}
 \label{sec:results}
 
-Execution at commit \texttt{\wpDeclCommitShort} produced
+Execution of the frozen declaration produced
 \path{docs/restart/weighted_precision_results.json.gz} containing all
 \wpTotalAcq{} acquisitions, \wpTotalShotsExact{} simulated physical shots
 (including \wpPilotShotsExact{} paid pilot shots), \wpMeasuredSolves{} measured
@@ -503,7 +509,7 @@ guards and \wpExhausted{}/\wpTotalAcq{} exhausted their schedule (all four in
 the opt-in \texttt{beh2\_8q} \texttt{si\_fc\_width} arm).  The independent
 checker verified every row, all four occupation-space anchors, all
 \wpNoisyAnchorCount{} independent infinite-shot noisy anchors, three full spot
-replays, and Git commit chronology.
+replays, and the declaration-before-record ordering of the version history.
 
 \subsection{P1a: Weighted SI versus unweighted LDF and setting-count paradox}
 \label{sec:results_p1a}
@@ -856,23 +862,24 @@ bias mitigation and test it on larger banks and measured hardware data.
 \section{Reproducibility and Provenance}
 \label{sec:reproducibility}
 
-The study enforces a strict two-commit separation in Git: the result-free
-declaration, runner, checker, and analysis code were merged at commit
-\href{https://github.com/gutama/clifford_qc/commit/\wpDeclCommitFull}{\texttt{\wpDeclCommitShort}},
-and the compressed evaluation artifact
-\path{docs/restart/weighted_precision_results.json.gz} was committed at
-\texttt{9f46913} after clean-worktree execution under Python~\wpPythonVer,
-NumPy~\wpNumpyVer, SciPy~\wpScipyVer, and single-threaded BLAS.  Routine CI
+The study enforces a strict two-stage separation in version control: the
+result-free declaration, runner, checker, and analysis code were merged
+before any evaluation, and the compressed evaluation artifact
+\path{docs/restart/weighted_precision_results.json.gz} was recorded
+separately afterwards, following clean-worktree execution under
+Python~\wpPythonVer, NumPy~\wpNumpyVer, SciPy~\wpScipyVer, and
+single-threaded BLAS.  Routine CI
 runs \path{benchmarks/check_weighted_precision.py} with
 \texttt{--verify-history} under
-that exact declared runtime, re-auditing Git ancestry, source digests, all
+that exact declared runtime, re-auditing the declaration-before-record
+ordering of the version history, the source digests, all
 \wpNoisyAnchorCount{} independent noisy anchors, and all \wpTotalAcq{}
 acquisition rows.  Every table, macro, and figure in this manuscript is
 generated programmatically from those frozen records and audited by
 \path{paper_weighted_precision/check_manuscript.py}.
 The frozen declaration, evaluation record, input files, and commands are
-available in the
-\href{https://github.com/gutama/clifford_qc/tree/9f469134b32c9fcb5f5053c4ee754b48acea4a10}{versioned repository}.
+available in the public repository at
+\url{https://github.com/gutama/clifford_qc}.
 The manuscript changes only presentation and analysis of that immutable
 record; they do not change any declared endpoint or rerun evaluation seeds.
 
@@ -932,6 +939,10 @@ Bank & Regime & Arm & Set.\ (\(\CZmax\)) & T/F & Mean (M) & \(E_\infty\) bias & 
 \bottomrule
 \end{tabular}}
 \end{table*}
+
+% Flush both full-page ledgers here so they print with Appendix A, before the
+% references, rather than splitting the bibliography or trailing after it.
+\clearpage
 
 \bibliographystyle{apsrev4-2}
 \bibliography{references}

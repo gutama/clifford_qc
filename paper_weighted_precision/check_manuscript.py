@@ -15,6 +15,8 @@ Checks:
      matches exact generator, source, and rendered-asset SHA-256 digests.
   9. Required preregistration provenance and negative-result caveats appear in
      manuscript.tex, with no unguarded overclaim phrases.
+ 10. No repository commit identifier (commit or tree link, commit-hash macro,
+     or bare Git object name) appears in manuscript.tex or tables/*.tex.
 
 Run ``python paper_weighted_precision/check_manuscript.py --self-test`` to also
 verify that synthetic defects are rejected.
@@ -38,6 +40,15 @@ from paper_weighted_precision import make_figures, make_tables  # noqa: E402
 
 TEX = HERE / "manuscript.tex"
 BIB = HERE / "references.bib"
+
+# A link to a commit or a commit's tree, a commit-hash macro, or a bare Git
+# object name (7-40 hex digits containing both a digit and a letter, so plain
+# seeds, counts and words are not matched).
+COMMIT_REFERENCE = re.compile(
+    r"/(?:commit|tree)/[0-9a-fA-F]{7,40}"
+    r"|\\wpDeclCommit[A-Za-z]*"
+    r"|\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b"
+)
 
 
 def _strip_comments(text: str) -> str:
@@ -206,8 +217,8 @@ def check_tex_text(tex_text: str, bib_text: str, *, base_dir: Path = HERE) -> li
 
     # 9. Required provenance & honest caveat markers (and no unguarded overclaims)
     for required_token in (
-        r"\wpDeclCommitFull",
-        r"\wpDeclCommitShort",
+        "docs/restart/weighted_precision_declaration.json",
+        "docs/restart/weighted_precision_results.json.gz",
         r"all\_passed = false",
         r"sc\_card\_full",
         r"\wpExhausted",
@@ -215,6 +226,16 @@ def check_tex_text(tex_text: str, bib_text: str, *, base_dir: Path = HERE) -> li
     ):
         if required_token not in clean:
             errors.append(f"missing required provenance/caveat marker: {required_token}")
+
+    # 10. No repository commit identifiers: neither in the manuscript nor in a
+    #     generated fragment, since both ship in the public arXiv source.
+    shipped = [("manuscript.tex", tex_text)] + [
+        (f"tables/{path.name}", path.read_text(encoding="utf-8"))
+        for path in sorted((base_dir / "tables").glob("*.tex"))
+    ]
+    for name, source in shipped:
+        for found in COMMIT_REFERENCE.finditer(source):
+            errors.append(f"commit identifier in {name}: {found.group(0)[:60]}")
 
     return errors
 
@@ -292,6 +313,12 @@ def run_self_test() -> None:
     # 6. An undefined generated number must fail before TeX compilation.
     errs_macro = check_tex_text(base_tex + "\n\\wpMissingNumber{}", base_bib)
     assert any("undefined numeric macro" in e for e in errs_macro), "failed to catch undefined number"
+
+    # 7. A repository commit identifier must fail, as a link or as a bare hash.
+    for tampered in ("\nmerged at commit \\texttt{73e48cc}.\n",
+                     "\n\\url{https://github.com/o/r/tree/9f469134b32c}\n"):
+        errs_commit = check_tex_text(base_tex + tampered, base_bib)
+        assert any("commit identifier" in e for e in errs_commit), "failed to catch commit identifier"
 
 
 def main(argv: list[str] | None = None) -> int:
