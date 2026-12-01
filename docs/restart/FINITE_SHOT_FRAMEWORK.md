@@ -130,5 +130,10 @@ See [REPRODUCING](../../REPRODUCING.md#finite-shot-estimator-framework-and-paire
 The [development receipts](finite_shot_framework_smoke/README.md) retain
 three new paired cells and a separate naturally near-dependent H2O stress
 check; they are not a completed or preregistered validation campaign.
+The [independent validation declaration](finite_shot_validation_declaration.json)
+freezes compact 4-qubit molecular interval coverage and 10/12-qubit
+naturally near-dependent stretched molecular-bank acquisition tests.
+See the [validation report](FINITE_SHOT_VALIDATION.md) for the observed
+limits of heuristic stopping, rank recovery, and the conservative bound.
 The previous studies and negative decisions remain historical. No result
 from this implementation authorizes a hardware accuracy or cost claim.

@@ -34,6 +34,45 @@ classical and storage costs for covariance and bootstrap on the wide H2O bank.
 For original matrix-only seed files use the existing `replay_pencil_estimators`
 tool instead. Do not overwrite old records or mark regenerated data as archived.
 
+For the independent finite-shot validation, see
+[`docs/restart/finite_shot_validation_declaration.json`](docs/restart/finite_shot_validation_declaration.json).
+The result-free commit `81c25ef3da6a0f340b9d476175774c617e0175b7`
+adds the preregistration and producer; its package tree is identical to the
+scientific main `bef71a4975acf26926d3278cd847dfc4648874f3`. Run the PRD producer
+on the latter commit, and the acquisition producer on the former. The
+execution environment for these new campaigns is Python 3.12.14, NumPy 2.3.5,
+SciPy 1.17.0, with all three numerical thread counts set to one. The
+compact coverage and larger natural-rank tests are independent of the PRD grid.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_finite_shot_validation.py \
+    --output work/finite-shot-validation/calibration --jobs 8 --execute
+```
+
+Individual compressed records are exclusive-create and resumable; preserve
+completed cells and their source identity. Use the later results commit to
+audit the receipt directories, or check the compact committed index without
+the external histogram archive; the latter verifies the census and derived
+statistics, not a fresh numerical replay.
+
+```bash
+python benchmarks/check_finite_shot_validation.py \
+  --prd work/finite-shot-validation/prd \
+  --acquisition work/finite-shot-validation/calibration \
+  --output work/finite-shot-validation/verified-index.json.gz
+python benchmarks/check_finite_shot_validation.py \
+  --index docs/restart/finite_shot_validation_index.json.gz \
+  --posthoc docs/restart/finite_shot_stress_posthoc.json.gz
+```
+
+The [validation report](docs/restart/FINITE_SHOT_VALIDATION.md) records the
+completed campaigns and limitations. For the separately labelled same-data
+exploration, rerun
+`benchmarks/reanalyze_finite_shot_stress.py --receipts work/finite-shot-validation/calibration --output work/stress-posthoc.json.gz`
+under the original numerical environment. It checks all recorded simulator
+observation identities before trying alternative overlap floors.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

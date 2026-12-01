@@ -20,6 +20,7 @@
       "check_exact_projection_cache",
       "check_fcidump_h4",
       "check_finite_shot_optimization",
+      "check_finite_shot_validation",
       "check_folded_spectrum_validation",
       "check_frame_coordinate_projection",
       "check_g1_structural_preconditioner",
@@ -91,7 +92,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 10,
+      "Sampled inference accounting": 11,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -110,12 +111,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 87,
-    "named_in_workflow": 80,
-    "producers": 88,
+    "gates": 88,
+    "named_in_workflow": 81,
+    "producers": 89,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 69,
-    "same_stem_pairs": 60
+    "run_on_every_pull_request": 70,
+    "same_stem_pairs": 61
   },
   "records": {
     "annotated_records": [
@@ -265,7 +266,7 @@
     },
     "package_lines": 45568,
     "package_modules": 139,
-    "test_lines": 53789,
-    "test_modules": 216
+    "test_lines": 53830,
+    "test_modules": 217
   }
 }
