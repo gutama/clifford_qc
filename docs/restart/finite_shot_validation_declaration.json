@@ -1,0 +1,33 @@
+{
+  "schema": "clifford_qc.finite_shot_validation.v1",
+  "declared_date": "2026-12-01",
+  "scientific_main": "bef71a4975acf26926d3278cd847dfc4648874f3",
+  "preparation": "Lowest eigenvector of the small closed-shell determinant subspace containing HF and all transfers of its highest occupied pair to active virtual orbitals. No FCI prep. Phase fixed at HF. Sampled inference receives only compiled joint shot histograms.",
+  "generators": "I and unscaled Z on the alpha spin orbital of each of the first two active virtuals (first one only for 4q); no mixing or cutoff tuning.",
+  "solver": {"tau_s": 1e-10, "max_condition": 1000000000000.0, "norm_floor": 1e-14},
+  "target_std_error_Ha": 0.0016,
+  "delta": 0.05,
+  "seed_root": 2026120101,
+  "seed_rule": "SeedSequence([seed_root, case_index, replica, stream]).generate_state(1,uint64); measurement and bootstrap streams 0 and 1, equal pilot across paired arms; not independent between arms",
+  "pooling": "assigned",
+  "block_size": 2,
+  "grouping": "sorted_insertion",
+  "sector": {"sz": 0, "one_body": false, "spin_ordering": "interleaved"},
+  "cases": [
+    {"name": "lih_compact", "kind": "calibration", "parent": "lih_stretched", "core": [0], "active": [1, 2], "replicas": 128, "bootstrap": 64, "cumulative_shots_per_setting": [512, 2048, 8192], "arms": ["targeted_cv", "targeted_repair"]},
+    {"name": "beh2_compact", "kind": "calibration", "parent": "beh2_stretched", "core": [0, 1], "active": [2, 3], "replicas": 128, "bootstrap": 64, "cumulative_shots_per_setting": [512, 2048, 8192], "arms": ["targeted_cv", "targeted_repair"]},
+    {"name": "lih_natural", "kind": "stress", "parent": "lih_stretched", "core": [0], "active": [1, 2, 3, 4, 5], "replicas": 16, "bootstrap": 16, "cumulative_shots_per_setting": [100, 300, 1000], "arms": ["targeted_cv", "uniform_cv", "guarded_cv"]},
+    {"name": "beh2_natural", "kind": "stress", "parent": "beh2_stretched", "core": [0], "active": [1, 2, 3, 4, 5, 6], "replicas": 16, "bootstrap": 16, "cumulative_shots_per_setting": [100, 300, 1000], "arms": ["targeted_cv", "uniform_cv", "guarded_cv"]}
+  ],
+  "arm_policy": {
+    "targeted_cv": {"method": "raw", "sector_control": true, "allocation": "ritz_targeted", "confidence_width": null},
+    "targeted_repair": {"method": "repair", "sector_control": false, "allocation": "ritz_targeted", "confidence_width": null},
+    "uniform_cv": {"method": "raw", "sector_control": true, "allocation": "uniform", "confidence_width": null},
+    "guarded_cv": {"method": "raw", "sector_control": true, "allocation": "ritz_targeted", "confidence_width": 0.0016}
+  },
+  "primary": "For each of four compact case-arm cells, test undercoverage of terminal schedule-adjusted nominal 95% whole-estimator bootstrap-spread intervals against p=0.95 via one-sided exact binomial lower tail, Bonferroni alpha=0.0125; all 128 attempts denominator (failed/missing interval counts as miss). Report exact 95% Clopper-Pearson coverage bounds and power at true coverage 0.85; non-rejection is not proof of calibration. No adaptive tuning or post hoc exclusions.",
+  "secondary": "All-attempt point accuracy relative to exact full declared span (not physical full-sector ground), true and false precision stops, rank trajectories, bounded anytime intervals and all-look misses, unconditional and conditional coverage, median widths and physical shots, bootstrap/solve counts, failures; stress comparisons descriptive only. A missing anytime bound is abstention, not a false interval or a successful precision stop. Declare natural case qualifies if exact normalized overlap condition >=1000; retain all cases irrespective of rank changes.",
+  "failure_policy": "Every scheduled attempt counts; completed records immutable. No selective retries; unexpected software errors abort and preserve completed entries. Numerical failures retained with full reported shots. Report incomplete campaign explicitly.",
+  "environment": {"python": "3.12.14", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1},
+  "limitations": "Ideal unbiased compiled measurements; small pair-CI preparation and diagonal banks are not general benchmark molecular ansatzes, no hardware or advantage claim. 4q compact calibration is restricted to these cases; 16 stress replicates and inner draws are diagnostic. Development construction examined exact overlap spectra for larger banks only, before sampling any validation seeds. The PRD grid has its own frozen seed namespace."
+}
