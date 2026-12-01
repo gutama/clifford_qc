@@ -14,6 +14,15 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 
 ### Added
 
+- **Opt-in corrected finite-shot acquisition.** A `FiniteShotPolicy` on
+  `PrecisionAcquisitionConfig` runs repair, rotation or constrained-ratio
+  estimators through the compiled sample-only workflow. It reruns the full
+  policy and, for the raw estimator, optional sector-assumed control variates in grouped bootstrap
+  replicas, keeps rank and width guards, and provides an optional conservative
+  time-uniform full-span bound under explicit IID readout assumptions. The
+  legacy raw estimator and historical records retain their behavior. See
+  [the framework guide](docs/restart/FINITE_SHOT_FRAMEWORK.md).
+
 - **Structure-of-arrays bank products and packed-row optimization (Rank 5b).**
   `MatrixElementBank`, `StreamingMatrixElementBank`, `projected_matrices`,
   `solve_subspace` and `run_acase` accept an explicit `kernel="soa"`.

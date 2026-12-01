@@ -12,6 +12,7 @@ from ..ir import PauliWord
 from ..sampled_reference import (SampledObservations, nonnegative_integer,
                                  shot_vector, validate_batch)
 from .acquisition import AcquisitionError, RitzAcquisition, acquire_ritz_precision
+from .finite_shot import FiniteShotAcquisition, FiniteShotPolicy, acquire_finite_shot
 from .rank_stopping import RankStopPolicy
 
 
@@ -21,8 +22,8 @@ class PrecisionAcquisitionConfig:
 
     Pilot counts are per compiled setting; subsequent budgets are total
     physical shots. The common controller validates the schedule before drawing.
-    Only the raw Ritz estimator is supported: exact-state certification of a
-    control-variate family is not a sampled-reference capability.
+    The legacy controller is unchanged unless an explicit finite-shot
+    estimation policy is supplied. That path uses the full grouped bootstrap.
     """
 
     pilot_shots_per_group: int
@@ -34,17 +35,21 @@ class PrecisionAcquisitionConfig:
     bootstrap_replicates: int | None = None
     bootstrap_seed: int = 0
     root: int = 0
+    estimation: FiniteShotPolicy | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "round_budgets", tuple(self.round_budgets))
 
     def as_dict(self):
-        return asdict(self)
+        values = asdict(self)
+        if self.estimation is None:
+            values.pop("estimation")
+        return values
 
 
 @dataclass(frozen=True)
 class SampledPrecisionRun:
-    acquisition: RitzAcquisition | None
+    acquisition: RitzAcquisition | FiniteShotAcquisition | None
     looks: tuple[dict, ...]
     observations: tuple[SampledObservations, ...]
     requests: tuple[dict, ...]
@@ -167,7 +172,7 @@ class _CompiledSession:
 
 
 def run_sampled_precision(provider, config, *, seed, solve_options=None, delta=0.05):
-    """Acquire a raw Ritz estimate with the primary rank-aware controller.
+    """Acquire a Ritz estimate with the primary or opt-in bootstrap controller.
 
     Before the first request, invalid configuration raises. Once a request is
     issued, failures return a receipt with confirmed observations, completed
@@ -199,8 +204,11 @@ def run_sampled_precision(provider, config, *, seed, solve_options=None, delta=0
     kwargs = config.as_dict()
     kwargs["rank_stop"] = config.rank_stop
     try:
-        acquisition = acquire_ritz_precision(shared, provider.reference, **kwargs,
-                                             solver_kwargs=options, delta=delta)
+        if config.estimation is None:
+            acquisition = acquire_ritz_precision(shared, provider.reference, **kwargs,
+                                                 solver_kwargs=options, delta=delta)
+        else:
+            acquisition = acquire_finite_shot(shared, provider.reference, config, options, delta)
         looks = acquisition.looks
     except (ValueError, np.linalg.LinAlgError) as exc:
         if not shared.requests:

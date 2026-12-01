@@ -94,6 +94,14 @@ bootstrap costs. A single-seed integration smoke confirms normal stopping
 on H4/LiH and honest exhaustion on the near-cutoff stretched LiH/BeH2 banks;
 this is raw Ritz transport, not a new corrected-estimator coverage study.
 
+The opt-in [finite-shot estimator framework](FINITE_SHOT_FRAMEWORK.md) extends
+the sampled-only workflow to nonlinear repair, fixed rotation and constrained
+ratio, whole-pipeline bootstrap, conditional sector shifts (raw estimator), and a conservative
+time-uniform full-span interval. Fixed-data principal-block and trimmed
+Gaussian-posterior comparators and a fresh histogram-retaining PRD grid runner
+are also available. These implementations do not supersede earlier outcomes;
+coverage and accuracy-matched validation on the complete new grid remain open.
+
 [Weighted and noise-gated measurement planning](WEIGHTED_MEASUREMENT.md) adds
 `plan_measurement` (defaulting to NumPy-only `method="graph_state"`),
 coefficient- and Ritz-weighted $k$-commuting sorted insertion, a GALIC-style
