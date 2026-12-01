@@ -23,6 +23,8 @@ from clifford_qc.subspace import (FiniteShotPolicy, JointRiskPolicy, PrecisionAc
                                   anytime_pencil_interval)
 
 DECL = "docs/restart/joint_span_validation_declaration.json"
+AMENDMENT = "docs/restart/joint_span_validation_amendment.json"
+PREVIOUS_INDEX = "docs/restart/finite_shot_validation_index.json.gz"
 SYSTEMS = {}
 
 
@@ -30,11 +32,45 @@ def declaration():
     return json.loads((ROOT/DECL).read_text())
 
 
+def amendment():
+    value = json.loads((ROOT/AMENDMENT).read_text())
+    for path, digest in value["frozen_sha256"].items():
+        if hashlib.sha256((ROOT/path).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"review amendment frozen input changed: {path}")
+    return value
+
+
+def header_digest(header):
+    """Canonical hash of the full source, protocol and system header."""
+    return hashlib.sha256(json.dumps(header, sort_keys=True, separators=(",",":"),
+                                     allow_nan=False).encode()).hexdigest()
+
+
+def prepare_checkpoint(directory, header):
+    directory.mkdir(exist_ok=True, parents=True)
+    stamp = directory/"header.json.gz"
+    if stamp.exists():
+        if framework.load_record(stamp) != header:
+            raise ValueError("incompatible checkpoint header")
+    else:
+        if any(directory.iterdir()):
+            raise ValueError("checkpoint rows or other files exist without their original header")
+        framework.write_record(stamp, header)
+    return header_digest(header)
+
+
+def validate_checkpoint_row(row, ci, ri, arm, digest):
+    if ((row["case"],row["replica"],row["arm"]) != (ci,ri,arm)
+            or row.get("header_sha256") != digest):
+        raise ValueError("incompatible checkpoint row or header identity")
+
+
 def source_identity(d):
     from benchmarks.ci_gates import dependencies
 
     files = set(dependencies(ROOT, [["benchmarks/run_joint_span_validation.py"]]))
-    files |= {DECL, fixed.DECL, fixed.previous.DECLARATION}
+    files |= {DECL, fixed.DECL, fixed.previous.DECLARATION, AMENDMENT, PREVIOUS_INDEX}
+    files |= set(amendment()["frozen_sha256"])
     files |= {c["fcidump"] for c in fixed.previous.declaration()["cases"]}
     files = sorted(p for p in files if not p.startswith("clifford_qc/"))
     if fixed.git("status", "--porcelain", "--untracked-files=all", "--", "clifford_qc", *files):
@@ -76,7 +112,7 @@ def assess(coefficients, vectors, operator):
 
 
 def evaluate(task):
-    d, previous, ci, ri, arm = task
+    d, previous, ci, ri, arm, digest = task
     p, meta, vectors, operator = SYSTEMS[ci]
     w = meta["settings"]
     schedule = previous["cases"][ci]["cumulative_shots_per_setting"]
@@ -94,7 +130,8 @@ def evaluate(task):
     exact_selected = None if point is None else assess(point.coefficients, vectors, operator)
     unshifted = None if a is None else anytime_pencil_interval(
         p.session,a.cache,delta=d["confidence"]["delta"])
-    return {"case":ci,"replica":ri,"arm":arm["key"],"measurement_seed":ms,"bootstrap_seed":bs,
+    return {"case":ci,"replica":ri,"arm":arm["key"],"header_sha256":digest,
+            "measurement_seed":ms,"bootstrap_seed":bs,
             "status":run.status,"error":run.error,"looks":list(run.looks),
             "requests":list(run.requests),"observation_ids":[o.identity for o in run.observations],
             "shots":run.confirmed_shots,"circuits":run.confirmed_circuits,
@@ -159,23 +196,18 @@ def main():
     for ci in d["cases"]:
         SYSTEMS[ci]=build(ci,previous)
     systems={str(ci):SYSTEMS[ci][1] for ci in d["cases"]}
-    header={"source":source,"declaration":d,"systems":systems}
-    stamp=args.directory/"header.json.gz"
-    if stamp.exists():
-        if framework.load_record(stamp)!=header:
-            raise ValueError("incompatible checkpoint header")
-    else:
-        framework.write_record(stamp,header)
+    header={"source":source,"declaration":d,"amendment":amendment(),"systems":systems}
+    digest=prepare_checkpoint(args.directory,header)
+    tasks=[(*task,digest) for task in tasks]
     def name(ci,ri,arm):
         return args.directory/f"{ci}-{ri:03d}-{arm}.json.gz"
     rows,pending=[],[]
     for task in tasks:
-        _,_,ci,ri,arm=task
+        _,_,ci,ri,arm,_=task
         path=name(ci,ri,arm["key"])
         if path.exists():
             row=framework.load_record(path)
-            if (row["case"],row["replica"],row["arm"])!=(ci,ri,arm["key"]):
-                raise ValueError("incompatible checkpoint row")
+            validate_checkpoint_row(row,ci,ri,arm["key"],digest)
             rows.append(row)
         else:
             pending.append(task)
@@ -186,8 +218,8 @@ def main():
             if len(rows)%8==0:
                 print(f"{len(rows)}/{len(tasks)} complete",flush=True)
     rows.sort(key=lambda r:(r["case"],r["replica"],r["arm"]))
-    result={"schema":"clifford_qc.joint_span_validation_results.v1",**header,
-            "rows":rows,"summary":summarize(rows,systems,d)}
+    result={"schema":"clifford_qc.joint_span_validation_results.v2",**header,
+            "header_sha256":digest,"rows":rows,"summary":summarize(rows,systems,d)}
     framework.write_record(args.output,result)
     print(json.dumps(result["summary"],indent=2,allow_nan=False),flush=True)
 

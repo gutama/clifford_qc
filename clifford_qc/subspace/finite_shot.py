@@ -353,6 +353,21 @@ def acquire_finite_shot(shared, reference, config, options, delta):
     point = None
     interval = naive = correction = confidence = None
     stopped = "schedule_exhausted"
+    # Joint-only cursor preserves the historical raw/repair allocation policy.
+    # It advances on every uniform tranche, including fallbacks within a look,
+    # so two sub-setting-sized tranches do not both start at setting zero.
+    uniform_offset = 0
+
+    def uniform_plan(count):
+        nonlocal uniform_offset
+        groups = shared.groups
+        if policy.joint_risk is None:
+            return uniform_group_plan(groups, count)
+        groups = groups[uniform_offset:]+groups[:uniform_offset]
+        plan = uniform_group_plan(groups, count)
+        uniform_offset = (uniform_offset + count % len(groups)) % len(groups)
+        return plan
+
     for index in range(family):
         look = {"look": index, "shots": cache.total_shots, "stopped": False,
                 "energy": None, "std_error": None}
@@ -468,9 +483,9 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             if not count:
                 return {}
             if functional is None or config.allocation == "uniform":
-                return uniform_group_plan(shared.groups, count)
+                return uniform_plan(count)
             return neyman_group_plan(shared.groups, cache, functional, count,
-                       setting_keys=shared.acquisition_setting_keys) or uniform_group_plan(shared.groups, count)
+                       setting_keys=shared.acquisition_setting_keys) or uniform_plan(count)
         try:
             # A time-uniform interval depends on every bank word, not just the
             # current Ritz direction. Continue measuring every setting if the

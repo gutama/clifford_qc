@@ -9,6 +9,7 @@ from clifford_qc.subspace import (FiniteShotPolicy, JointRiskPolicy, PrecisionAc
                                   JointSpanEstimate, anytime_pencil_interval, joint_span_diagnostic)
 from clifford_qc.subspace.sampled_acquisition import _CompiledSession
 from clifford_qc.subspace.sampled import SampledProjectedProvider
+from clifford_qc.subspace.uncertainty import bootstrap_ritz, bootstrap_ritz_samples, ritz_uncertainty
 from clifford_qc.workflows import run_workflow
 
 
@@ -126,3 +127,35 @@ def test_joint_policy_validation_and_legacy_receipt_contract():
         FiniteShotPolicy(confidence_centered=True)
     assert "joint_risk" not in FiniteShotPolicy().as_dict()
     assert "confidence_centered" not in FiniteShotPolicy().as_dict()
+
+
+@pytest.mark.parametrize("probability,risk,scope",[(.001,.2,"reduced_span"),(.4,10.,"full_span")])
+def test_public_uncertainty_helpers_reject_joint_selected_points(probability,risk,scope):
+    p=provider(probability)
+    c=cache(p)
+    selected=joint_span_diagnostic(p.session,c,JointRiskPolicy(risk))
+    assert selected.diagnostics["status"]==scope and selected.point is not None
+    with pytest.raises(ValueError,match="joint-selected"):
+        ritz_uncertainty(p.session,c,selected.point)
+    for helper in (bootstrap_ritz,bootstrap_ritz_samples):
+        with pytest.raises(ValueError,match="joint-selected"):
+            helper(p.session,c,result=selected.point,replicates=2)
+        with pytest.raises(ValueError,match="joint-selected"):
+            helper(p.session,c,solver_kwargs={"joint_risk":{"max_error":risk}},replicates=2)
+
+
+def test_joint_small_uniform_tranches_rotate_across_calls_and_looks():
+    p=provider(.4)
+    w=len(p.plan.settings)
+    assert w>=3
+    # The tiny threshold makes every measured joint look abstain; two
+    # one-shot uniform tranches in each two-shot round must share the cursor.
+    cfg=PrecisionAcquisitionConfig(100,(2,)*w,1e-3,bootstrap_replicates=2,
+             estimation=FiniteShotPolicy("joint",joint_risk=JointRiskPolicy(1e-12)))
+    run=p.acquire_precision(cfg,seed=19)
+    assert run.status=="failed"
+    assert len(run.requests)==w+1
+    assert all(l["joint_span"]["status"]=="abstained" for l in run.looks)
+    counts=np.array([r["counts"] for r in run.requests[1:]])
+    assert np.all(counts.sum(axis=1)==2)
+    assert np.all(counts.sum(axis=0)==2)
