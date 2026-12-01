@@ -31,6 +31,7 @@ from .measured import (
 from .acquisition import AcquisitionError, RankStopPolicy, RitzAcquisition, acquire_ritz_precision
 from .sampled_acquisition import PrecisionAcquisitionConfig, SampledPrecisionRun
 from .finite_shot import FiniteShotPolicy, SectorAssumption, anytime_pencil_interval
+from .joint_span import JointRiskPolicy, JointSpanEstimate, joint_span_diagnostic
 from .pencil_comparators import partitioned_pencil, trimmed_gaussian_posterior
 from .generators import (
     commutator_response, compound_response, identity_generator,
@@ -200,6 +201,7 @@ __all__ = [
     "AcquisitionError", "RankStopPolicy", "RitzAcquisition", "acquire_ritz_precision",
     "PrecisionAcquisitionConfig", "SampledPrecisionRun", "FiniteShotPolicy",
     "SectorAssumption", "anytime_pencil_interval",
+    "JointRiskPolicy", "JointSpanEstimate", "joint_span_diagnostic",
     "partitioned_pencil", "trimmed_gaussian_posterior",
     "coupling_functional", "entry_functionals", "ritz_functional",
     "ritz_uncertainty", "run_certified_acase",

@@ -44,6 +44,10 @@ class PrecisionAcquisitionConfig:
         values = asdict(self)
         if self.estimation is None:
             values.pop("estimation")
+        else:
+            if not isinstance(self.estimation, FiniteShotPolicy):
+                raise TypeError("estimation must be a FiniteShotPolicy")
+            values["estimation"] = self.estimation.as_dict()
         return values
 
 
@@ -169,6 +173,23 @@ class _CompiledSession:
                                hamiltonian_identity=self.provider.hamiltonian_identity,
                                compiled_settings=len(self.settings), spectral_certificate=False)
         return point
+
+    def solve_joint(self, cache, policy, **kwargs):
+        from .joint_span import joint_span_diagnostic
+
+        if cache is self.cache:
+            self.measured_solve_attempts += 1
+        else:
+            self.bootstrap_solve_attempts += 1
+        estimate = joint_span_diagnostic(self.provider.session, cache, policy, **kwargs)
+        if estimate.point is not None:
+            estimate.point.resources.pop("qwc_groups", None)
+            estimate.point.resources.update(provider="sampled_reference",
+                                provider_cache_identity=self.provider.cache_identity,
+                                reference_identity=self.provider.reference_identity,
+                                hamiltonian_identity=self.provider.hamiltonian_identity,
+                                compiled_settings=len(self.settings), spectral_certificate=False)
+        return estimate
 
 
 def run_sampled_precision(provider, config, *, seed, solve_options=None, delta=0.05):
