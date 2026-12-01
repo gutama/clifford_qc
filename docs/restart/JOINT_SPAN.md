@@ -105,3 +105,57 @@ from the heuristic joint-risk screen.
 The preregistered [paired engineering screen](joint_span_validation_declaration.json)
 uses new random seeds on the original compact and natural molecular
 preparations; no result from it constitutes held-out molecular validation.
+
+## Results of the fresh paired screen
+
+The result-free implementation/declaration commit
+`123fbf4a61e428504859cb4def25cee0e4c5af78` preceded all 192 declared
+attempts. All attempts completed and the exact selected-root audit passed.
+The [source-bound result](joint_span_validation_results.json.gz) retains
+counts, observation identities, all measured looks, selected coefficient
+frames, and independent exact assessment. The total confirmed count is
+15,534,720 simulated physical shots over 534 measured and 6,739 bootstrap
+solve attempts. No new hardware observations were taken.
+
+Natural banks, 16 attempts per case and arm, same maximum shot budgets
+(103,000 LiH and 140,000 BeH2):
+
+| Bank and estimator | Full / reduced | Median abs. full-span discrepancy (mHa) | P90 full-span discrepancy (mHa) | Median abs. selected-root error (mHa) | Median selection bias (mHa) |
+|---|---:|---:|---:|---:|---:|
+| LiH targeted raw | 11 / 5 | 5.64 | 76,357.18 | 5.64 | 0.00 |
+| LiH uniform raw | 1 / 15 | 2.29 | 4.82 | 2.30 | 0.01 |
+| LiH joint targeted | 0 / 16 | 2.70 | 5.22 | 2.69 | 0.01 |
+| BeH2 targeted raw | 16 / 0 | 18.25 | 13,450.53 | 18.25 | 0.00 |
+| BeH2 uniform raw | 5 / 11 | 5.16 | 10.95 | 5.09 | 0.15 |
+| BeH2 joint targeted | 0 / 16 | 23.73 | 31.42 | 2.96 | 23.94 |
+
+Joint admission suppresses the extreme full-rank noise tails of targeted
+raw. It does not beat uniform raw in full-span discrepancy, and in BeH2
+the selected-span bias dominates. The selected roots were assessed by
+forming the exact physical span of the returned coefficient directions
+using the fixed pair-CI preparation, independently of measured inference.
+All 32 natural joint attempts exhaust their schedule with reduced-span
+diagnostics rather than full-span estimates or precision claims. All
+natural full-span anytime bounds remain unresolved, including raw arms.
+
+The compact banks retain full rank at all terminal joint points. At equal
+median shot budgets, compact LiH joint and targeted raw have the same
+median full-span error (1.083 mHa) and precision stops (12 true, 4 false).
+Compact BeH2 joint gives 0.594 mHa (15 true, 1 false) versus targeted raw
+0.343 mHa (16 true, 0 false). These small matched screens do not establish
+an accuracy improvement or a reduction in the cost of a successful
+full-span estimate. The optional centered confidence diagnostics substantially
+reduce terminal interval widths on the compact joint arms:
+
+| Compact joint arm | Original median width (Ha) | Centered median width (Ha) | Bounded terminal intervals | Misses |
+|---|---:|---:|---:|---:|
+| LiH | 8.336 | 0.790 | 16 | 0 |
+| BeH2 | 11.116 | 0.479 | 16 | 0 |
+
+The center is chosen using the same simultaneous word event; zero misses
+in this small screen are not validation of a general coverage rate.
+The centered widths are still orders of magnitude above chemical
+precision. No default promotion or hardware claim follows. A useful
+next step is independent evaluation of a frozen joint-selected direction,
+with the resulting quotient target separately identified from the full-bank
+root, and a prospectively tested strategy for reducing selection bias.

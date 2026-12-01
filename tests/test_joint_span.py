@@ -6,7 +6,8 @@ from benchmarks.run_sampled_ratio import JointShotSimulator
 from clifford_qc.multivector import MV
 from clifford_qc.sampled_reference import PreparedSampledReference
 from clifford_qc.subspace import (FiniteShotPolicy, JointRiskPolicy, PrecisionAcquisitionConfig,
-                                  anytime_pencil_interval, joint_span_diagnostic)
+                                  JointSpanEstimate, anytime_pencil_interval, joint_span_diagnostic)
+from clifford_qc.subspace.sampled_acquisition import _CompiledSession
 from clifford_qc.subspace.sampled import SampledProjectedProvider
 from clifford_qc.workflows import run_workflow
 
@@ -77,6 +78,25 @@ def test_zero_risk_admission_abstains_with_diagnostics():
     assert result.diagnostics["status"] == "abstained"
     assert result.diagnostics["unresolved_modes"] == 2
     assert len(result.diagnostics["excluded_overlap_modes"]) == 2
+
+
+def test_bootstrap_reselection_cannot_mix_reduced_and_full_span(monkeypatch):
+    p = provider(.4)
+    original = _CompiledSession.solve_joint
+    def reduce_replica(self, c, policy, **kwargs):
+        estimate = original(self,c,policy,**kwargs)
+        if c is not self.cache:
+            return JointSpanEstimate(None,{"status":"abstained"})
+        return estimate
+    monkeypatch.setattr(_CompiledSession,"solve_joint",reduce_replica)
+    config = PrecisionAcquisitionConfig(1000,(2000,4000),10.,
+               bootstrap_replicates=6, estimation=FiniteShotPolicy("joint",joint_risk=JointRiskPolicy(10.)))
+    run = p.acquire_precision(config,seed=1729)
+    assert run.status == "schedule_exhausted"
+    assert run.acquisition.interval is None
+    assert run.bootstrap_solve_attempts == len(run.looks)
+    assert all(l["joint_span"]["status"]=="full_span" and
+               "bootstrap joint risk excludes" in l["bootstrap_failure"] for l in run.looks)
 
 
 def test_centered_anytime_cancels_proportional_pencil_and_never_widens():
