@@ -79,6 +79,19 @@ def summary(rows):
     return result
 
 
+def verify_replay_source(d, recorded):
+    """Require unchanged working-tree inputs and the original replay environment.
+
+    The current commit may contain later evidence files, but its package tree,
+    acquisition producer dependencies and frozen preparation inputs must agree
+    exactly with the acquisition record.
+    """
+    current = validation.identity(d)
+    for key in ("package_tree", "environment", "sha256"):
+        if current[key] != recorded[key]:
+            raise ValueError(f"replay source differs from acquisition: {key}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipts", type=Path, required=True)
@@ -89,7 +102,7 @@ def main():
     d = validation.declaration()
     paths = sorted(args.receipts.glob("[23]-*.json.gz"))
     assert len(paths) == 96 and header["declaration"] == d
-    assert validation.git("rev-parse", "HEAD:clifford_qc") == header["source"]["package_tree"]
+    verify_replay_source(d, header["source"])
     for ci in (2,3):
         SYSTEMS[ci] = validation.build(d["cases"][ci], d)
         assert SYSTEMS[ci][1] == header["systems"][ci]

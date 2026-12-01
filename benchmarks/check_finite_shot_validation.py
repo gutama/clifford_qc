@@ -36,6 +36,32 @@ def verify_source(source):
         assert sha(run("show", f"{commit}:{path}")) == expected, path
 
 
+def check_prd_arms(row, policy):
+    """Recompute the per-arm evidence in either raw or compact receipt form."""
+    assert set(a["estimator"] for a in row["arms"]) == set(prd.ARMS) and len(row["arms"]) == 5
+    exact, span = row["exact_ground_energy"], row["exact_span_energy"]
+    assert np.isfinite(exact) and np.isfinite(span)
+    for arm in row["arms"]:
+        assert arm["status"] in {"ok", "failed"}
+        if arm["status"] != "ok":
+            assert arm["energy"] is None and arm["bootstrap"] is None
+            continue
+        energy = arm["energy"]
+        assert np.isfinite(energy)
+        assert abs(arm["ground_error_mHa"]-1000*abs(energy-exact)) < 1e-8
+        assert abs(arm["span_error_mHa"]-1000*abs(energy-span)) < 1e-8
+        assert arm["below_ground"] == (energy < exact-1e-9)
+        if arm["bootstrap"] is not None:
+            b = arm["bootstrap"]
+            assert len(b["draws"]) == policy["bootstrap_draws"]
+            assert np.all(np.isfinite(b["draws"]))
+            for level in (.68, .95):
+                lo, hi = b["intervals"][str(level)]
+                assert np.allclose([lo, hi], np.quantile(b["draws"], [(1-level)/2,(1+level)/2]),
+                                   rtol=0, atol=1e-10)
+                assert b["span_coverage"][str(level)] == (lo <= span <= hi)
+
+
 def check_prd(folder, *, allow_partial=False):
     manifest = prd.prd.suite.load_manifest(prd.prd.DEFAULT_CONFIG)
     expected = {t["task_id"]: t for t in prd.prd.build_tasks(manifest)}
@@ -68,26 +94,7 @@ def check_prd(folder, *, allow_partial=False):
             seen.update(setting["word_codes"])
         assert sum(g["shots"] for g in row["groups"]) == row["physical_shots"]
         assert row["circuits"] == len(row["groups"])
-        assert set(a["estimator"] for a in row["arms"]) == set(prd.ARMS) and len(row["arms"]) == 5
-        exact, span = row["exact_ground_energy"], row["exact_span_energy"]
-        for arm in row["arms"]:
-            if arm["status"] != "ok":
-                assert arm["energy"] is None and arm["bootstrap"] is None
-                continue
-            energy = arm["energy"]
-            assert np.isfinite(energy)
-            assert abs(arm["ground_error_mHa"]-1000*abs(energy-exact)) < 1e-8
-            assert abs(arm["span_error_mHa"]-1000*abs(energy-span)) < 1e-8
-            assert arm["below_ground"] == (energy < exact-1e-9)
-            if arm["bootstrap"] is not None:
-                b = arm["bootstrap"]
-                assert len(b["draws"]) == policy["bootstrap_draws"]
-                assert np.all(np.isfinite(b["draws"]))
-                for level in (.68, .95):
-                    lo, hi = b["intervals"][str(level)]
-                    assert np.allclose([lo, hi], np.quantile(b["draws"], [(1-level)/2,(1+level)/2]),
-                                       rtol=0, atol=1e-10)
-                    assert b["span_coverage"][str(level)] == (lo <= span <= hi)
+        check_prd_arms(row, policy)
         post, part = row["posterior"], row["partitioned"]
         if "accepted" in post:
             assert post["accepted"]+sum(post["rejections"].values()) == post["draws"]
@@ -217,6 +224,21 @@ def numeric_equal(left, right):
     return left == right
 
 
+def check_posthoc_arms(row, system, policies):
+    """Derive span errors, rather than accepting cached post-hoc errors."""
+    assert len(row["arms"]) == len(policies)
+    assert {arm["policy"] for arm in row["arms"]} == set(policies)
+    truth = system["exact_span_root"]
+    assert np.isfinite(truth)
+    for arm in row["arms"]:
+        if arm["failure"] is not None:
+            assert arm["energy"] is None and arm["rank"] is None and arm["span_error_mHa"] is None
+            continue
+        assert np.isfinite(arm["energy"])
+        assert type(arm["rank"]) is int and 0 < arm["rank"] <= system["rank"]
+        assert abs(arm["span_error_mHa"]-1000*abs(arm["energy"]-truth)) < 1e-8
+
+
 def check_index(path, posthoc=None):
     """CI: rederive compact statistics and census, without external raw receipts."""
     index = prd.load_record(path)
@@ -235,6 +257,11 @@ def check_index(path, posthoc=None):
     assert all(row["task"] == expected[tid] and row["physical_shots"] == row["task"]["shot_budget"]
                for tid, row in seen.items())
     assert seen.keys() == campaign["receipts"].keys()
+    for row in campaign["rows"]:
+        spec = manifest["finite_shot_tier"]["frozen_bases"][row["task"]["system"]]
+        assert row["basis_sha256"] == spec["expected_basis_sha256"]
+        assert abs(row["exact_span_energy"]-spec["expected_exact_packet_energy"]) < 1e-7
+        check_prd_arms(row, campaign["policy"])
     assert numeric_equal(prd.summarize(campaign["rows"]), campaign["summary"])
     expected = {(ci, ri, arm) for ci, c in enumerate(d["cases"])
                 for ri in range(c["replicas"]) for arm in c["arms"]}
@@ -267,6 +294,7 @@ def check_index(path, posthoc=None):
             assert x["case"] in (2,3) and x["additional_physical_shots"] == 0
             assert x["receipt_sha256"] == originals[
                 f'{x["case"]}-{x["replica"]:03d}-{x["allocation_arm"]}.json.gz']
+            check_posthoc_arms(x, acquisition["systems"][x["case"]], diagnostic.POLICIES)
         assert numeric_equal(diagnostic.summary(r["rows"]), r["summary"])
     print("finite-shot index: 180 PRD cells and 608 acquisition attempts; compact census/statistics verified")
 
