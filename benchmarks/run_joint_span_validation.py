@@ -77,7 +77,7 @@ def source_identity(d):
         raise ValueError("execute only committed clean scientific sources")
     env = {"python": platform.python_version(), "numpy": np.__version__,
            "scipy": scipy.__version__, "threads": 1}
-    if env != d["environment"] or any(os.environ.get(name) != "1" for name in
+    if env != amendment()["environment"] or any(os.environ.get(name) != "1" for name in
             ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")):
         raise ValueError(f"environment mismatch: {env}")
     return {"commit": fixed.git("rev-parse", "HEAD"), "package_tree": fixed.git("rev-parse", "HEAD:clifford_qc"),

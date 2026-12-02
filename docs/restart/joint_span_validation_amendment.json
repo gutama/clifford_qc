@@ -14,5 +14,7 @@
     "Reject joint-selected results in public non-joint uncertainty helpers; the original joint acquisition guards are unchanged.",
     "Bind each checkpoint row to the exact canonical header, validate child seed streams and incremental budgets, both declared joint-risk parameters and frozen input hashes."
   ],
-  "scope": "Repeat all 192 original case/replica/arm attempts using the original seeds and unchanged numerical schedules, risk thresholds, and estimands. This is a review-amended same-seed reproducibility rerun, not a new preregistration, independent trial set, or refitting to outcomes. Keep the original result immutable and report any changed outcomes."
+  "scope": "Repeat all 192 original case/replica/arm attempts using the original seeds and unchanged numerical schedules, risk thresholds, and estimands. This is a review-amended same-seed reproducibility rerun, not a new preregistration, independent trial set, or refitting to outcomes. Keep the original result immutable and report any changed outcomes.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1},
+  "environment_note": "2026-12-02 workspace restart made the original Python 3.12.14 runtime and previous uncommitted rerun unavailable. Freeze the available Python patch release before repeating the same seeds; record numerical differences, if any."
 }
