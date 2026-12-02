@@ -43,6 +43,9 @@ def _point_estimator(shared: SharedMeasurement, cache: GroupedWordCache,
     if result.estimator_parameters is None:
         raise ValueError("uncertainty requires a point result from SharedMeasurement.solve; "
                          "low-level results have no measured estimator provenance")
+    if "joint_risk" in result.estimator_parameters:
+        raise ValueError("uncertainty helpers do not support joint-selected results; "
+                         "use the full-span guards in joint finite-shot acquisition")
     if result.bank is not shared.bank or result.indices != shared.indices:
         raise ValueError("point result belongs to a different measurement session")
     if (result.resources.get("shots") != cache.total_shots or
@@ -107,6 +110,9 @@ def bootstrap_ritz_samples(shared: SharedMeasurement, cache: GroupedWordCache, *
     if replicates < 2:
         raise ValueError("replicates must be at least two")
     kwargs = dict(solver_kwargs or {})
+    if "joint_risk" in kwargs:
+        raise ValueError("bootstrap does not support joint-selected results; "
+                         "use the full-span guards in joint finite-shot acquisition")
     if result is not None:
         recorded = _point_estimator(shared, cache, result)
         for key, value in kwargs.items():

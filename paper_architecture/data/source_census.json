@@ -26,6 +26,7 @@
       "check_g1_structural_preconditioner",
       "check_h2o_residual_comparison",
       "check_interval_coverage",
+      "check_joint_span_validation",
       "check_krylov_width",
       "check_mapping_axis",
       "check_molecular",
@@ -92,7 +93,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 11,
+      "Sampled inference accounting": 12,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -111,12 +112,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 88,
-    "named_in_workflow": 81,
-    "producers": 89,
+    "gates": 89,
+    "named_in_workflow": 82,
+    "producers": 90,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 70,
-    "same_stem_pairs": 61
+    "run_on_every_pull_request": 71,
+    "same_stem_pairs": 62
   },
   "records": {
     "annotated_records": [
@@ -252,21 +253,21 @@
         "modules": 9
       },
       "orchestration": {
-        "lines": 948,
+        "lines": 961,
         "modules": 3
       },
       "subspace": {
-        "lines": 22829,
-        "modules": 57
+        "lines": 23157,
+        "modules": 58
       },
       "surface": {
         "lines": 39,
         "modules": 1
       }
     },
-    "package_lines": 45568,
-    "package_modules": 139,
-    "test_lines": 53885,
-    "test_modules": 217
+    "package_lines": 45909,
+    "package_modules": 140,
+    "test_lines": 54149,
+    "test_modules": 219
   }
 }

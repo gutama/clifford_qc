@@ -18,6 +18,7 @@ from ..measurement.confidence import simultaneous_z_radius
 from ..measurement.functionals import ritz_functional
 from ..reference_states import operator_identity
 from .acquisition import AcquisitionError, neyman_group_plan, uniform_group_plan
+from .joint_span import JointRiskPolicy
 from .linalg import DEFAULT_MAX_CONDITION, DEFAULT_NORM_FLOOR, DEFAULT_TAU_S, SubspaceResult
 from .pencil import hermitian_parameter_layout, rotation_parameters
 from .rank_stopping import rank_margin
@@ -75,10 +76,21 @@ class FiniteShotPolicy:
     sector: SectorAssumption | None = None
     confidence_delta: float | None = None
     confidence_half_width: float | None = None
+    joint_risk: JointRiskPolicy | None = None
+    confidence_centered: bool = False
 
     def __post_init__(self):
-        if self.method not in {"raw", "repair", "rotation", "repair_rotation", "ratio"}:
+        if self.method not in {"raw", "repair", "rotation", "repair_rotation", "ratio", "joint"}:
             raise ValueError("unknown finite-shot estimator")
+        if self.method == "joint":
+            if not isinstance(self.joint_risk, JointRiskPolicy):
+                raise ValueError("joint estimator requires a JointRiskPolicy")
+        elif self.joint_risk is not None:
+            raise ValueError("joint_risk requires the joint estimator")
+        if type(self.confidence_centered) is not bool:
+            raise ValueError("confidence_centered must be bool")
+        if self.confidence_centered and self.confidence_delta is None:
+            raise ValueError("centered confidence requires confidence_delta")
         rotated = self.method in {"rotation", "repair_rotation"}
         if rotated:
             rotation_parameters(angle=self.angle, energy_shift=self.energy_shift,
@@ -106,6 +118,15 @@ class FiniteShotPolicy:
             _real(self.confidence_half_width, "confidence_half_width", positive=True)
             if self.confidence_delta is None:
                 raise ValueError("a confidence width guard requires confidence_delta")
+
+    def as_dict(self):
+        values = asdict(self)
+        # Preserve the established receipts for unchanged policies.
+        if self.joint_risk is None:
+            values.pop("joint_risk")
+        if not self.confidence_centered:
+            values.pop("confidence_centered")
+        return values
 
     def solver_options(self, options):
         result = dict(options)
@@ -161,7 +182,8 @@ def sector_terms(bank, assumption):
                               for t in family]}
 
 
-def anytime_pencil_interval(session, cache: GroupedWordCache, *, root=0, delta=0.05):
+def anytime_pencil_interval(session, cache: GroupedWordCache, *, root=0, delta=0.05,
+                            centered=False):
     """Conditional time-uniform interval for a root of the full exact pencil.
 
     For each assigned Pauli word, use a Hoeffding radius at its own cumulative
@@ -175,6 +197,8 @@ def anytime_pencil_interval(session, cache: GroupedWordCache, *, root=0, delta=0
     """
     if not 0 < _real(delta, "delta") < 1 or cache.pooling != "assigned":
         raise ValueError("anytime bound requires delta in (0,1) and assigned pooling")
+    if type(centered) is not bool:
+        raise ValueError("centered must be bool")
     m = len(session.indices)
     if isinstance(root, bool) or not isinstance(root, Integral) or not 0 <= int(root) < m:
         raise ValueError("root outside the full span")
@@ -218,6 +242,27 @@ def anytime_pencil_interval(session, cache: GroupedWordCache, *, root=0, delta=0
     pencil = frame.conj().T@H@frame
     roots = np.linalg.eigvalsh((pencil+pencil.conj().T)/2)
     radius = (eh + float(np.max(np.abs(roots)))*es)/lower
+    if centered:
+        # The same simultaneous word event covers any measured-data shift.
+        # Form H - a*S *before* taking absolute coefficient magnitudes, so
+        # correlated operator contributions cancel. Minimize over the legacy
+        # zero shift and the measured spectral midpoint, without new spending.
+        shift = float(roots[0]/2 + roots[-1]/2)
+        squared = 0.
+        for (i,j,_), s, h in zip(layout, functions[:len(layout)], functions[len(layout):],
+                                strict=True):
+            coefficients = h.coefficients.keys() | s.coefficients.keys()
+            entry = sum(abs(h.coefficients.get(w,0.)-shift*s.coefficients.get(w,0.))*radii[w]
+                        for w in coefficients)
+            squared += (1 if i == j else 2)*(entry/norms[i]/norms[j])**2
+        shifted_eh = math.sqrt(squared)
+        centered_radius = (shifted_eh+float(np.max(np.abs(roots-shift)))*es)/lower
+        chosen = math.isfinite(centered_radius) and centered_radius < radius
+        result.update(energy_shift=shift if chosen else 0.,
+                      shifted_hamiltonian_error_bound=shifted_eh if chosen else eh,
+                      unshifted_radius=float(radius))
+        if chosen:
+            radius = centered_radius
     radius += 64*np.finfo(float).eps*m*max(1., float(np.max(np.abs(roots))))/lower
     center = float(roots[root])
     result.update(status="bounded", interval={"estimate": center, "lower": center-radius,
@@ -291,6 +336,8 @@ def acquire_finite_shot(shared, reference, config, options, delta):
     seed = nonnegative_integer(config.bootstrap_seed, "bootstrap_seed")
     if policy.method == "ratio" and config.root != 0:
         raise ValueError("constrained ratio returns only the ground root")
+    if policy.method == "joint" and config.root != 0:
+        raise ValueError("joint acquisition supports only the ground root")
     # Reject an invalid request the same way whether or not SciPy is present;
     # only a valid ratio request is then refused for the missing extra.
     solver_options = policy.solver_options(options)
@@ -306,12 +353,37 @@ def acquire_finite_shot(shared, reference, config, options, delta):
     point = None
     interval = naive = correction = confidence = None
     stopped = "schedule_exhausted"
+    # Joint-only cursor preserves the historical raw/repair allocation policy.
+    # It advances on every uniform tranche, including fallbacks within a look,
+    # so two sub-setting-sized tranches do not both start at setting zero.
+    uniform_offset = 0
+
+    def uniform_plan(count):
+        nonlocal uniform_offset
+        groups = shared.groups
+        if policy.joint_risk is None:
+            return uniform_group_plan(groups, count)
+        groups = groups[uniform_offset:]+groups[:uniform_offset]
+        plan = uniform_group_plan(groups, count)
+        uniform_offset = (uniform_offset + count % len(groups)) % len(groups)
+        return plan
+
     for index in range(family):
         look = {"look": index, "shots": cache.total_shots, "stopped": False,
                 "energy": None, "std_error": None}
         point = interval = naive = correction = confidence = proxy = rank_proxy = None
+        joint_full = True
         try:
-            point = shared.solve(cache, **solver_options)
+            if policy.joint_risk is not None:
+                solution = shared.solve_joint(cache, policy.joint_risk, **solver_options)
+                look["joint_span"] = solution.diagnostics
+                joint_full = solution.diagnostics["status"] == "full_span"
+                look["energy_scope"] = solution.diagnostics["scope"]
+                point = solution.point
+                if point is None:
+                    raise ValueError("joint risk admits no stable measured span")
+            else:
+                point = shared.solve(cache, **solver_options)
             if config.root >= len(point.energies):
                 raise ValueError("requested root not retained")
             energy = float(point.energies[config.root])
@@ -334,7 +406,7 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             consecutive = 0
             rank_ok = False
             look["solve_failure"] = f"{type(exc).__name__}: {exc}"
-        if point is not None:
+        if point is not None and joint_full:
             # The whole chosen estimator, including the correction fit, is
             # re-evaluated for every joint resample at every measured look.
             look_seed = int(np.random.SeedSequence([seed, index, 0x4653]).generate_state(1, np.uint64)[0])
@@ -344,7 +416,13 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             try:
                 for _ in range(replicas):
                     replica = _resample(cache, rng)
-                    sample = shared.solve(replica, **solver_options)
+                    if policy.joint_risk is not None:
+                        replay = shared.solve_joint(replica, policy.joint_risk, **solver_options)
+                        if replay.point is None or replay.diagnostics["status"] != "full_span":
+                            raise ValueError("bootstrap joint risk excludes part of the full span")
+                        sample = replay.point
+                    else:
+                        sample = shared.solve(replica, **solver_options)
                     if config.root >= len(sample.energies):
                         raise ValueError("bootstrap root not retained")
                     value = float(sample.energies[config.root])
@@ -369,11 +447,14 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
                 look["bootstrap_failure"] = f"{type(exc).__name__}: {exc}"
             look["bootstrap_completed"] = len(draws)
+        elif policy.joint_risk is not None:
+            look["bootstrap_skipped"] = "no full-span point; reduced span is diagnostic only"
         confidence_ok = policy.confidence_half_width is None
         if policy.confidence_delta is not None:
             try:
                 confidence = anytime_pencil_interval(shared.provider.session, cache,
-                                                     root=config.root, delta=policy.confidence_delta)
+                                                     root=config.root, delta=policy.confidence_delta,
+                                                     centered=policy.confidence_centered)
             except (ValueError, np.linalg.LinAlgError, ArithmeticError) as exc:
                 confidence = {"status": "bound_failed", "interval": None,
                               "error": f"{type(exc).__name__}: {exc}"}
@@ -387,7 +468,8 @@ def acquire_finite_shot(shared, reference, config, options, delta):
                     (interval is not None and (interval.upper-interval.lower)/2
                      <= config.max_bootstrap_half_width))
         looks.append(look)
-        if interval is not None and interval.std_error <= target and rank_ok and width_ok and confidence_ok:
+        if (interval is not None and interval.std_error <= target and joint_full
+                and rank_ok and width_ok and confidence_ok):
             stopped = "target_met"
             break
         if index == len(budgets):
@@ -401,9 +483,9 @@ def acquire_finite_shot(shared, reference, config, options, delta):
             if not count:
                 return {}
             if functional is None or config.allocation == "uniform":
-                return uniform_group_plan(shared.groups, count)
+                return uniform_plan(count)
             return neyman_group_plan(shared.groups, cache, functional, count,
-                       setting_keys=shared.acquisition_setting_keys) or uniform_group_plan(shared.groups, count)
+                       setting_keys=shared.acquisition_setting_keys) or uniform_plan(count)
         try:
             # A time-uniform interval depends on every bank word, not just the
             # current Ritz direction. Continue measuring every setting if the
@@ -417,12 +499,20 @@ def acquire_finite_shot(shared, reference, config, options, delta):
                 look["next_confidence_budget"] = confidence_budget
             remaining = budget-confidence_budget
             rank_budget = 0
-            if not look.get("rank_guard", {}).get("resolved"):
+            joint_budget = 0
+            if policy.joint_risk is not None and look.get("joint_span", {}).get("status") != "full_span":
+                # Resolving S alone can increase noise in the quotient. Reserve
+                # a balanced all-setting tranche and spend the remainder on
+                # the stable Ritz proxy (uniform if the solve abstained).
+                joint_budget = (remaining+1)//2
+                look["next_joint_uniform_budget"] = joint_budget
+            elif not look.get("rank_guard", {}).get("resolved"):
                 energy_ok = interval is not None and interval.std_error <= target and width_ok
                 rank_budget = remaining if energy_ok else (remaining+1)//2
             look["next_rank_budget"] = rank_budget
-            plan = plan_for(None, confidence_budget)
-            for addition in (plan_for(rank_proxy, rank_budget), plan_for(proxy, remaining-rank_budget)):
+            plan = plan_for(None, confidence_budget+joint_budget)
+            for addition in (plan_for(rank_proxy, rank_budget),
+                             plan_for(proxy, remaining-rank_budget-joint_budget)):
                 for code, count in addition.items():
                     plan[code] = plan.get(code, 0)+count
             shared.measure_plan(reference, plan, cache)
@@ -435,7 +525,7 @@ def acquire_finite_shot(shared, reference, config, options, delta):
     schedule = {"pilot_shots_per_group": pilot, "round_budgets": list(budgets),
                 "target_std_error": target, "allocation": config.allocation,
                 "delta": delta, "interval_family": family, "solver_kwargs": solver_options,
-                "estimation": asdict(policy), "sector_control_variates": certification,
+                "estimation": policy.as_dict(), "sector_control_variates": certification,
                 "rank_stop": asdict(config.rank_stop), "bootstrap_replicates": replicas,
                 "bootstrap_seed": seed, "max_bootstrap_half_width": config.max_bootstrap_half_width,
                 "uncertainty_policy": "whole_pipeline_grouped_bootstrap_std_heuristic",

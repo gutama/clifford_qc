@@ -1,0 +1,20 @@
+{
+  "schema": "clifford_qc.joint_span_validation.review_amendment.v1",
+  "declared_date": "2026-12-01",
+  "original_declaration_commit": "123fbf4a61e428504859cb4def25cee0e4c5af78",
+  "original_result_commit": "a15d1938b824fdecbc1d4c9a9dd54d09da4375a9",
+  "frozen_sha256": {
+    "docs/restart/joint_span_validation_declaration.json": "bc457708a2c676755cf4a73093028f5ff725c132c8aaa7a826dc4478494b7d9d",
+    "docs/restart/finite_shot_validation_declaration.json": "5cdebbe4c152775a342319a5ce9d9ca3756c532c8a20a84ae954072fe56408b5",
+    "docs/restart/stretched_molecular_stop_declaration.json": "a18da71ff993114c0d4bedeeee918f0a60a54339ac64165e0aa68bc7c16309e3",
+    "docs/restart/joint_span_validation_results.json.gz": "cefdf2303e07e37d8104c1d58755b48b78ba71c9f00797bdb8d5b798e2eebd28"
+  },
+  "changes": [
+    "Rotate the remainder cursor on every uniform tranche of the opt-in joint controller, including fallbacks within one look; other methods retain their original allocation.",
+    "Reject joint-selected results in public non-joint uncertainty helpers; the original joint acquisition guards are unchanged.",
+    "Bind each checkpoint row to the exact canonical header, validate child seed streams and incremental budgets, both declared joint-risk parameters and frozen input hashes."
+  ],
+  "scope": "Repeat all 192 original case/replica/arm attempts using the original seeds and unchanged numerical schedules, risk thresholds, and estimands. This is a review-amended same-seed reproducibility rerun, not a new preregistration, independent trial set, or refitting to outcomes. Keep the original result immutable and report any changed outcomes.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1},
+  "environment_note": "2026-12-02 workspace restart made the original Python 3.12.14 runtime and previous uncommitted rerun unavailable. Freeze the available Python patch release before repeating the same seeds; record numerical differences, if any."
+}

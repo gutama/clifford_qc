@@ -135,5 +135,8 @@ freezes compact 4-qubit molecular interval coverage and 10/12-qubit
 naturally near-dependent stretched molecular-bank acquisition tests.
 See the [validation report](FINITE_SHOT_VALIDATION.md) for the observed
 limits of heuristic stopping, rank recovery, and the conservative bound.
+The subsequent [joint-risk method and centered confidence bound](JOINT_SPAN.md)
+address weak-mode Hamiltonian noise and explicitly distinguish reduced-span
+diagnostics from full-bank precision.
 The previous studies and negative decisions remain historical. No result
 from this implementation authorizes a hardware accuracy or cost claim.

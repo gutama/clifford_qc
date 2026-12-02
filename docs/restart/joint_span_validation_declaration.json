@@ -1,0 +1,22 @@
+{
+  "schema": "clifford_qc.joint_span_validation.v1",
+  "declared_date": "2026-12-01",
+  "parent_main": "394126a28512399d312be9259362ce0a94f63600",
+  "previous_declaration": "docs/restart/finite_shot_validation_declaration.json",
+  "cases": [0, 1, 2, 3],
+  "replicas_per_case_arm": 16,
+  "bootstrap_replicas": 16,
+  "seed_root": 2026120129,
+  "seed_rule": "SeedSequence([seed_root, case_index, replica, stream]).generate_state(1,uint64) with streams 0=measurement and 1=bootstrap; shared pilot seed across matched arms",
+  "schedule": "Use each previous declared case's cumulative shots per setting and numerical solver cutoffs; 1.6 mHa estimated standard-error target, rank guard as in previous study. No sector CV in any arm.",
+  "arms": [
+    {"key": "targeted_raw", "method": "raw", "allocation": "ritz_targeted"},
+    {"key": "uniform_raw", "method": "raw", "allocation": "uniform"},
+    {"key": "joint_targeted", "method": "joint", "allocation": "ritz_targeted", "max_error_Ha": 0.1, "sigma_multiplier": 3.0}
+  ],
+  "confidence": {"delta": 0.05, "centered": true, "width_guard": null},
+  "reporting": "All 192 attempts in denominators, failures/abstentions distinguished. Full versus reduced selected rank; target-met true/false only relative to exact full span. For every returned point independently assess the exact selected subspace using its coefficient span, distinguish estimation error from selection bias and full-span diagnostic discrepancy. Compare centered and unshifted anytime widths on identical terminal receipts; a missing bound is unresolved, not covered. Report physical shot costs and median absolute errors conditional on returned points, no advantage or calibration claim.",
+  "development": "A single separate seed 2026120102 explored compact LiH and natural LiH and BeH2 before declaration. The risk threshold is an engineering admission budget, not a confidence or error guarantee. These results are not included in the declared campaign.",
+  "limitations": "Fresh seed paired engineering screen on reused preparations (not held-out molecules), 16 trials per cell. Raw and joint arms differ in screen and adaptation; not a causal separation. Exact reduced target is evaluation-only. No hardware, formal floating-point interval, chemical-accuracy, or full-space ground-state claims.",
+  "environment": {"python": "3.12.14", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}

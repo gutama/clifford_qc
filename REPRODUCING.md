@@ -73,6 +73,31 @@ exploration, rerun
 under the original numerical environment. It checks all recorded simulator
 observation identities before trying alternative overlap floors.
 
+## Joint-pencil risk admission and energy-centered anytime intervals
+
+See [JOINT_SPAN](docs/restart/JOINT_SPAN.md). The original result-free
+declaration and scientific implementation are at
+`123fbf4a61e428504859cb4def25cee0e4c5af78` (Python 3.12.14).
+The review-amended same-seed rerun is bound to
+`f124e1681cd57716b993b3289c0daf0d260ac1d1` (Python 3.12.16);
+both use NumPy 2.3.5 and SciPy 1.17.0. Run the following producer from the
+review-amended commit, using a new output directory and preserving its
+checkpoint header and individual row identities.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_joint_span_validation.py \
+    --directory work/joint-span-review-amended --output work/joint-span-review-amended.json.gz \
+    --jobs 8 --execute
+python benchmarks/check_joint_span_validation.py
+```
+
+The second command runs on the later results commit; it audits frozen
+input hashes, every parent and child seed, exact incremental physical
+shot budgets, header-bound rows and both joint-risk parameters, and independently recomputes exact
+selected-span roots from the retained coefficient frames, not every
+shot histogram.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

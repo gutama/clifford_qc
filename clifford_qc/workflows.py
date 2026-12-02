@@ -334,6 +334,19 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
                 if acquired.control_variate is not None:
                     energies = tuple(acquired.energy if i == precision_config.root else None
                                      for i in range(len(solved.energies)))
+                if precision_config.estimation.method == "joint":
+                    joint = acquired.looks[-1]["joint_span"]
+                    details["joint_span"] = joint
+                    if joint["status"] != "full_span":
+                        # A selected reduced span changes the estimand. Never
+                        # expose its root as an estimate of the full bank.
+                        details["diagnostic_root_estimate"] = acquired.energy
+                        details["reduced_span_energies"] = solved.energies
+                        details["reported_root_estimate"] = None
+                        details.pop("uncorrected_energies", None)
+                        energies = ()
+                        uncertainty["status"] = "reduced_span_diagnostic"
+                        uncertainty["scope"] = "selected reduced span only; no full-span bootstrap interval"
         measurement = {"shots": run.confirmed_shots, "circuits": run.confirmed_circuits,
                        "seed": int(seed), "shots_scope": "confirmed observations across this acquisition only",
                        "physical_cost_complete": not unconfirmed,
