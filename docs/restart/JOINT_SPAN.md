@@ -159,3 +159,28 @@ precision. No default promotion or hardware claim follows. A useful
 next step is independent evaluation of a frozen joint-selected direction,
 with the resulting quotient target separately identified from the full-bank
 root, and a prospectively tested strategy for reducing selection bias.
+
+## Review-amended same-seed verification
+
+The [review amendment](joint_span_validation_amendment.json) preserves the
+original declaration and result by SHA-256. It rotates the remainder of
+each uniform allocation tranche in the opt-in joint controller, including
+multiple fallback tranches within the same look. This prevents starvation
+when a round contains fewer shots than settings. Public non-joint
+uncertainty helpers explicitly reject joint-selected points; only joint
+acquisition performs joint-aware bootstrap reselection and scope guards.
+
+The [reviewed result](joint_span_validation_reviewed_results.json.gz) was
+produced at `f124e1681cd57716b993b3289c0daf0d260ac1d1` under the
+amended Python 3.12.16 environment. All 192 attempts replayed the same
+seeds, with identical scientific rows and summaries after removal of
+the newly added header digest. No requests, shot budgets, observation
+identities, energies, ranks, or bootstrap and confidence diagnostics
+changed. The allocation schedules in this campaign did not exercise the
+small-tranche starvation case; a separate regression does.
+
+The audit binds every checkpoint row to its original header, verifies the
+live frozen declarations against their historical source hashes, derives
+every request and bootstrap child seed, checks each incremental budget and
+requires all rounds on exhaustion, and checks both joint-risk parameters.
+This rerun is not another 192 independent trials or a new preregistration.

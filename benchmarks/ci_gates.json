@@ -6,13 +6,16 @@
       "gate": "check_joint_span_validation",
       "inputs": ["docs/restart/joint_span_validation_declaration.json",
                   "docs/restart/joint_span_validation_results.json.gz",
+                  "docs/restart/joint_span_validation_amendment.json",
+                  "docs/restart/joint_span_validation_reviewed_results.json.gz",
                   "docs/restart/finite_shot_validation_declaration.json",
                   "docs/restart/finite_shot_validation_index.json.gz"],
       "max_output_bytes": 16777216,
       "tier": "structural",
       "timeout": 3,
       "watch": ["benchmarks/*joint_span_validation*", "docs/restart/*joint_span_validation*",
-                "clifford_qc/subspace/joint_span.py", "tests/test_joint_span.py"]
+                "clifford_qc/subspace/joint_span.py", "tests/test_joint_span.py",
+                "tests/test_joint_span_validation.py"]
     },
     {
       "commands": [["benchmarks/check_finite_shot_validation.py",
