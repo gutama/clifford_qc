@@ -261,6 +261,10 @@ For a fixed-direction quotient without pilot reuse, see the opt-in
 [frozen Ritz direction workflow](docs/restart/FROZEN_DIRECTIONS.md).
 It separates pilot direction selection from independent centered ratio
 estimation; its intervals target the frozen quotient, not the bank root.
+For discarded overlap modes, the opt-in
+[paired energy contrasts](docs/restart/DIRECTION_CONTRASTS.md) compare frozen
+equal-reference quotients on independent shared histograms, with a separate
+untouched endpoint and no reference anchor.
 
 For new measurement plans, `clifford_qc.measurement.plan_measurement` defaults
 to the NumPy-only `method="graph_state"` readout compiler (no Stim required),

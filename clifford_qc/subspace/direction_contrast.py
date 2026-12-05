@@ -17,7 +17,8 @@ from ..measurement.functionals import quadratic_functional
 from ..measurement.ratio import hoeffding_radius, pilot_setting_plan, range_setting_plan
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import nonnegative_integer
-from .frozen_direction import (FrozenDirection, _freeze, _scale, _plan,
+from .frozen_direction import (FrozenDirection, DirectionEvaluationPlan, DirectionEvaluation,
+                               _freeze, _scale, _plan,
                                _required_settings, evaluate_directions,
                                freeze_ritz_directions, plan_direction_validation)
 from .linalg import canonical_eigh, normalize_overlap
@@ -89,7 +90,7 @@ def freeze_discarded_directions(provider, pilot, *, joint_risk, solver_options=N
 
 @dataclass(frozen=True)
 class ContrastPlan:
-    evaluation: object
+    evaluation: DirectionEvaluationPlan
     incumbent: str
     z: float
     allocation: str
@@ -115,7 +116,7 @@ class EnergyContrast:
 @dataclass(frozen=True)
 class ContrastEvaluation:
     plan_identity: str
-    individual: object
+    individual: DirectionEvaluation
     contrasts: tuple[EnergyContrast,...]
     selected: str | None
     reason: str

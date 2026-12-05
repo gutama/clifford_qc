@@ -135,6 +135,26 @@ targets, observed estimator moments, selection decisions and physical
 costs. The checker verifies those targets, the direction identities,
 interval algebra and accounting without replaying shot histograms.
 
+## Covariance-aware discarded-direction contrasts
+
+See [DIRECTION_CONTRASTS](docs/restart/DIRECTION_CONTRASTS.md).
+The result-free source and declaration are at
+`0f864c3976fd8de538033a3d96a068f57a23b797`; Python 3.12.16, NumPy 2.3.5,
+SciPy 1.17.0. Run the full anchor-free matched-budget campaign on that commit
+with a new output directory and one numerical thread per worker:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_direction_contrast_validation.py \
+    --directory work/paired-contrast-validation \
+    --output work/paired-contrast-validation.json.gz --jobs 8 --execute
+python benchmarks/check_direction_contrast_validation.py
+```
+
+Run the structural checker at the results commit. It checks exact quotients,
+stages, contrast bounds, selection decisions, and physical costs; the full
+producer replay reconstructs pilot allocation and measured covariance.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA
