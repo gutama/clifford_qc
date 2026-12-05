@@ -48,9 +48,21 @@ candidate with the smallest upper endpoint, breaking ties by label. This
 selection is frozen before the last batch. The final endpoint refuses the
 pilot and validation seeds and observation identities and evaluates one
 direction only. It does not reselect the direction. Direct single-candidate
-endpoints are also available through `plan_direction_evaluation`. All plans
-bind provider, pilot, coefficients, settings, counts, and prior observations.
-No default estimator is changed.
+endpoints are also available through `plan_direction_evaluation` (one label,
+as a string or a one-element sequence). All plans bind provider, pilot,
+coefficients, settings, counts, and prior observations. No default
+estimator is changed.
+
+New plans split shots with `allocation="range"`: each setting gets shots in
+proportion to its coefficient range, the split that minimizes the reported
+Hoeffding radii. `"ratio"` (pilot variances) and `"uniform"` reproduce the
+screen below. Validation merges candidates whose shift, residual and
+denominator agree to `1e-9` of their scale. A joint screen that kept the raw
+direction is then validated once, under the first label (`plan.merged` lists
+the aliases), so rounding cannot pick the winner and no Bonferroni share is
+spent on a duplicate; `merge_identical=False` keeps every label. A validation
+winner whose quotient is exact gets a zero-shot final plan. Families, plans
+and their compiled settings pickle, and compare and hash by identity.
 
 The [declared experiment](frozen_direction_validation_declaration.json) compares
 four matched-budget arms on the previous four molecular preparations.
@@ -116,6 +128,40 @@ Natural LiH shows a similar budget-dependent pattern (joint low-budget
 median bank error 4.490 mHa; anchor 1.323 mHa; high-budget joint 0.508 mHa
 and 31/32 near the exact bank root).
 
+The declaration also asks for a paired comparison on jointly resolved
+arms. The original summary reports each arm over its own resolved
+endpoints, so the checker derives this comparison from the audited rows of
+the frozen record. Median absolute error in mHa, as endpoint minus exact
+frozen quotient / endpoint minus exact bank root, over the families where
+all four arms resolved:
+
+| Case | Shots per setting | Jointly resolved | Raw | Joint | Anchor | Portfolio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LiH compact | 8,192 | 16/16 | 0.748 / 0.763 | 0.432 / 0.384 | 0.665 / 0.665 | 0.952 / 0.952 |
+| BeH2 compact | 8,192 | 16/16 | 0.929 / 0.986 | 0.777 / 0.769 | 0.466 / 0.466 | 1.013 / 1.003 |
+| LiH natural | 1,000 | 32/32 | 2.176 / 2.443 | 1.777 / 4.490 | 1.323 / 1.323 | 2.184 / 2.922 |
+| BeH2 natural | 1,000 | 30/32 | 5.340 / 4.894 | 4.167 / 22.202 | 5.060 / 5.060 | 4.766 / 8.706 |
+| LiH natural | 10,000 | 32/32 | 0.788 / 0.758 | 0.492 / 0.508 | 0.647 / 0.647 | 1.037 / 1.033 |
+| BeH2 natural | 10,000 | 25/32 | 1.705 / 1.514 | 1.096 / 0.908 | 1.562 / 1.562 | 1.830 / 1.677 |
+
+On natural BeH2 the jointly resolved set drops the raw arm's unresolved
+denominators, so joint's lower-budget median quotient error is 4.167 mHa
+here versus 3.533 mHa over its own 32 endpoints. The ranking of the four
+arms on either metric matches the per-arm table above at both budgets; every
+other cell resolved in all arms, so its paired and per-arm medians coincide.
+
+The declared endpoints split shots by pilot variance, while the interval is
+a range-based Hoeffding bound. Because that radius depends only on counts
+and coefficient ranges, the widths a range-proportional split of the same
+recorded settings and budgets would have given can be computed exactly
+(holding the recorded means): median single-arm widths fall from 371--462
+to 233--288 mHa at the lower natural BeH2 budget and from 203--234 to
+76--91 mHa at the higher one (LiH natural: 133--147 to 61--71 mHa). The
+residual radius is 1.15--2.65 times wider than necessary, growing with
+budget. Denominator resolution is unchanged in every cell. All widths stay
+far above chemical precision. This is a post-hoc calculation on the frozen
+settings, not a rerun; the frozen producer keeps the declared allocation.
+
 **Decision:** retain the independent endpoint as an opt-in reporting
 path. Do not make the three-way portfolio the default: this fixed
 20%-of-budget validation does not beat the best two-stage arm at either
@@ -126,9 +172,10 @@ endpoint costs improve a fresh, equal-budget comparison. Do not retune
 this declared comparison after observing these results.
 
 The [checker](../../benchmarks/check_frozen_direction_validation.py) audits
-the source binding, every attempt, exact span and fixed quotient, stage
-seeds, observation exclusion, counts, interval construction, winner and
-summary. It does not reconstruct every measured histogram from the compact
+the source binding, every attempt, exact span and fixed quotient, each
+direction identity recomputed from its recorded coefficients, frame, shift
+and functionals, stage seeds, observation exclusion, counts, interval
+construction, winner and summary, and prints the paired comparison above. It does not reconstruct every measured histogram from the compact
 record; the separate pinned-environment producer supports full simulator replay.
 A second clean-directory execution of all 160 families under the declared
 environment produced identical decompressed result bytes.

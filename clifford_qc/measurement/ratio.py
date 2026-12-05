@@ -43,12 +43,41 @@ def pilot_setting_plan(settings, cache, functionals, budget, *, minimum=2):
         for key in scores:
             scores[key] += statistics.get(key, (0, 0.0, 0.0))[1]
     weights = [math.sqrt(max(0.0, scores[s.key])) for s in settings]
+    return _proportional_plan(weights, budget, minimum, baseline)
+
+
+def range_setting_plan(settings, functionals, budget, *, minimum=2):
+    """Shots in proportion to coefficient ranges: the Hoeffding-matched split.
+
+    ``hoeffding_radius`` grows as ``sum_g R_g**2 / n_g`` with the setting
+    range ``R_g = 2 * sum(|c_w|)`` over the words assigned to setting g. The
+    shots beyond each minimum are split as ``n_g ~ sqrt(sum_f R_fg**2)``,
+    which minimizes the summed squared radii of the functionals. Unlike
+    ``pilot_setting_plan``, no pilot moments enter: a low-variance setting
+    with a wide range is not starved of the shots its bound needs.
+    """
+    baseline = uniform_setting_plan(settings, budget, minimum=minimum)
+    if not settings:
+        return baseline
+    weights = []
+    for setting in settings:
+        square = 0.0
+        for functional in functionals:
+            width = 2 * sum(abs(functional.coefficients.get(code, 0.0))
+                            for code in setting.assigned_word_codes)
+            square += width * width
+        weights.append(math.sqrt(square))
+    return _proportional_plan(weights, budget, minimum, baseline)
+
+
+def _proportional_plan(weights, budget, minimum, baseline):
+    """Minimum per setting, the rest by weight; ties follow setting order."""
     if sum(weights) == 0:
         return baseline
-    remaining = budget - minimum * len(settings)
+    remaining = budget - minimum * len(weights)
     raw = [remaining * weight / sum(weights) for weight in weights]
     extra = [math.floor(value) for value in raw]
-    order = sorted(range(len(settings)), key=lambda i: (-(raw[i]-extra[i]), i))
+    order = sorted(range(len(weights)), key=lambda i: (-(raw[i]-extra[i]), i))
     for i in order[:remaining-sum(extra)]:
         extra[i] += 1
     return tuple(minimum + value for value in extra)
@@ -165,4 +194,4 @@ def evaluate_ratio(plan: FrozenRatioPlan, observations):
 
 
 __all__ = ["FrozenRatioPlan", "RatioEstimate", "evaluate_ratio", "hoeffding_radius",
-           "pilot_setting_plan", "uniform_setting_plan"]
+           "pilot_setting_plan", "range_setting_plan", "uniform_setting_plan"]

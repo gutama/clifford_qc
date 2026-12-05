@@ -89,6 +89,11 @@ def evaluate(task):
     family=freeze_ritz_directions(p,pilot,joint_risk=JointRiskPolicy(.1,3.),
                                 anchor_index=0,solver_options=previous["solver"])
     kwargs={"delta":d["delta"],"denominator_floor":d["denominator_floor"],"minimum":d["minimum_shots"]}
+    # Pin the declared protocol: pilot-variance ("ratio") endpoints and a
+    # uniform validation over every available label. Later library defaults
+    # (range allocation, merged identical directions) must not change it.
+    endpoint={**kwargs,"allocation":"ratio"}
+    screen={**kwargs,"allocation":"uniform","merge_identical":False}
     labels={c.label for c in family.candidates}
     arms={}
     # All measured choices and endpoints are completed before exact
@@ -101,7 +106,7 @@ def evaluate(task):
             arms[label]={"status":"direction_unavailable","selected":None,"validation":None,
                          "endpoint":None,"total_shots":family.pilot_shots}
             continue
-        plan=plan_direction_evaluation(p,family,pilot,(label,),total-family.pilot_shots,**kwargs)
+        plan=plan_direction_evaluation(p,family,pilot,(label,),total-family.pilot_shots,**endpoint)
         end=finish(plan,stream)
         arms[label]={"status":end["estimates"][0]["status"],"selected":label,"validation":None,
                      "endpoint":end,"total_shots":end["prior_shots"]+end["shots"]}
@@ -109,10 +114,10 @@ def evaluate(task):
         arms["portfolio"]={"status":"direction_unavailable","selected":None,"validation":None,
                             "endpoint":None,"total_shots":family.pilot_shots}
     else:
-        valplan=plan_direction_validation(p,family,pilot,total//5,**kwargs)
+        valplan=plan_direction_validation(p,family,pilot,total//5,**screen)
         valobs=p.reference.sample(valplan.settings,valplan.counts,seed=seed(d,cell,ri,4))
         val,final=plan_validated_direction(p,family,pilot,valplan,valobs,
-                     total-family.pilot_shots-valobs.batch.hardware_shots,**kwargs)
+                     total-family.pilot_shots-valobs.batch.hardware_shots,**endpoint)
         vr=receipt(valplan,val)
         if final is None:
             arms["portfolio"]={"status":"validation_unresolved","selected":None,"validation":vr,
@@ -178,6 +183,39 @@ def summarize(rows,systems,d):
     return results
 
 
+def paired_summary(rows,systems,d):
+    """The declared paired comparison: only families where every arm resolved.
+
+    ``summarize`` reports each arm over its own resolved endpoints, so arms
+    are compared on different subsets. Here every arm is measured on the same
+    jointly resolved pilot families. Attempts outside that set are counted,
+    not hidden; the all-attempt 1.6 mHa fractions stay in ``summarize``.
+    """
+    results=[]
+    for ci,cfg in enumerate(d["campaign"]):
+        rs=[r for r in rows if r["cell"]==ci]
+        if not rs:
+            continue
+        truth=systems[str(cfg["case"])]["exact_span_root"]
+        common=[r for r in rs if all(r["arms"][name]["status"]=="resolved" for name in d["arms"])]
+        arms={}
+        for name in d["arms"]:
+            quotient=[]; bank=[]; accurate=0
+            for row in common:
+                arm=row["arms"][name]
+                c=next(c for c in row["candidates"] if c["label"]==arm["selected"])
+                x=arm["endpoint"]["estimates"][0]["estimate"]
+                quotient.append(1000*abs(x-c["exact_fixed_quotient"]))
+                bank.append(1000*abs(x-truth))
+                accurate+=int(abs(x-truth)<=.0016)
+            arms[name]={"median_endpoint_abs_error_mHa":med(quotient),
+                        "median_full_discrepancy_mHa":med(bank),"within_1_6":accurate}
+        results.append({"cell":ci,"case":systems[str(cfg["case"])]["name"],
+                        "shots_per_setting_equivalent":cfg["shots_per_setting_equivalent"],
+                        "attempts":len(rs),"jointly_resolved":len(common),"arms":arms})
+    return results
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory",type=Path,required=True)
@@ -216,7 +254,8 @@ def main():
                 print(f"{len(rows)}/{len(pairs)} complete",flush=True)
     rows.sort(key=lambda r:(r["cell"],r["replica"]))
     result={"schema":"clifford_qc.frozen_direction_validation_results.v1",**header,
-            "header_sha256":digest,"rows":rows,"summary":summarize(rows,systems,d)}
+            "header_sha256":digest,"rows":rows,"summary":summarize(rows,systems,d),
+            "paired_summary":paired_summary(rows,systems,d)}
     joint.framework.write_record(args.output,result)
     print(json.dumps(result["summary"],indent=2,allow_nan=False),flush=True)
 

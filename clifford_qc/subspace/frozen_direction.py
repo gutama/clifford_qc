@@ -10,13 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Real
-from types import MappingProxyType
 
 import numpy as np
 
 from ..measurement.cache import GroupedWordCache
-from ..measurement.functionals import WordFunctional, quadratic_functional
-from ..measurement.ratio import hoeffding_radius, pilot_setting_plan, uniform_setting_plan
+from ..measurement.functionals import PackedCoefficients, WordFunctional, quadratic_functional
+from ..measurement.ratio import (hoeffding_radius, pilot_setting_plan, range_setting_plan,
+                                 uniform_setting_plan)
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import SampledObservations, nonnegative_integer, settings_identity, validate_batch
 from .joint_span import JointRiskPolicy, joint_span_diagnostic
@@ -24,7 +24,9 @@ from .sampled import cache_fixed_endpoint_observations
 
 
 def _freeze(f):
-    return WordFunctional(MappingProxyType(dict(f.coefficients)), float(f.constant))
+    # PackedCoefficients is immutable and picklable (a mapping proxy is not)
+    # and yields the same Python ints and floats, so identities are unchanged.
+    return WordFunctional(PackedCoefficients(f.coefficients), float(f.constant))
 
 
 def _scale(f, a):
@@ -35,8 +37,28 @@ def _f_id(f):
     return [f.constant, sorted(f.coefficients.items())]
 
 
-@dataclass(frozen=True)
-class FrozenDirection:
+class _IdentityValue:
+    """Equality and hashing by content identity, not by array fields.
+
+    The generated dataclass hash would hash NumPy arrays and fail. Unpickled
+    arrays are made read-only again, as at construction.
+    """
+
+    def __eq__(self, other):
+        return type(other) is type(self) and other.identity == self.identity
+
+    def __hash__(self):
+        return hash(self.identity)
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        for value in state.values():
+            if isinstance(value, np.ndarray):
+                value.flags.writeable = False
+
+
+@dataclass(frozen=True, eq=False)
+class FrozenDirection(_IdentityValue):
     label: str
     coefficients: np.ndarray
     frame: np.ndarray
@@ -50,8 +72,8 @@ class FrozenDirection:
                         self.shift,_f_id(self.residual),_f_id(self.denominator)])
 
 
-@dataclass(frozen=True)
-class FrozenDirections:
+@dataclass(frozen=True, eq=False)
+class FrozenDirections(_IdentityValue):
     provider_identity: str
     reference_identity: str
     pilot_identity: str
@@ -123,8 +145,8 @@ def freeze_ritz_directions(provider, pilot, *, joint_risk: JointRiskPolicy,
                             pilot.seed,pilot.batch.hardware_shots,tuple(candidates),tuple(unavailable))
 
 
-@dataclass(frozen=True)
-class DirectionEvaluationPlan:
+@dataclass(frozen=True, eq=False)
+class DirectionEvaluationPlan(_IdentityValue):
     family: FrozenDirections
     candidates: tuple[FrozenDirection,...]
     settings: tuple
@@ -138,13 +160,19 @@ class DirectionEvaluationPlan:
     circuit_identity: str
     n: int
     selection_identity: str | None = None
+    # (alias, representative) labels of directions merged into an identical
+    # measured quotient before validation; empty when nothing was merged.
+    merged: tuple[tuple[str,str],...] = ()
 
     @property
     def identity(self):
-        return _digest(["direction_evaluation.v1",self.family.identity,
-                        [c.identity for c in self.candidates],self.circuit_identity,
-                        self.counts,self.stage,self.excluded_seeds,self.prior_observations,
-                        self.prior_shots,self.delta,self.denominator_floor,self.n,self.selection_identity])
+        parts=["direction_evaluation.v1",self.family.identity,
+               [c.identity for c in self.candidates],self.circuit_identity,
+               self.counts,self.stage,self.excluded_seeds,self.prior_observations,
+               self.prior_shots,self.delta,self.denominator_floor,self.n,self.selection_identity]
+        if self.merged:  # appended only when used: earlier plan identities are unchanged
+            parts.append(["merged",[list(pair) for pair in self.merged]])
+        return _digest(parts)
 
 
 @dataclass(frozen=True)
@@ -177,8 +205,43 @@ class DirectionEvaluation:
         return self.prior_shots+self.shots
 
 
+def _required_settings(provider,candidates):
+    needed=set().union(*(set(c.residual.coefficients)|set(c.denominator.coefficients) for c in candidates))
+    return tuple(s for s in provider.plan.settings if needed.intersection(s.assigned_word_codes))
+
+
+def _same_functional(a,b,rtol):
+    words=set(a.coefficients)|set(b.coefficients)
+    scale=max([1.0,abs(a.constant),*(abs(a.coefficients.get(w,0.)) for w in words)])
+    return (abs(a.constant-b.constant)<=rtol*scale
+            and all(abs(a.coefficients.get(w,0.)-b.coefficients.get(w,0.))<=rtol*scale for w in words))
+
+
+def _distinct_directions(candidates,rtol=1e-9):
+    """One representative per identical measured quotient, chosen by label.
+
+    Two candidates with the same shift, residual and denominator functionals
+    (to ``rtol`` of their scale) estimate the same quotient from the same
+    data, so their upper endpoints differ only by rounding. Keeping both
+    would let that rounding pick the winner and spend a Bonferroni share on
+    a duplicate. The lexicographically first label represents the class,
+    matching the declared label tie-break.
+    """
+    kept=[]; merged=[]
+    for c in sorted(candidates,key=lambda c:c.label):
+        match=next((k for k in kept if abs(k.shift-c.shift)<=rtol*max(1.0,abs(k.shift))
+                    and _same_functional(k.residual,c.residual,rtol)
+                    and _same_functional(k.denominator,c.denominator,rtol)),None)
+        if match is None:
+            kept.append(c)
+        else:
+            merged.append((c.label,match.label))
+    order={c.label:i for i,c in enumerate(candidates)}
+    return tuple(sorted(kept,key=lambda c:order[c.label])),tuple(merged)
+
+
 def _plan(provider,family,pilot,labels,shots,*,stage,delta,denominator_floor,
-          minimum,allocation,validation=None):
+          minimum,allocation,validation=None,merged=()):
     provider._check_identity()
     if (family.provider_identity!=provider.cache_identity or family.reference_identity!=provider.reference_identity
             or family.pilot_identity!=pilot.identity or family.pilot_seed!=pilot.seed
@@ -199,8 +262,7 @@ def _plan(provider,family,pilot,labels,shots,*,stage,delta,denominator_floor,
     if any(label not in by_label for label in labels):
         raise ValueError("candidate unavailable")
     candidates=tuple(by_label[label] for label in labels)
-    needed=set().union(*(set(c.residual.coefficients)|set(c.denominator.coefficients) for c in candidates))
-    settings=tuple(s for s in provider.plan.settings if needed.intersection(s.assigned_word_codes))
+    settings=_required_settings(provider,candidates)
     cache=cache_fixed_endpoint_observations(provider.session.new_cache(),pilot,
         reference_identity=provider.reference_identity,circuit_identity=provider.circuit_identity,
         n=provider.bank.n,settings=provider.plan.settings)
@@ -208,28 +270,37 @@ def _plan(provider,family,pilot,labels,shots,*,stage,delta,denominator_floor,
     # that cannot be spent. Otherwise all required settings get a shot floor.
     if not settings and shots:
         raise ValueError("deterministic direction requires zero evaluation shots")
+    # Each allocation weighs the centered numerator plus a small denominator
+    # protection term. "range" matches the Hoeffding radii reported by
+    # evaluate_directions; "ratio" fits pilot variances (the allocation of
+    # the declared frozen-direction study); "uniform" splits evenly.
+    targets=[f for c in candidates for f in (c.residual,_scale(c.denominator,.1))]
     if allocation=="uniform":
         counts=uniform_setting_plan(settings,shots,minimum=minimum)
+    elif allocation=="range":
+        counts=range_setting_plan(settings,targets,shots,minimum=minimum)
     elif allocation=="ratio":
-        # Allocate for the centered numerator plus a small denominator
-        # protection term. All weights are fitted only to the original pilot.
-        targets=[f for c in candidates for f in (c.residual,_scale(c.denominator,.1))]
         counts=pilot_setting_plan(settings,cache,targets,shots,minimum=minimum)
     else:
-        raise ValueError("allocation must be uniform or ratio")
+        raise ValueError("allocation must be range, ratio or uniform")
     seeds=(family.pilot_seed,); identities=(family.pilot_identity,); prior=family.pilot_shots
     if validation is not None:
         seeds+=(validation.seed,); identities+=(validation.observation_identity,)
         prior+=validation.shots
     return DirectionEvaluationPlan(family,candidates,settings,counts,stage,seeds,identities,prior,
         float(delta),float(denominator_floor),settings_identity(settings),provider.bank.n,
-        None if validation is None else validation.plan_identity)
+        None if validation is None else validation.plan_identity,tuple(merged))
 
 
 def plan_direction_evaluation(provider,family,pilot,labels,shots,*,delta=.05,
-                              denominator_floor=.05,minimum=2,allocation="ratio"):
-    """Plan an untouched endpoint for one preselected candidate."""
-    labels=tuple(labels)
+                              denominator_floor=.05,minimum=2,allocation="range"):
+    """Plan an untouched endpoint for one preselected candidate.
+
+    ``labels`` is one label or a one-element sequence. The default
+    ``allocation="range"`` matches the reported Hoeffding interval; pass
+    ``"ratio"`` to reproduce the pilot-variance split of earlier studies.
+    """
+    labels=(labels,) if isinstance(labels,str) else tuple(labels)
     if len(labels)!=1:
         raise ValueError("a final endpoint evaluates exactly one direction")
     return _plan(provider,family,pilot,labels,shots,stage="final",delta=delta,
@@ -237,10 +308,23 @@ def plan_direction_evaluation(provider,family,pilot,labels,shots,*,delta=.05,
 
 
 def plan_direction_validation(provider,family,pilot,shots,*,delta=.05,
-                              denominator_floor=.05,minimum=2,allocation="uniform"):
-    """Plan a fresh simultaneous validation batch over the frozen family."""
-    return _plan(provider,family,pilot,[c.label for c in family.candidates],shots,stage="validation",
-                 delta=delta,denominator_floor=denominator_floor,minimum=minimum,allocation=allocation)
+                              denominator_floor=.05,minimum=2,allocation="range",
+                              merge_identical=True):
+    """Plan a fresh simultaneous validation batch over the frozen family.
+
+    Identical measured quotients (e.g. a joint screen that kept the raw
+    direction) are validated once, under the first label, and listed in
+    ``plan.merged``; pass ``merge_identical=False`` to validate every label
+    as earlier studies did. ``allocation`` defaults to the Hoeffding-matched
+    ``"range"``; ``"uniform"`` reproduces the earlier even split.
+    """
+    if merge_identical:
+        candidates,merged=_distinct_directions(family.candidates)
+    else:
+        candidates,merged=family.candidates,()
+    return _plan(provider,family,pilot,[c.label for c in candidates],shots,stage="validation",
+                 delta=delta,denominator_floor=denominator_floor,minimum=minimum,allocation=allocation,
+                 merged=merged)
 
 
 def evaluate_directions(plan: DirectionEvaluationPlan, observations):
@@ -284,11 +368,13 @@ def evaluate_directions(plan: DirectionEvaluationPlan, observations):
 
 
 def plan_validated_direction(provider,family,pilot,validation_plan,validation_observations,shots,
-                             *,delta=.05,denominator_floor=.05,minimum=2,allocation="ratio"):
+                             *,delta=.05,denominator_floor=.05,minimum=2,allocation="range"):
     """Choose once by validation UCB; freeze a separate final endpoint.
 
     Returns (validation, final_plan). If no denominator resolves, final_plan
     is None. The final interval is conditional on both completed stages.
+    A winner that needs no measurement (its quotient is exact) gets a
+    zero-shot final plan; ``shots`` is then left unspent, never an error.
     """
     if validation_plan.stage!="validation" or validation_plan.family.identity!=family.identity:
         raise ValueError("validation plan does not belong to frozen family")
@@ -297,6 +383,9 @@ def plan_validated_direction(provider,family,pilot,validation_plan,validation_ob
     if not resolved:
         return validation,None
     winner=min(resolved,key=lambda e:(e.interval[1],e.label))
+    chosen=next(c for c in family.candidates if c.label==winner.label)
+    if not _required_settings(provider,(chosen,)):
+        shots=0
     return validation,_plan(provider,family,pilot,(winner.label,),shots,stage="final",delta=delta,
         denominator_floor=denominator_floor,minimum=minimum,allocation=allocation,validation=validation)
 

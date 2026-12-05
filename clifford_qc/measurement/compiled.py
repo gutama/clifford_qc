@@ -63,6 +63,11 @@ class CompiledSetting:
         object.__setattr__(self, "assigned_word_codes", assigned)
         object.__setattr__(self, "readouts", MappingProxyType(readouts))
 
+    def __reduce__(self):
+        # A mapping proxy cannot be pickled. Rebuild from a plain dict, which
+        # __post_init__ revalidates and wraps again.
+        return (type(self), (self.key, self.clifford, self.assigned_word_codes, dict(self.readouts)))
+
     @property
     def n(self) -> int:
         return cast(Any, self.clifford).n

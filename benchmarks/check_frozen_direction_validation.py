@@ -23,6 +23,24 @@ RESULT=ROOT/"docs/restart/frozen_direction_validation_results.json.gz"
 DECLARED_SOURCE="2771c84f0ec131b7d89d827133ca2ed90080611c"
 
 
+def decode_exact(a):
+    """Recorded [real, imag] pairs to complex, bit for bit (signed zeros too).
+
+    ``real + 1j*imag`` can turn a recorded -0.0 into +0.0, and identities
+    digest the raw array bytes.
+    """
+    pairs=np.ascontiguousarray(np.asarray(a,dtype=np.float64))
+    return pairs.view(np.complex128)[...,0]
+
+
+def direction_identity(label,coefficients,frame,shift,residual,denominator):
+    """FrozenDirection identity recomputed from its contents, independently."""
+    def fid(f):
+        return [float(f.constant),sorted(f.coefficients.items())]
+    return _digest([label,coefficients.tobytes().hex(),frame.tobytes().hex(),shift,
+                    fid(residual),fid(denominator)])
+
+
 def check_receipt(r, *, labels, seed, shots, prior, excluded, observations, family_identity,
                   ids, quantities, provider, d, stage, selection=None):
     assert r["stage"]==stage and r["selection_identity"]==selection
@@ -112,7 +130,7 @@ def check(path=RESULT):
         assert sorted(labels+unavailable)==["anchor","joint","raw"]
         ids={}; quantities={}
         for c in candidates:
-            label=c["label"]; coeff=campaign.decode(c["coefficients"]); frame=campaign.decode(c["frame"])
+            label=c["label"]; coeff=decode_exact(c["coefficients"]); frame=decode_exact(c["frame"])
             assert coeff.shape==(meta["rank"],) and frame.shape==(meta["rank"],c["rank"])
             assert 1<=c["rank"]<=meta["rank"] and np.all(np.isfinite(coeff)) and np.all(np.isfinite(frame))
             assert np.linalg.norm(frame@np.linalg.lstsq(frame,coeff,rcond=None)[0]-coeff)<1e-8
@@ -126,6 +144,9 @@ def check(path=RESULT):
             s=quadratic_functional(p.bank,p.session.indices,coeff,"overlap")
             shift=c["pilot_estimate"]; assert math.isfinite(shift)
             residual=h-WordFunctional({key:shift*v for key,v in s.coefficients.items()},shift*s.constant)
+            # Bind the recorded identity to the recorded contents, not only
+            # the family and plan digests built from it.
+            assert direction_identity(label,coeff,frame,shift,residual,s)==c["identity"]
             ids[label]=c["identity"]
             quantities[label]=(residual,s,shift)
         family=_digest(["frozen_directions.v1",p.cache_identity,p.reference_identity,pilot["identity"],
@@ -172,7 +193,26 @@ def check(path=RESULT):
             x["shots"] for a in row["arms"].values() for x in (a["validation"],a["endpoint"]) if x is not None)
     assert seen==expected and len(seen)==160
     assert numeric_equal(campaign.summarize(result["rows"],systems,d),result["summary"])
-    print("frozen-direction audit: all 160 families / 640 arms, exact targets, seeds, intervals and costs verified")
+    # The declared paired comparison on jointly resolved families. The frozen
+    # record predates its summary field, so it is derived from the audited
+    # rows; a record that carries it must agree.
+    paired=campaign.paired_summary(result["rows"],systems,d)
+    if "paired_summary" in result:
+        assert numeric_equal(paired,result["paired_summary"])
+    print("frozen-direction audit: all 160 families / 640 arms, exact targets, direction identities, "
+          "seeds, intervals and costs verified")
+    print("paired comparison on jointly resolved families (median |endpoint - exact quotient| / "
+          "|endpoint - bank root|, mHa):")
+    for cell in paired:
+        arms="; ".join(f"{name} {fmt(a['median_endpoint_abs_error_mHa'])}/{fmt(a['median_full_discrepancy_mHa'])}"
+                       for name,a in cell["arms"].items())
+        print(f"  {cell['case']} x{cell['shots_per_setting_equivalent']}: "
+              f"{cell['jointly_resolved']}/{cell['attempts']} jointly resolved; {arms}")
+    return paired
+
+
+def fmt(value):
+    return "n/a" if value is None else f"{value:.3f}"
 
 
 if __name__=="__main__":
