@@ -22,11 +22,11 @@
       }
     },
     "layer_stack.pdf": {
-      "architecture_sources_sha256": "69db88741990a794ffd985271e012a044f0e022c9e44e2bc3d40cf550c2f8ac7",
-      "asset_git_blob_sha": "90a09c3a6496b3212a248c27e11729aff6087328",
+      "architecture_sources_sha256": "c637965a2cc9de0457dd5118d6b15dbcc5c8627d913574e6ebfc5bb8b2c7179e",
+      "asset_git_blob_sha": "3393af3ca47568064c7d249d3ec9110839658795",
       "sources": {
-        "paper_architecture/data/source_census.json": "c54af468e1a62fee5072617c553d7e53490e7353b241f76b7ba13101bafd8e6f",
-        "paper_architecture/make_tables.py": "7d864d7b69f81a01cf143776d6056ca4e09ee42021d337cf23986859672d9dc0"
+        "paper_architecture/data/source_census.json": "260f5d34a83214d4973d2fc4b760652f5c8c00bb5c235f7dfc26bc6d9431399a",
+        "paper_architecture/make_tables.py": "0a934204c6d48e415e59ed8801bf6ff0a45242813aa7f833b9b040874f16cd31"
       }
     }
   },

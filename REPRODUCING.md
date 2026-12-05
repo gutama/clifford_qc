@@ -98,6 +98,43 @@ shot budgets, header-bound rows and both joint-risk parameters, and independentl
 selected-span roots from the retained coefficient frames, not every
 shot histogram.
 
+## Frozen Ritz direction evaluation
+
+See [FROZEN_DIRECTIONS](docs/restart/FROZEN_DIRECTIONS.md). The result-free
+declaration and producer are committed at
+`2771c84f0ec131b7d89d827133ca2ed90080611c` (Python 3.12.16, NumPy 2.3.5,
+SciPy 1.17.0). The 160 matched families use fresh declared seeds and four
+arms per family, with a shared pilot and distinct evaluation streams.
+Run the simulator on that commit, in a separate checkout, with a new
+directory and output (the record binds the commit it ran on):
+
+```bash
+git worktree add ../frozen-directions-source 2771c84f0ec131b7d89d827133ca2ed90080611c
+cd ../frozen-directions-source
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_frozen_direction_validation.py \
+    --directory work/frozen-directions --output work/frozen-directions.json.gz \
+    --jobs 8 --execute
+```
+
+The checker does not exist on the source commit. From a checkout of the
+results commit or later, audit the *new* record by passing it explicitly
+(without `--record` the checker audits the committed file instead), then
+compare it with the committed record:
+
+```bash
+python benchmarks/check_frozen_direction_validation.py \
+  --record ../frozen-directions-source/work/frozen-directions.json.gz
+cmp <(gzip -dc ../frozen-directions-source/work/frozen-directions.json.gz) \
+    <(gzip -dc docs/restart/frozen_direction_validation_results.json.gz)
+```
+
+Under the declared environment the decompressed bytes are identical. The
+compact result contains the frozen coefficients, exact per-direction
+targets, observed estimator moments, selection decisions and physical
+costs. The checker verifies those targets, the direction identities,
+interval algebra and accounting without replaying shot histograms.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

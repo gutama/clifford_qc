@@ -32,6 +32,11 @@ from .acquisition import AcquisitionError, RankStopPolicy, RitzAcquisition, acqu
 from .sampled_acquisition import PrecisionAcquisitionConfig, SampledPrecisionRun
 from .finite_shot import FiniteShotPolicy, SectorAssumption, anytime_pencil_interval
 from .joint_span import JointRiskPolicy, JointSpanEstimate, joint_span_diagnostic
+from .frozen_direction import (
+    FrozenDirection, FrozenDirections, DirectionEvaluationPlan, DirectionEstimate,
+    DirectionEvaluation, freeze_ritz_directions, plan_direction_evaluation,
+    plan_direction_validation, evaluate_directions, plan_validated_direction,
+)
 from .pencil_comparators import partitioned_pencil, trimmed_gaussian_posterior
 from .generators import (
     commutator_response, compound_response, identity_generator,
@@ -202,6 +207,9 @@ __all__ = [
     "PrecisionAcquisitionConfig", "SampledPrecisionRun", "FiniteShotPolicy",
     "SectorAssumption", "anytime_pencil_interval",
     "JointRiskPolicy", "JointSpanEstimate", "joint_span_diagnostic",
+    "FrozenDirection", "FrozenDirections", "DirectionEvaluationPlan", "DirectionEstimate",
+    "DirectionEvaluation", "freeze_ritz_directions", "plan_direction_evaluation",
+    "plan_direction_validation", "evaluate_directions", "plan_validated_direction",
     "partitioned_pencil", "trimmed_gaussian_posterior",
     "coupling_functional", "entry_functionals", "ritz_functional",
     "ritz_uncertainty", "run_certified_acase",
