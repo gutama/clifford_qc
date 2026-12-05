@@ -1,0 +1,26 @@
+{
+  "schema": "clifford_qc.frozen_direction_validation.v1",
+  "declared_date": "2026-12-05",
+  "parent_main": "88818ece78beb5f7e666612ccc8b6079c3099b88",
+  "previous_declaration": "docs/restart/finite_shot_validation_declaration.json",
+  "campaign": [
+    {"case": 0, "shots_per_setting_equivalent": 8192, "replicas": 16},
+    {"case": 1, "shots_per_setting_equivalent": 8192, "replicas": 16},
+    {"case": 2, "shots_per_setting_equivalent": 1000, "replicas": 32},
+    {"case": 3, "shots_per_setting_equivalent": 1000, "replicas": 32},
+    {"case": 2, "shots_per_setting_equivalent": 10000, "replicas": 32},
+    {"case": 3, "shots_per_setting_equivalent": 10000, "replicas": 32}
+  ],
+  "seed_root": 2026120509,
+  "seed_rule": "SeedSequence([seed_root, cell_index, replica, stream]).generate_state(1,uint64), streams 0 pilot, 1 raw endpoint, 2 joint endpoint, 3 anchor endpoint, 4 portfolio validation, 5 portfolio final endpoint. Shared pilot across arms; never reuse validation data for final inference.",
+  "pilot": "Uniform 50% of per-setting equivalent, common to all arms. Raw and joint ground Ritz choices plus predeclared generator I (index 0). No sector correction. Prior numerical solver cutoffs. Joint max_error 0.1 Ha, multiplier 3.0.",
+  "arms": ["raw", "joint", "anchor", "portfolio"],
+  "single_arm": "Independent centered ratio endpoint using remaining 50% budget, allocation from pilot residual and 0.1 times denominator, minimum 2 per required setting. Unavailable direction abstains after pilot.",
+  "portfolio": "Validation on all available frozen directions with 20% total budget, uniform over required settings; conditional simultaneous 95% confidence rectangles; select the smallest upper endpoint among resolved directions (lexicographic tie). Final fresh centered ratio endpoint at remaining 30%; if no validation winner abstain. No exact target or final data enters selection.",
+  "delta": 0.05,
+  "denominator_floor": 0.05,
+  "minimum_shots": 2,
+  "reporting": "All 160 matched pilot families and 640 arm attempts count, including abstentions. Per arm count budget spent including shared pilot (actual experiment counts pilot once); signed pilot and independent fixed-direction estimation error; exact selected-span error, direction-within-span gap, excluded-span gap, full-bank discrepancy; fixed-quotient coverage and width, never a full-root certificate. Paired error comparison conditional on jointly resolved arms and all-attempt fraction within 1.6 mHa. Report winner counts and resolved denominators. No general accuracy claim from reused pair-CI preparations.",
+  "development": "Single natural BeH2 API smoke seeds 2026120501..03 before declaration, excluded from campaign.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}
