@@ -246,7 +246,7 @@
         "modules": 16
       },
       "measurement": {
-        "lines": 6801,
+        "lines": 6835,
         "modules": 18
       },
       "models": {
@@ -258,7 +258,7 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 23471,
+        "lines": 23560,
         "modules": 59
       },
       "surface": {
@@ -266,9 +266,9 @@
         "modules": 1
       }
     },
-    "package_lines": 46223,
+    "package_lines": 46346,
     "package_modules": 141,
-    "test_lines": 54223,
+    "test_lines": 54352,
     "test_modules": 220
   }
 }
