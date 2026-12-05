@@ -15,6 +15,7 @@
       "check_bootstrap_stop",
       "check_clifford_hierarchy",
       "check_cross_domain_ratio",
+      "check_direction_contrast_validation",
       "check_docs",
       "check_evidence",
       "check_exact_projection_cache",
@@ -94,7 +95,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 13,
+      "Sampled inference accounting": 14,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -113,12 +114,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 90,
-    "named_in_workflow": 83,
-    "producers": 91,
+    "gates": 91,
+    "named_in_workflow": 84,
+    "producers": 92,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 72,
-    "same_stem_pairs": 63
+    "run_on_every_pull_request": 73,
+    "same_stem_pairs": 64
   },
   "records": {
     "annotated_records": [
@@ -258,17 +259,17 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 23560,
-        "modules": 59
+        "lines": 23814,
+        "modules": 60
       },
       "surface": {
         "lines": 39,
         "modules": 1
       }
     },
-    "package_lines": 46346,
-    "package_modules": 141,
-    "test_lines": 54352,
-    "test_modules": 220
+    "package_lines": 46600,
+    "package_modules": 142,
+    "test_lines": 54440,
+    "test_modules": 221
   }
 }
