@@ -61,7 +61,74 @@ case-specific limitation, not a claim that an arbitrary reference is good.
 
 Evaluate error as three signed terms: measured minus exact frozen quotient,
 exact frozen quotient minus exact selected-span minimum, and exact selected
-span minimum minus exact full-bank root. Only the first term can be removed
-by an independent measurement of a fixed vector. A portfolio also changes
+span minimum minus exact full-bank root. Independent measurement of a fixed
+vector removes the data-reuse effect from the first term; finite-shot ratio
+error itself remains. A portfolio also changes
 the selected direction, potentially reducing the last two terms at the
 expense of a validation batch.
+
+## Completed matched-budget screen (2026-12-05)
+
+The [result record](frozen_direction_validation_results.json.gz) is bound to
+the result-free scientific commit `2771c84f0ec131b7d89d827133ca2ed90080611c`.
+All 160 independent pilot families (640 arm attempts) completed. Every arm
+used its declared budget, for 219,738,240 physical simulated shots after
+counting the common pilot once per family. The independent fixed-direction
+interval covered the exact quotient in 631/631 resolved arms (631/640 of
+all attempts); the nine unresolved denominators were raw natural BeH2.
+Intervals are conservative, not tight calibration results or full-bank
+coverage guarantees. Errors below use the exact declared bank root, not
+an unrestricted molecular ground energy.
+
+Natural BeH2, 32 pilot families per budget, all errors in mHa:
+
+| Shots/arm | Arm | Median span exclusion | Median fixed-direction gap | Median independent absolute quotient error | Median absolute bank error | p90 bank error | Within 1.6 (all 32) | Resolved |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 140,000 | Raw | 0.149 | 0.977 | 5.340 | 4.894 | 9.729 | 5 | 30 |
+| 140,000 | Joint | 23.866 | 23.866 | 3.533 | 22.624 | 29.901 | 0 | 32 |
+| 140,000 | Anchor | 0 | 0 | 5.060 | 5.060 | 13.074 | 3 | 32 |
+| 140,000 | Portfolio | 0.149 | 0.740 | 4.690 | 9.048 | 29.558 | 3 | 32 |
+| 1,400,000 | Raw | 0 | 0.320 | 1.705 | 1.514 | 6.449 | 13 | 25 |
+| 1,400,000 | Joint | 0.149 | 0.217 | 1.097 | 1.007 | 3.130 | 24 | 32 |
+| 1,400,000 | Anchor | 0 | 0 | 1.633 | 1.633 | 3.182 | 16 | 32 |
+| 1,400,000 | Portfolio | 0.149 | 0.201 | 1.807 | 1.638 | 4.761 | 16 | 32 |
+
+Point-error summaries are conditional on resolved endpoints, gap summaries
+on selected directions, and chemical-precision counts use all attempts.
+The medians of different error components need not add. At the lower budget
+the joint-screen exclusion dominates its independent quotient error. The
+portfolio lowers the fixed-direction median gap by about 32 times relative
+to joint, but chooses joint in 12/32, raw in 13/32 and anchor in 7/32; its
+bank-error tail is therefore still large. Raw and anchor are useful direct
+comparators, not universally safer: raw abstains on weak denominators, and
+the anchor's zero selection gap is specific to these reference states.
+At the higher budget joint is the strongest direct arm in this screen,
+with 24/32 within 1.6 mHa, compared with 16/32 for the portfolio.
+
+On the same resolved raw BeH2 low-budget directions, the mean signed
+pilot quotient error is -2.755 mHa versus -0.443 mHa independently;
+for joint it changes from +1.775 to -0.801 mHa. At the higher budget
+joint changes from -0.341 to -0.102 mHa. These are descriptive paired
+diagnostics, not a proof that a ratio estimator is unbiased. The median
+BeH2 independent interval widths are 371--505 mHa at the lower budget
+and 203--262 mHa at the higher budget, well above chemical precision.
+Natural LiH shows a similar budget-dependent pattern (joint low-budget
+median bank error 4.490 mHa; anchor 1.323 mHa; high-budget joint 0.508 mHa
+and 31/32 near the exact bank root).
+
+**Decision:** retain the independent endpoint as an opt-in reporting
+path. Do not make the three-way portfolio the default: this fixed
+20%-of-budget validation does not beat the best two-stage arm at either
+BeH2 budget. A next experiment should target discarded directions without
+assuming a near-exact anchor, use independent contrast-based selection
+with covariance-aware spending, and assess whether the selection and
+endpoint costs improve a fresh, equal-budget comparison. Do not retune
+this declared comparison after observing these results.
+
+The [checker](../../benchmarks/check_frozen_direction_validation.py) audits
+the source binding, every attempt, exact span and fixed quotient, stage
+seeds, observation exclusion, counts, interval construction, winner and
+summary. It does not reconstruct every measured histogram from the compact
+record; the separate pinned-environment producer supports full simulator replay.
+A second clean-directory execution of all 160 families under the declared
+environment produced identical decompressed result bytes.

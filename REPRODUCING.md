@@ -98,6 +98,28 @@ shot budgets, header-bound rows and both joint-risk parameters, and independentl
 selected-span roots from the retained coefficient frames, not every
 shot histogram.
 
+## Frozen Ritz direction evaluation
+
+See [FROZEN_DIRECTIONS](docs/restart/FROZEN_DIRECTIONS.md). The result-free
+declaration and producer are committed at
+`2771c84f0ec131b7d89d827133ca2ed90080611c` (Python 3.12.16, NumPy 2.3.5,
+SciPy 1.17.0). The 160 matched families use fresh declared seeds and four
+arms per family, with a shared pilot and distinct evaluation streams.
+Run the simulator on that commit with a new directory and output:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_frozen_direction_validation.py \
+    --directory work/frozen-directions --output work/frozen-directions.json.gz \
+    --jobs 8 --execute
+python benchmarks/check_frozen_direction_validation.py
+```
+
+Run the checker on the later results commit. The compact result contains
+the frozen coefficients, exact per-direction targets, observed estimator
+moments, selection decisions and physical costs. The checker verifies those
+targets, interval algebra and accounting without replaying shot histograms.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

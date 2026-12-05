@@ -257,6 +257,11 @@ conditional sector control variates (raw estimator) and a conservative anytime f
 interval, opt in with `FiniteShotPolicy` on the same config. See the
 [finite-shot estimator framework](docs/restart/FINITE_SHOT_FRAMEWORK.md).
 
+For a fixed-direction quotient without pilot reuse, see the opt-in
+[frozen Ritz direction workflow](docs/restart/FROZEN_DIRECTIONS.md).
+It separates pilot direction selection from independent centered ratio
+estimation; its intervals target the frozen quotient, not the bank root.
+
 For new measurement plans, `clifford_qc.measurement.plan_measurement` defaults
 to the NumPy-only `method="graph_state"` readout compiler (no Stim required),
 supports coefficient- and Ritz-sensitivity-weighted $k$-commuting sorted

@@ -1,5 +1,8 @@
 # Joint Hamiltonian–overlap risk and reduced-span diagnostics
 
+For the subsequent independent fixed-direction evaluation and selection-gap
+decomposition, see [Frozen Ritz directions](FROZEN_DIRECTIONS.md).
+
 The natural-rank validation in [PR #198](FINITE_SHOT_VALIDATION.md) showed
 that resolving a weak overlap eigenvalue does not by itself resolve the
 Hamiltonian divided by that eigenvalue. A noisy full-rank Ritz solve can
