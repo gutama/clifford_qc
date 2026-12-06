@@ -126,3 +126,54 @@ See [calibrated readout validation](CALIBRATED_READOUT.md) for the motivating
 equal-budget experiments. The [automatic dispatch declaration](auto_sampled_validation_declaration.json)
 fixes a new integration screen against explicit legacy, with no post-result
 retuning of the dispatch.
+
+## Completed integration screen (2026-12-06)
+
+The [result](auto_sampled_validation_results.json.gz) is bound to result-free
+source `2629572bed993fd894ac74e9279e2634720ab11a`. All 96 fresh families
+and 288 high-level workflow arms completed, accounting for 134,448,000
+simulated physical shots including calibration. The three approaches are
+the default with valid noise declarations, the default without declarations,
+and explicit legacy full-pencil sampling. The default correctly avoided
+splitting in all 32 combined gate-noise declared arms, and enabled it in
+all 64 declared ideal/assignment-only arms. The 64 compact cases chose
+Bernstein; the 32 natural-bank cases chose Hoeffding. All 96 undeclared
+arms remained unmitigated assigned evaluations with observed-setting
+scope, never an ideal-target label.
+
+Median absolute discrepancy to the exact declared bank root (mHa):
+
+| Preparation and noise | Shots | Legacy | Auto, unknown noise | Auto, declared noise |
+| --- | ---: | ---: | ---: | ---: |
+| Compact LiH, ideal | 208,000 | 0.367 | 0.457 | 0.207 |
+| Natural BeH2, ideal | 140,000 | 1.769 | 7.684 | 2.268 |
+| Under-correlated BeH2, ideal | 1,400,000 | 3.485 | 2.815 | 1.563 |
+| Compact LiH, assignment | 208,000 | 27.854 | 27.423 | 1.118 |
+| Compact BeH2, assignment | 200,000 | 25.815 | 25.906 | 0.349 |
+| Compact BeH2, combined | 200,000 | 28.500 | 28.239 | 2.884 |
+| Under-correlated BeH2, combined | 1,400,000 | 69.789 | 69.455 | 5.059 |
+| Under-correlated LiH, combined | 1,030,000 | 53.392 | 52.200 | 3.280 |
+
+There are 16 compact and 8 natural attempts per cell. The declared auto
+arm obtains 56/96 points within 1.6 mHa compared with 21/96 legacy and
+18/96 unknown-noise auto. All 95 correctly modelled bounded frozen-quotient
+intervals in declared auto cover their exact quotient; one endpoint is
+point-only. The unknown arm's intervals are not used for ideal coverage.
+These methods have distinct point targets (a measured pencil root versus
+a frozen direction), and the comparison is descriptive against the
+declared bank, not an unrestricted physical ground-state certificate.
+
+The declared policy improves seven of eight median bank errors, not all
+eight. Under the ideal low-budget natural BeH2 case direct legacy remains
+slightly better; lack of noise declarations also forfeits the splitting
+and calibration gains. These fresh integration results do not justify
+removing the legacy choice, loosening model guards or claiming general
+chemical accuracy. The earlier [PR #202 campaign](CALIBRATED_READOUT.md)
+motivates the fixed policy; this screen does not tune it.
+
+The [checker](../../benchmarks/check_auto_sampled_validation.py) audits
+the dispatch rules, stage seeds and accounting, exact frozen directions,
+target scopes and summary. The source-bound producer supports complete
+joint-histogram simulator replay at fixed seed. The second clean-worktree
+execution reproduced the decompressed record byte for byte (SHA-256
+`4d2a83ef78888d37f3ce88574c2f19f181825451b11c339f1085a46bc034604a`).
