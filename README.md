@@ -246,7 +246,14 @@ guards for projected energy, not chemical-accuracy or finite-sample guarantees.
 The lower-level `acquire_ritz` retains its historical semantics for explicit
 SE-only and fixed-budget comparisons. See the [rank-aware study and usage](docs/restart/RANK_AWARE_STOP.md).
 
-For density-free sampled execution, pass a `PrecisionAcquisitionConfig` to
+Ordinary density-free sampled execution now defaults to the guarded
+[automatic fixed-budget policy](docs/restart/AUTO_SAMPLED.md) via
+`run_workflow(provider, problem=..., unit=..., total_budget=..., seed=...)`.
+It reports a separately scoped independent frozen quotient; use
+`sampled_policy="legacy"` to reproduce a single-batch full pencil.
+Calibration and ideal/noise envelopes are explicit declarations.
+
+For the separate adaptive precision contract, pass a `PrecisionAcquisitionConfig` to
 `run_workflow(..., path="sampled_precision", precision_config=config, seed=...)`
 on a `SampledProjectedProvider`. The same primary controller targets compiled
 joint-shot settings, retains the observations and actual resource ledger, and

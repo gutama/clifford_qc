@@ -1,0 +1,19 @@
+{
+  "schema": "clifford_qc.auto_sampled_validation.v1",
+  "date": "2026-12-06",
+  "parent": "9293ab7b61399d87c6ce21473edd15f7c132c726",
+  "seed_root": 2026120639,
+  "campaign": [
+    {"case": 0, "preparation": "original", "noise": "ideal", "shots_per_setting_equivalent": 16000, "replicas": 16},
+    {"case": 3, "preparation": "original", "noise": "ideal", "shots_per_setting_equivalent": 1000, "replicas": 8},
+    {"case": 3, "preparation": "under_correlated", "noise": "ideal", "shots_per_setting_equivalent": 10000, "replicas": 8},
+    {"case": 0, "preparation": "original", "noise": "assignment", "shots_per_setting_equivalent": 16000, "replicas": 16},
+    {"case": 1, "preparation": "original", "noise": "assignment", "shots_per_setting_equivalent": 40000, "replicas": 16},
+    {"case": 1, "preparation": "original", "noise": "combined", "shots_per_setting_equivalent": 40000, "replicas": 16},
+    {"case": 3, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 8},
+    {"case": 2, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 8}
+  ],
+  "protocol": "Fresh prior-model LiH/BeH2 preparations and noise scenarios from calibrated_readout_validation_declaration.json. All arms use the actual high-level run_workflow with omitted path, total physical budget settings*equivalent, same numerical cutoffs. Streams 0 calibration (only when noisy, two patterns each max(2000,budget//20)), 1 declared_auto, 2 unknown_auto, 3 explicit legacy; auto derives independent stage streams from its run seed. Declared ideal gates/readout for ideal; reference-bound product calibration plus declared gate envelopes for noisy. Unknown auto has no noise declaration, must label observed setting targets and disable split. Legacy requests the original whole measured pencil, no calibration. No retuning after results.",
+  "reporting": "96 families, 288 matched-cost arms; all attempts including abstention; dispatch choice, physical count/identity/seed receipts, interval target scope and exact frozen quotient coverage for declared valid model only, median point absolute discrepancy to the exact full declared bank root and unconditional counts within 1.6 mHa. Legacy and frozen quotient have different estimands; discrepancy is descriptive, not a full-root certificate or uniform superiority claim. The screen verifies implementation and guards rather than determining new defaults from these seeds.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}

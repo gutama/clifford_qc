@@ -152,17 +152,73 @@ def _sampled_observation_details(observations):
             "scope": "observed histograms and signed readouts; circuits and preparation must be supplied separately for replay"}
 
 
-def run_workflow(provider, *, path, problem, unit, solve_options=None,
+def _auto_plan_details(plan):
+    if plan is None:
+        return None
+    return {"identity":plan.identity,"circuit_identity":plan.circuit_identity,
+            "counts":plan.counts,"allocation":plan.allocation,
+            "confidence_bound":plan.confidence_bound,"confidence_mode":plan.confidence_mode,
+            "delta":plan.delta,"gate_bias":plan.gate_bias,
+            "prior_seeds":plan.prior_seeds,"prior_observations":plan.prior_observations,
+            "prior_shots":plan.prior_shots,"calibration_shots":plan.calibration_shots,
+            "targets":[{"constant":f.constant,"coefficients":sorted(f.coefficients.items())}
+                       for f in plan.targets],
+            "split":{"identity":plan.split.identity,"codes":plan.split.codes,
+                     "weights":plan.split.weights,"variables":plan.split.variables,
+                     "optimal_proxy":plan.split.optimal_proxy,"assigned_proxy":plan.split.assigned_proxy}}
+
+
+def _auto_evaluation_details(ev):
+    from dataclasses import asdict
+    return None if ev is None else asdict(ev)
+
+
+def _auto_result_details(run):
+    from dataclasses import asdict
+    details={"controller":"independent_readout_ritz","policy_dispatch":asdict(run.decision),
+             "requests":run.requests,
+             "observations":[{**_sampled_observation_details(o),"seed":o.seed,
+                               "observation_identity":o.identity} for o in run.observations],
+             "error":run.error}
+    result=run.result
+    if result is not None:
+        p=result.pilot_pencil
+        details.update(family_identity=result.family.identity,
+            candidates=[{"label":c.label,"identity":c.identity,"coefficients":c.coefficients,
+                         "frame":c.frame,"pilot_shift":c.shift} for c in result.family.candidates],
+            unavailable=result.family.unavailable,
+            selected=None if result.selected is None else result.selected.label,
+            pilot={"scope":p.scope,"rank":p.point.effective_rank if p.point else None,
+                   "condition_number":p.point.condition_number if p.point else None,
+                   "diagnostic_spectrum":p.point.energies if p.point else (),
+                   "full_span_interval":p.root_interval,"overlap_lower":p.overlap_lower,
+                   "overlap":p.overlap,"hamiltonian":p.hamiltonian,
+                   "evaluation":_auto_evaluation_details(p.evaluation)},
+            selection=None if result.selection is None else asdict(result.selection),
+            validation_plan=_auto_plan_details(result.validation_plan),
+            validation=_auto_evaluation_details(result.validation),
+            endpoint_plan=_auto_plan_details(result.endpoint_plan),
+            evaluation=_auto_evaluation_details(result.evaluation),
+            endpoint=None if result.endpoint is None else asdict(result.endpoint))
+    return details
+
+
+def run_workflow(provider, *, path=None, problem, unit, solve_options=None,
                  shots=None, seed=None, delta=0.05, sector_config=None,
                  precision_config=None,
-                 preparation_cost=None, validation_cost=None, provenance=None):
+                 preparation_cost=None, validation_cost=None, provenance=None,
+                 sampled_policy=None, auto_options=None, total_budget=None):
     """Run one existing provider under a common result and cost contract.
 
     ``provider`` is already constructed: upstream model/reference/provider
     preparation is outside the measured timings. ``problem`` and ``unit`` are
-    caller-supplied labels, not inferred physical metadata. For sampled runs,
-    ``shots`` is the number *per setting* (or a count vector), with a fixed seed.
-    Fixed-endpoint sampling returns entrywise S/H radii, not an energy interval.
+    caller-supplied labels, not inferred physical metadata. Ordinary sampled
+    projection defaults to the guarded independent-direction auto policy.
+    A scalar ``shots`` specifies a per-setting-equivalent total budget; an
+    explicit ``total_budget`` includes charged calibration. A fixed count
+    vector or explicit ``sampled_policy="legacy"`` keeps the full-pencil
+    reconstruction contract (entry radii, not an energy interval). Auto
+    returns a separately scoped fixed-direction quotient, not a Ritz spectrum.
     ``sampled_precision`` instead takes a predeclared PrecisionAcquisitionConfig
     and seed, and returns the rank-aware controller's explicitly noncertified
     Ritz intervals, stop diagnostics and cumulative joint-shot ledger.
@@ -173,6 +229,7 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
     import sys
     import time
     from dataclasses import asdict
+    from numbers import Integral
     import numpy as np
     from .backends.sector_reference import SectorActionProvider
     from .subspace.providers import ExactProjectedProvider
@@ -180,7 +237,13 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
     from .subspace.sampled_acquisition import PrecisionAcquisitionConfig
     from .subspace.sector_solver import SectorSolveConfig, solve_sector
     from .sampled_reference import shot_vector, nonnegative_integer
+    from .subspace.auto_sampled import resolve_auto_sampled,acquire_auto_sampled
+    from .measurement.ratio import uniform_setting_plan
 
+    if path is None and isinstance(provider,SampledProjectedProvider):
+        path="sampled_precision" if precision_config is not None else "sampled_projection"
+    if path=="sampled":
+        path="sampled_projection"
     providers = {"exact_projection": ExactProjectedProvider,
                  "sampled_projection": SampledProjectedProvider,
                  "sampled_precision": SampledProjectedProvider,
@@ -191,6 +254,16 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
         raise TypeError(f"{path} requires {providers[path].__name__}")
     if not isinstance(problem, str) or not problem.strip() or not isinstance(unit, str) or not unit.strip():
         raise ValueError("problem and energy unit must be nonempty strings")
+    sampled=path in {"sampled_projection","sampled_precision"}
+    if not sampled and (sampled_policy is not None or auto_options is not None or total_budget is not None):
+        raise ValueError("sampled policy options apply only to sampled workflows")
+    policy="auto" if sampled_policy is None else sampled_policy
+    if sampled and policy not in ("auto","legacy"):
+        raise ValueError("sampled_policy must be auto or legacy")
+    if auto_options is not None and (policy!="auto" or path!="sampled_projection"):
+        raise ValueError("auto_options require the automatic fixed-budget sampled workflow")
+    if total_budget is not None and path!="sampled_projection":
+        raise ValueError("total_budget applies only to fixed-budget sampled projection")
     options = {} if solve_options is None else dict(solve_options)
     allowed_options = {"tau_s", "rel_tau", "max_condition", "overlap_noise_floor",
                        "overlap_ridge", "norm_floor"}
@@ -213,15 +286,39 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
         _validate_projected_solve_options(options, max_modes=len(provider.bank))
     if sector_config is not None and not isinstance(sector_config, SectorSolveConfig):
         raise TypeError("sector_config must be a SectorSolveConfig")
+    auto_used=False; dispatch=None
     if path == "sampled_projection":
-        if shots is None or seed is None:
-            raise ValueError("sampled projection requires shots and seed")
+        if seed is None or (shots is None)==(total_budget is None):
+            raise ValueError("sampled projection requires seed and exactly one of shots or total_budget")
         if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not 0 < delta < 1:
             raise ValueError("delta must lie in (0,1)")
         nonnegative_integer(seed, "seed")
-        counts = shot_vector(provider.plan.settings, shots)
+        if total_budget is not None:
+            budget=nonnegative_integer(total_budget,"total budget")
+            counts=uniform_setting_plan(provider.plan.settings,budget,minimum=1)
+        else:
+            counts = shot_vector(provider.plan.settings, shots)
+            budget=sum(counts)
         if any(count < 1 for count in counts):
             raise ValueError("sampled projection requires shots for every setting")
+        if policy=="auto":
+            reason=None
+            if shots is not None and not isinstance(shots,Integral):
+                reason="explicit_fixed_count_vector"
+            elif set(options)&{"overlap_noise_floor","overlap_ridge"}:
+                reason="explicit_legacy_regularizer"
+            if reason is not None:
+                if auto_options is not None:
+                    raise ValueError(f"automatic options incompatible with {reason}")
+                dispatch={"effective_policy":"legacy","reasons":[reason],"total_budget":budget}
+            else:
+                decision=resolve_auto_sampled(provider,budget,auto_options=auto_options,delta=delta)
+                dispatch=asdict(decision)
+                auto_used=decision.effective_policy=="auto"
+    elif path=="sampled_precision" and policy=="auto":
+        # The explicit schedule and requested root target cannot be replaced
+        # by an independent fixed quotient without changing its estimand.
+        dispatch={"effective_policy":"legacy","reasons":["explicit_adaptive_precision_contract"]}
     # Validate caller metadata before running costly operations.
     caller = _workflow_json({"preparation_cost": preparation_cost,
                              "validation_cost": validation_cost, "provenance": provenance})
@@ -246,6 +343,47 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
         assumptions = ["Exact reference expectations within the declared projected span.",
                        "A projected solve does not establish the full-space ground state."]
         tier = "exact_numerical_simulation"
+    elif path == "sampled_projection" and auto_used:
+        auto_run=acquire_auto_sampled(provider,budget,seed=seed,auto_options=auto_options,
+                                       solve_options=options,delta=delta)
+        failed=auto_run.error is not None
+        unconfirmed=[r for r in auto_run.requests if r["status"]!="confirmed"]
+        stages["sampling"]=_workflow_stage("failed" if unconfirmed else "measured",
+            seconds=auto_run.sampling_seconds,scope="validated independent stage requests; calibration external")
+        stages["solve"]=_workflow_stage("failed" if failed else "measured",
+            seconds=auto_run.inference_seconds,scope="joint risk screen, contrasts, split planning and independent endpoint")
+        status="sampled_auto_"+auto_run.status
+        residual={"status":"not_computed","value":None}
+        details=_auto_result_details(auto_run)
+        end=auto_run.result.endpoint if auto_run.result is not None else None
+        selected=auto_run.result.selected if auto_run.result is not None else None
+        # A frozen quotient is not a root of the full bank. Leave the
+        # spectrum empty rather than change its index/scope contract.
+        rank=selected.frame.shape[1] if selected is not None else None
+        condition=None; energies=()
+        estimate=None if end is None else asdict(end)
+        uncertainty={"status":("fixed_direction_bounded" if end is not None and end.interval is not None else
+                               "point_only" if end is not None and end.estimate is not None else "unavailable"),
+                     "energy_interval":None,"fixed_direction_interval":None if end is None else end.interval,
+                     "confidence_delta":delta,"certified":False,
+                     "scope":"frozen direction quotient; conditional on declared assignment/gate model and independent IID shots"}
+        if end is not None:
+            uncertainty["target_scope"]=end.scope
+        resources=provider.bank.resources()
+        measurement={"shots":auto_run.total_shots,"seed":int(seed),
+                     "circuits":sum(o.batch.circuits for o in auto_run.observations)+(2 if auto_run.calibration else 0),
+                     "in_run_shots":auto_run.confirmed_shots,
+                     "in_run_circuits":sum(o.batch.circuits for o in auto_run.observations),
+                     "charged_calibration_shots":auto_run.calibration_shots,
+                     "charged_calibration_circuits":2 if auto_run.calibration else 0,
+                     "total_budget":budget,"physical_cost_complete":not unconfirmed,
+                     "unconfirmed_requested_shots":sum(r["requested_shots"] for r in unconfirmed),
+                     "unused_budget":None if unconfirmed else budget-auto_run.total_shots,
+                     "shots_scope":"confirmed run shots plus externally acquired calibration charged once to this budget"}
+        assumptions=["Conditional on caller-declared noise model, actual calibration and independent IID preparations.",
+                     "Only the independent frozen-direction quotient is reported, not a full-bank eigenvalue.",
+                     "Point-only diagnostics and denominator abstentions are not full-space certificates."]
+        tier="finite_sample_empirical"
     elif path == "sampled_projection":
         sampling_start = time.perf_counter()
         observations = provider.reference.sample(provider.plan.settings, counts, seed=seed)
@@ -372,7 +510,9 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
         assumptions = ["Explicit classical sector actions and declared spin sector.",
                        "Numerical convergence does not identify a ground root."]
         tier = "exact_numerical_simulation"
-    if path != "sampled_precision":
+    if dispatch is not None and not auto_used:
+        details["policy_dispatch"]=dispatch
+    if path != "sampled_precision" and not auto_used:
         elapsed = time.perf_counter() - (solve_start if path == "sampled_projection" else start)
         stages["solve"] = _workflow_stage("failed" if failed else "measured", seconds=elapsed,
                                       scope="reconstruction and projected solve" if path == "sampled_projection"
@@ -413,6 +553,19 @@ def run_workflow(provider, *, path, problem, unit, solve_options=None,
                        "package_source_sha256": _workflow_source_digest(),
                        "scope": "installed package Python bytes at result creation plus runtime and caller metadata; not a full dependency/input closure or independent source verification"},
     }
+    if sampled and policy=="auto":
+        record["request"]["sampled_policy"]="auto"
+        record["request"]["policy_dispatch"]=dispatch
+    if auto_used:
+        record["request"]["total_budget"]=budget
+        record["request"]["auto_options"]=auto_options.as_dict() if auto_options is not None else None
+        record["outcome"]["fixed_direction_estimate"]=estimate
+        record["evidence"]["energies"]["scope"]="not reported: auto estimates one frozen quotient, not a spectrum"
+        record["evidence"]["fixed_direction_estimate"]={"tier":"finite_sample_empirical",
+            "scope":"independent fixed quotient estimate under the declared noise and sampling assumptions"}
+        if estimate is not None and estimate["interval"] is not None:
+            record["evidence"]["fixed_direction_interval"]={"tier":"finite_sample_empirical",
+                "scope":"bounded-shot conditional-model interval for the selected fixed quotient; not a root bound"}
     if path == "sampled_precision":
         record["request"]["precision_config"] = precision_config.as_dict()
         record["evidence"]["rank_stop"] = {"tier": "illustrative_model",
