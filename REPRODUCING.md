@@ -135,6 +135,41 @@ targets, observed estimator moments, selection decisions and physical
 costs. The checker verifies those targets, the direction identities,
 interval algebra and accounting without replaying shot histograms.
 
+## Covariance-aware discarded-direction contrasts
+
+See [DIRECTION_CONTRASTS](docs/restart/DIRECTION_CONTRASTS.md).
+The result-free source and declaration are at
+`0f864c3976fd8de538033a3d96a068f57a23b797`; Python 3.12.16, NumPy 2.3.5,
+SciPy 1.17.0. Run the full anchor-free matched-budget campaign on that commit,
+in a separate checkout, with a new output directory and one numerical thread
+per worker (the record binds the commit it ran on):
+
+```bash
+git worktree add ../paired-contrast-source 0f864c3976fd8de538033a3d96a068f57a23b797
+cd ../paired-contrast-source
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_direction_contrast_validation.py \
+    --directory work/paired-contrast-validation \
+    --output work/paired-contrast-validation.json.gz --jobs 8 --execute
+```
+
+The structural checker does not exist on the source commit. From a checkout
+of the results commit or later, audit the *new* record by passing it
+explicitly (without `--record` the checker audits the committed file
+instead), then compare it with the committed record:
+
+```bash
+python benchmarks/check_direction_contrast_validation.py \
+  --record ../paired-contrast-source/work/paired-contrast-validation.json.gz
+cmp <(gzip -dc ../paired-contrast-source/work/paired-contrast-validation.json.gz) \
+    <(gzip -dc docs/restart/direction_contrast_validation_results.json.gz)
+```
+
+Under the declared environment the decompressed bytes are identical. The
+checker verifies exact quotients, stages, contrast bounds, selection
+decisions and physical costs; only the full producer replay reconstructs
+the pilot allocation and measured covariance.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

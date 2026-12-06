@@ -1,5 +1,8 @@
 # Independent evaluation of frozen Ritz directions
 
+See the subsequent [covariance-aware discarded-direction contrasts](DIRECTION_CONTRASTS.md)
+for anchor-free challengers and a separately declared matched-shot screen.
+
 The joint-risk screen reduced the tails of measured Ritz errors but could
 exclude directions with genuine energy improvement. Independently measuring a
 fixed direction avoids using the same data to optimize and estimate its

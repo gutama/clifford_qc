@@ -37,6 +37,10 @@ from .frozen_direction import (
     DirectionEvaluation, freeze_ritz_directions, plan_direction_evaluation,
     plan_direction_validation, evaluate_directions, plan_validated_direction,
 )
+from .direction_contrast import (
+    ContrastPlan, EnergyContrast, ContrastEvaluation, freeze_discarded_directions,
+    plan_direction_contrasts, evaluate_contrasts, plan_contrast_endpoint,
+)
 from .pencil_comparators import partitioned_pencil, trimmed_gaussian_posterior
 from .generators import (
     commutator_response, compound_response, identity_generator,
@@ -208,6 +212,8 @@ __all__ = [
     "SectorAssumption", "anytime_pencil_interval",
     "JointRiskPolicy", "JointSpanEstimate", "joint_span_diagnostic",
     "FrozenDirection", "FrozenDirections", "DirectionEvaluationPlan", "DirectionEstimate",
+    "ContrastPlan", "EnergyContrast", "ContrastEvaluation", "freeze_discarded_directions",
+    "plan_direction_contrasts", "evaluate_contrasts", "plan_contrast_endpoint",
     "DirectionEvaluation", "freeze_ritz_directions", "plan_direction_evaluation",
     "plan_direction_validation", "evaluate_directions", "plan_validated_direction",
     "partitioned_pencil", "trimmed_gaussian_posterior",

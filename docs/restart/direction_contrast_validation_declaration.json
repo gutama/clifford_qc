@@ -1,0 +1,29 @@
+{
+  "schema": "clifford_qc.direction_contrast_validation.v1",
+  "declared_date": "2026-12-05",
+  "parent_main": "5f97df80070b580e485e3552c72969484b6ffb1e",
+  "campaign": [
+    {"case": 3, "preparation": "original", "shots_per_setting_equivalent": 1000, "replicas": 32},
+    {"case": 3, "preparation": "original", "shots_per_setting_equivalent": 10000, "replicas": 32},
+    {"case": 2, "preparation": "original", "shots_per_setting_equivalent": 1000, "replicas": 32},
+    {"case": 2, "preparation": "original", "shots_per_setting_equivalent": 10000, "replicas": 32},
+    {"case": 3, "preparation": "under_correlated", "shots_per_setting_equivalent": 1000, "replicas": 24},
+    {"case": 3, "preparation": "under_correlated", "shots_per_setting_equivalent": 10000, "replicas": 24},
+    {"case": 2, "preparation": "under_correlated", "shots_per_setting_equivalent": 1000, "replicas": 24},
+    {"case": 2, "preparation": "under_correlated", "shots_per_setting_equivalent": 10000, "replicas": 24}
+  ],
+  "seed_root": 2026120519,
+  "seed_rule": "SeedSequence([seed_root,cell,replica,stream]).generate_state(1,uint64). 0 shared pilot, 1 raw endpoint, 2 joint endpoint, 3 absolute validation, 4 endpoint, 5 range contrast validation, 6 endpoint, 7 paired contrast validation, 8 endpoint.",
+  "virtual_amplitude_scale": 0.60,
+  "max_discarded": 8,
+  "pilot": "Common 50% uniform budget. Raw numerical solve and joint risk (.1 Ha, multiplier 3), original numerical cutoffs, no sector correction. One candidate per restored positive numerical mode in descending normalized overlap order, plus raw and joint. No identity generator anchor in any arm. Identical quotient candidates merged for validation.",
+  "arms": ["raw", "joint", "absolute_ucb", "contrast_range", "contrast_paired"],
+  "validation": "20% total budget. Absolute UCB uses simultaneous individual intervals and range allocation. Contrast arms use same fresh histograms for all frozen quotients, joint incumbent (raw if joint absent), choose smallest negative paired delta upper score; if incumbent unresolved, smallest individual UCB among resolved stricter denominator guards. Retain incumbent if no negative score. Range arm uses existing range allocation; paired arm uses pilot influence Neyman allocation with 25% extra range protection and 0.1 denominator weights. Bounded contrast intervals reported separately, never interpreted as the heuristic score's coverage.",
+  "endpoints": "Direct raw/joint use remaining 50%; validation arms remaining 30%. When only one distinct candidate exists, skip validation in all validation arms and spend remaining 50% directly on that candidate. All use range allocation and fresh centered ratio evaluation, each independent of pilot and validation. If no selection or denominator unresolved report abstention, no imputation.",
+  "delta": 0.05,
+  "denominator_floor": 0.05,
+  "minimum_shots": 2,
+  "z": 1.645,
+  "reporting": "All scheduled families and arms. Per-cell median exact frozen-direction and excluded span gaps, absolute bank and quotient errors on resolved endpoints, p90, unconditional counts within 1.6 mHa, resolved and covered counts, width. Paired vs unpaired gradient variance, actual switches and beneficial switches, rigorous contrast coverage and certified negative contrast count. Physical budgets including common pilot counted once. Primary engineering decision: compare paired contrast to direct raw/joint and absolute UCB at low-budget natural BeH2 and the reweighted counterpart; no default change absent matched-cost improvement across both and no new failures. No generalization or hardware claim.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}

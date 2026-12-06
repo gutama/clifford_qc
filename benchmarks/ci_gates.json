@@ -1,6 +1,19 @@
 {
   "gates": [
     {
+      "commands": [["benchmarks/check_direction_contrast_validation.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_direction_contrast_validation",
+      "inputs": ["docs/restart/direction_contrast_validation_declaration.json",
+                 "docs/restart/direction_contrast_validation_results.json.gz",
+                 "docs/restart/finite_shot_validation_declaration.json"],
+      "max_output_bytes": 16777216,
+      "tier": "structural",
+      "timeout": 5,
+      "watch": ["benchmarks/*direction_contrast_validation*", "docs/restart/*direction_contrast_validation*",
+                "clifford_qc/subspace/direction_contrast.py", "tests/test_direction_contrast.py"]
+    },
+    {
       "commands": [["benchmarks/check_frozen_direction_validation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_frozen_direction_validation",
