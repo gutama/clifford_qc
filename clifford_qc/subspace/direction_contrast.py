@@ -136,8 +136,11 @@ def plan_direction_contrasts(provider,family,pilot,shots,*,delta=.05,
         raise ValueError("z must be nonnegative finite")
     if allocation not in ("paired","range") or selection not in ("delta","bounded"):
         raise ValueError("invalid contrast allocation or selection")
+    # Contrasts compare distinct quotients: merge identical ones explicitly
+    # rather than inherit the validation default.
     plan=plan_direction_validation(provider,family,pilot,shots,delta=delta,
-        denominator_floor=denominator_floor,minimum=minimum,allocation="range")
+        denominator_floor=denominator_floor,minimum=minimum,allocation="range",
+        merge_identical=True)
     labels={c.label for c in plan.candidates}
     incumbent="joint" if "joint" in labels else "raw" if "raw" in labels else min(labels)
     base=next(c for c in plan.candidates if c.label==incumbent)

@@ -141,7 +141,12 @@ under-correlated low-budget and 23/24 under-correlated high-budget attempts;
 **every one of these switches lowers the exact frozen quotient**. The
 range-allocation contrast switches 21/32, 14/24 and 22/24, respectively, also
 all beneficial. On original high-budget BeH2, where the joint span is often
-adequate, the paired arm switches twice (one beneficial).
+adequate, the paired arm switches twice (one beneficial) and the range arm
+once, from joint to raw with a 0.040 mHa *higher* exact frozen quotient
+(1/20 contrast attempts; the other 12 families had a single distinct
+direction). A switch
+here is a contrast decision (`challenger_selected`); an incumbent-unresolved
+fallback would not count as one, and none occurred.
 
 The median ratio of plug-in paired contrast variance to the sum of the
 two marginal variances is 0.140, 0.493 and 0.488 in the three bias-dominated
@@ -200,7 +205,12 @@ as a confirmed matched-budget accuracy advantage over all estimators.
 The [structural checker](../../benchmarks/check_direction_contrast_validation.py)
 recomputes the exact selected spans/quotients, functionals, hashes, seeds,
 range allocations, bounded interval construction, heuristic winner,
-cost accounting and summaries. The reported plug-in covariance and
+cost accounting and summaries. It restates the declared range split and
+identical-quotient merge itself, so a later library change cannot redefine
+the audit, and the producer passes the declared allocation, merge and
+selection explicitly rather than inheriting library defaults. A direction
+that needs no measurement is reported with a zero-shot endpoint in every
+arm. The reported plug-in covariance and
 pilot-variance allocations are not recoverable from the compact record
 alone; they can be checked by fully replaying the pinned producer. A second
 clean-worktree execution of all 224 families under the declared numerical

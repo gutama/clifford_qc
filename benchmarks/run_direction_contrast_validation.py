@@ -25,7 +25,7 @@ from clifford_qc.subspace import (JointRiskPolicy, freeze_discarded_directions,
     plan_direction_evaluation, plan_direction_validation, plan_validated_direction,
     plan_direction_contrasts, plan_contrast_endpoint, evaluate_directions)
 from clifford_qc.subspace.sampled import SampledProjectedProvider
-from clifford_qc.subspace.frozen_direction import _distinct_directions
+from clifford_qc.subspace.frozen_direction import _distinct_directions, _required_settings
 
 joint=frozen.joint
 DECL="docs/restart/direction_contrast_validation_declaration.json"
@@ -98,6 +98,16 @@ def compact_receipt(plan,evaluation):
     return r
 
 
+def direct_shots(provider,family,label,budget):
+    """An exact (measurement-free) direction is reported with zero shots.
+
+    plan_direction_evaluation refuses a positive budget for such a direction;
+    the validated arms already plan it at zero shots, so the direct arms do too.
+    """
+    c=next(c for c in family.candidates if c.label==label)
+    return budget if _required_settings(provider,(c,)) else 0
+
+
 def evaluate(task):
     d,previous,cell,ri,digest=task
     cfg=d["campaign"][cell]
@@ -109,6 +119,11 @@ def evaluate(task):
     family=freeze_discarded_directions(p,pilot,joint_risk=JointRiskPolicy(.1,3.),
                    solver_options=previous["solver"],max_discarded=d["max_discarded"])
     kw={"delta":d["delta"],"denominator_floor":d["denominator_floor"],"minimum":d["minimum_shots"]}
+    # Pin the declared protocol rather than inheriting library defaults:
+    # range allocation everywhere, identical quotients merged for validation,
+    # and the heuristic delta score for contrast selection.
+    endpoint_kw={**kw,"allocation":"range"}
+    screen_kw={**kw,"allocation":"range","merge_identical":True}
     labels={c.label for c in family.candidates}; arms={}
     def finish(plan,stream):
         obs=p.reference.sample(plan.settings,plan.counts,seed=seed(stream))
@@ -119,7 +134,8 @@ def evaluate(task):
         return {"status":status,"selected":label,"validation":validation,"endpoint":end,
                 "contrast":contrast,"total_shots":ps+sum(x["shots"] for x in (validation,end) if x)}
     for stream,label in enumerate(("raw","joint"),1):
-        end=finish(plan_direction_evaluation(p,family,pilot,label,total-ps,**kw),stream) if label in labels else None
+        end=finish(plan_direction_evaluation(p,family,pilot,label,direct_shots(p,family,label,total-ps),
+                                             **endpoint_kw),stream) if label in labels else None
         arms[label]=arm(label if end else None,end)
     distinct,_=_distinct_directions(family.candidates)
     for stream,name in ((3,"absolute_ucb"),(5,"contrast_range"),(7,"contrast_paired")):
@@ -130,20 +146,23 @@ def evaluate(task):
             # Nothing to compare: spend the entire remaining budget on the
             # unique fixed quotient without an unnecessary validation batch.
             label=distinct[0].label
-            endpoint=finish(plan_direction_evaluation(p,family,pilot,label,total-ps,**kw),stream+1)
+            endpoint=finish(plan_direction_evaluation(p,family,pilot,label,
+                                direct_shots(p,family,label,total-ps),**endpoint_kw),stream+1)
             arms[name]=arm(label,endpoint)
             continue
         if name=="absolute_ucb":
-            v=plan_direction_validation(p,family,pilot,total//5,**kw)
+            v=plan_direction_validation(p,family,pilot,total//5,**screen_kw)
             obs=p.reference.sample(v.settings,v.counts,seed=seed(stream))
-            val,end=plan_validated_direction(p,family,pilot,v,obs,total-ps-obs.batch.hardware_shots,**kw)
+            val,end=plan_validated_direction(p,family,pilot,v,obs,total-ps-obs.batch.hardware_shots,
+                                             **endpoint_kw)
             evidence=None
         else:
-            c=plan_direction_contrasts(p,family,pilot,total//5,**kw,z=d["z"],
+            c=plan_direction_contrasts(p,family,pilot,total//5,**kw,z=d["z"],selection="delta",
                         allocation="paired" if name=="contrast_paired" else "range")
             v=c.evaluation
             obs=p.reference.sample(v.settings,v.counts,seed=seed(stream))
-            evaluated,end=plan_contrast_endpoint(p,family,pilot,c,obs,total-ps-obs.batch.hardware_shots,**kw)
+            evaluated,end=plan_contrast_endpoint(p,family,pilot,c,obs,total-ps-obs.batch.hardware_shots,
+                                                 **endpoint_kw)
             val=evaluated.individual
             evidence={"identity":c.identity,"incumbent":c.incumbent,"allocation":c.allocation,
                 "reason":evaluated.reason,"comparisons":[asdict(x) for x in evaluated.contrasts]}
@@ -176,7 +195,10 @@ def summarize(rows,systems,d):
                             continue
                         exact=cs[c["challenger"]]["exact_fixed_quotient"]-cs[b]["exact_fixed_quotient"]
                         comparisons.append((c,exact))
-                    if a["selected"] and a["selected"]!=b:
+                    # A switch is a contrast decision. An incumbent-unresolved
+                    # fallback (smallest individual UCB) is not counted as one.
+                    if (a["contrast"]["reason"]=="challenger_selected"
+                            and a["selected"] and a["selected"]!=b):
                         switches.append(cs[a["selected"]]["exact_fixed_quotient"]-cs[b]["exact_fixed_quotient"])
                 if not a["selected"]:
                     continue

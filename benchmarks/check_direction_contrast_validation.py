@@ -21,10 +21,9 @@ from benchmarks import run_direction_contrast_validation as campaign
 from benchmarks.check_finite_shot_validation import numeric_equal, verify_source
 from benchmarks.check_frozen_direction_validation import decode_exact,direction_identity
 from clifford_qc.measurement.functionals import quadratic_functional, WordFunctional
-from clifford_qc.measurement.ratio import range_setting_plan
 from clifford_qc.reference_states import _digest
 from clifford_qc.sampled_reference import settings_identity
-from clifford_qc.subspace.frozen_direction import FrozenDirection,_distinct_directions
+from clifford_qc.subspace.frozen_direction import FrozenDirection
 
 RESULT=ROOT/"docs/restart/direction_contrast_validation_results.json.gz"
 SOURCE="0f864c3976fd8de538033a3d96a068f57a23b797"
@@ -32,6 +31,67 @@ SOURCE="0f864c3976fd8de538033a3d96a068f57a23b797"
 
 def scale(f,x):
     return WordFunctional({w:x*v for w,v in f.coefficients.items()},x*f.constant)
+
+
+def declared_range_plan(settings,functionals,budget,minimum):
+    """The declared range split, restated here.
+
+    The audit of the frozen record must not change when the library's
+    allocation does, so this repeats the declared arithmetic exactly: the
+    minimum per setting, then the rest in proportion to
+    sqrt(sum_f (2 sum|c_w|)**2), ties by setting order.
+    """
+    size=len(settings)
+    if not size:
+        return []
+    assert budget>=minimum*size
+    quotient,remainder=divmod(budget,size)
+    baseline=[quotient+(i<remainder) for i in range(size)]
+    weights=[]
+    for setting in settings:
+        square=0.0
+        for f in functionals:
+            width=2*sum(abs(f.coefficients.get(code,0.0)) for code in setting.assigned_word_codes)
+            square+=width*width
+        weights.append(math.sqrt(square))
+    if sum(weights)==0:
+        return baseline
+    remaining=budget-minimum*size
+    raw=[remaining*weight/sum(weights) for weight in weights]
+    extra=[math.floor(value) for value in raw]
+    order=sorted(range(size),key=lambda i:(-(raw[i]-extra[i]),i))
+    for i in order[:remaining-sum(extra)]:
+        extra[i]+=1
+    return [minimum+value for value in extra]
+
+
+def declared_distinct(candidates,rtol=1e-9):
+    """The declared merge of identical quotients, restated for the same reason.
+
+    Candidates whose shift, residual and denominator agree to rtol of their
+    scale are validated once, under the lexicographically first label.
+    """
+    def same(a,b):
+        words=set(a.coefficients)|set(b.coefficients)
+        size=max([1.0,abs(a.constant),*(abs(a.coefficients.get(w,0.)) for w in words)])
+        return (abs(a.constant-b.constant)<=rtol*size
+                and all(abs(a.coefficients.get(w,0.)-b.coefficients.get(w,0.))<=rtol*size for w in words))
+    kept=[]; merged=[]
+    for c in sorted(candidates,key=lambda c:c.label):
+        match=next((k for k in kept if abs(k.shift-c.shift)<=rtol*max(1.0,abs(k.shift))
+                    and same(k.residual,c.residual) and same(k.denominator,c.denominator)),None)
+        if match is None:
+            kept.append(c)
+        else:
+            merged.append((c.label,match.label))
+    order={c.label:i for i,c in enumerate(candidates)}
+    return tuple(sorted(kept,key=lambda c:order[c.label])),tuple(merged)
+
+
+def required(provider,candidate):
+    """Whether a direction needs any measurement at all."""
+    needed=set(candidate.residual.coefficients)|set(candidate.denominator.coefficients)
+    return any(needed.intersection(s.assigned_word_codes) for s in provider.plan.settings)
 
 
 def radius(f,settings,counts,share):
@@ -59,7 +119,7 @@ def audit_receipt(r,*,provider,family,cs,labels,merged,stage,seed,shots,prior,ex
     assert r["plan_identity"]==_digest(parts)
     if range_allocation:
         targets=[f for a in labels for f in (cs[a].residual,scale(cs[a].denominator,.1))]
-        assert list(range_setting_plan(settings,targets,shots,minimum=d["minimum_shots"]))==r["counts"]
+        assert declared_range_plan(settings,targets,shots,d["minimum_shots"])==r["counts"]
     assert [e["label"] for e in r["estimates"]]==labels
     share=d["delta"]/(2*len(labels))
     for e in r["estimates"]:
@@ -218,7 +278,7 @@ def check(path=RESULT):
         family=_digest(["frozen_directions.v1",p.cache_identity,p.reference_identity,pilot["identity"],
                         seeds[0],ps,[c.identity for c in cs.values()],row["unavailable"]])
         assert family==row["family_identity"]
-        distinct,merged=_distinct_directions(tuple(cs.values()))
+        distinct,merged=declared_distinct(tuple(cs.values()))
         labels=[x.label for x in distinct]; merged=[list(x) for x in merged]
         assert set(row["arms"])==set(d["arms"])
         used=[pilot["identity"]]; physical=ps
@@ -250,10 +310,12 @@ def check(path=RESULT):
                 assert end is None and a["total_shots"]==prior
                 assert a["status"]==("validation_unresolved" if val else "direction_unavailable")
             else:
+                # An exact (measurement-free) winner is evaluated with zero shots.
+                shots=total-prior if required(p,cs[winner]) else 0
                 audit_receipt(end,provider=p,family=family,cs=cs,labels=[winner],merged=[],stage="final",
-                    seed=seeds[stream],shots=total-prior,prior=prior,excluded=exclusions,obs=obs,
+                    seed=seeds[stream],shots=shots,prior=prior,excluded=exclusions,obs=obs,
                     selection=selection,d=d,range_allocation=True)
-                assert a["status"]==end["estimates"][0]["status"] and a["total_shots"]==total
+                assert a["status"]==end["estimates"][0]["status"] and a["total_shots"]==prior+shots
                 used.append(end["observation_identity"]); physical+=end["shots"]
         assert physical==row["actual_shared_pilot_shots"] and len(set(used))==len(used)
     assert seen==expected and len(seen)==224
