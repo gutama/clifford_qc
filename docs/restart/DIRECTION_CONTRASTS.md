@@ -1,5 +1,9 @@
 # Independent covariance-aware contrasts for discarded Ritz directions
 
+The subsequent [calibrated endpoint workflow](CALIBRATED_READOUT.md)
+reduces validation costs, adds covariance-optimal overlapping splitting,
+and evaluates finite calibration and gate/readout noise.
+
 The [frozen direction workflow](FROZEN_DIRECTIONS.md) separates measurement
 error from selection and span restriction. Its three-way portfolio used
 an unusually accurate reference generator as one candidate. This follow-up

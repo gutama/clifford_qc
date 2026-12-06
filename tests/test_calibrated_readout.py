@@ -53,6 +53,9 @@ def test_word_dual_split_optimum_and_conservation():
 def test_product_calibration_detects_pair_correlation():
     d=diagnose_product_calibration({"00":9700,"11":300},{"11":9700,"00":300})
     assert not d["compatible"] and len(d["flagged_pairs"])==2
+    with pytest.raises(ValueError,match="pair correlation"):
+        ReadoutCalibration.from_histograms("r",1,{"00":9700,"11":300},
+                           {"11":9700,"00":300},require_product=True)
 
 
 def fixture():
@@ -88,6 +91,17 @@ def test_calibration_covariance_intervals_and_independent_ritz():
         evaluate_readout_plan(plan,replace(fresh,seed=112))
     with pytest.raises(ValueError,match="separate"):
         evaluate_readout_plan(plan,replace(fresh,seed=111))
+    # Same frozen counts, split, and histogram; distinct bound commitment.
+    eb=replace(plan,confidence_bound="bernstein")
+    evb=evaluate_readout_plan(eb,fresh)
+    assert eb.identity!=plan.identity
+    assert np.array_equal(evb.means,ev.means)
+    assert np.array_equal(evb.covariance,ev.covariance)
+    assert evb.confidence_bound=="bernstein"
+    assert np.array_equal(evb.calibration_radii,ev.calibration_radii)
+    result_b=evaluate_calibrated_pencil(p.session,eb,fresh)
+    assert result_b.root_interval is not None
+    assert result_b.root_interval[0]<=-np.sqrt(1.04)<=result_b.root_interval[1]
 
 
 def test_budgeted_rescue_charges_calibration_and_validation():

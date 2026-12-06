@@ -170,6 +170,28 @@ checker verifies exact quotients, stages, contrast bounds, selection
 decisions and physical costs; only the full producer replay reconstructs
 the pilot allocation and measured covariance.
 
+## Calibrated readout, coefficient splitting, and protected endpoints
+
+See [CALIBRATED_READOUT](docs/restart/CALIBRATED_READOUT.md).
+Result-free source `cdf8d13e05c42146bed6ff640b88cdccde5eb3fb`,
+Python 3.12.16, NumPy 2.3.5, SciPy 1.17.0. The 300-family matched
+screen uses distinct calibration, pilot, validation and evaluation streams.
+Run on the source commit with a new checkpoint directory:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_calibrated_readout_validation.py \
+    --directory work/calibrated-readout \
+    --output work/calibrated-readout.json.gz --jobs 8 --execute
+python benchmarks/check_calibrated_readout_validation.py
+```
+
+Run the checker on the results commit. It verifies committed exact targets,
+calibration and evaluation budgets, covariance and interval arithmetic,
+selection decisions, stage commitments and summaries. Full simulator replay
+rebuilds the joint histograms, calibration diagnostics and signed coefficient
+splits, not just the structural record.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

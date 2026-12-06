@@ -59,8 +59,19 @@ class ReadoutCalibration:
             raise ValueError("assignment calibration unresolved at determinant floor")
 
     @classmethod
-    def from_histograms(cls,reference_identity,seed,zero_hist,one_hist,**kwargs):
-        """Fit from actual all-zero/all-one calibration histograms."""
+    def from_histograms(cls,reference_identity,seed,zero_hist,one_hist,*,
+                        require_product=False,diagnostic_delta=.05,**kwargs):
+        """Fit actual calibration histograms; optionally reject pair correlations.
+
+        The guard only rejects detected violations, not certifies independence.
+        Set it for production product-channel estimates; leave off for a
+        deliberately mismatched-model diagnostic.
+        """
+        if type(require_product) is not bool:
+            raise ValueError("require_product must be bool")
+        if require_product and not diagnose_product_calibration(
+                zero_hist,one_hist,delta=diagnostic_delta)["compatible"]:
+            raise ValueError("product calibration rejected: detected pair correlation")
         histograms=(zero_hist,one_hist)
         n=len(next(iter(zero_hist),""))
         if not n:
@@ -424,14 +435,18 @@ class ReadoutPlan:
     allocation: str
     circuit_identity: str
     confidence_mode: str = "fixed"
+    confidence_bound: str = "hoeffding"
 
     @property
     def identity(self):
-        return _digest(["readout_plan.v1",self.reference_identity,
+        parts=["readout_plan.v1",self.reference_identity,
                         self.calibration.identity if self.calibration else None,
                         functional_identity(self.targets),self.circuit_identity,self.counts,
                         self.split.identity,self.prior_seeds,self.prior_observations,self.prior_shots,
-                        self.delta,self.gate_bias,self.allocation,self.confidence_mode])
+                        self.delta,self.gate_bias,self.allocation,self.confidence_mode]
+        if self.confidence_bound!="hoeffding":
+            parts.append(self.confidence_bound)
+        return _digest(parts)
 
     @property
     def calibration_shots(self):
@@ -441,7 +456,7 @@ class ReadoutPlan:
 def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="protected",
                              minimum=2,range_fraction=.25,iterations=2,delta=.05,
                              gate_bias=None,extra_prior=(),max_variables=16384,
-                             target_weights=None,confidence_mode="fixed"):
+                             target_weights=None,confidence_mode="fixed",confidence_bound="hoeffding"):
     """Freeze a calibrated, readout-aware linear design on independent pilot data.
 
     Alternating fixed-count convex splitting and variance/range-protected
@@ -459,6 +474,8 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
         raise ValueError("unknown readout allocation")
     if confidence_mode not in ("fixed","anytime"):
         raise ValueError("unknown confidence mode")
+    if confidence_bound not in ("hoeffding","bernstein"):
+        raise ValueError("unknown confidence bound")
     if pilot.calibration and delta<=pilot.calibration.delta:
         raise ValueError("confidence budget must exceed calibration budget")
     needed=set().union(*(set(f.coefficients) for f in targets))
@@ -510,7 +527,7 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
             raise ValueError("invalid per-setting expectation bias bound")
     return ReadoutPlan(pilot.reference_identity,pilot.n,pilot.calibration,targets,settings,counts,coeff,
                        tuple(seeds),tuple(ids),prior,float(delta),gb,allocation,settings_identity(settings),
-                       confidence_mode)
+                       confidence_mode,confidence_bound)
 
 
 def recount_readout_plan(plan,counts):
@@ -546,44 +563,65 @@ class ReadoutEvaluation:
     prior_shots: int
     calibration_shots: int
     confidence_mode: str = "fixed"
+    confidence_bound: str = "hoeffding"
 
     @property
     def total_shots(self):
         return self.shots+self.prior_shots+self.calibration_shots
 
 
-def _evaluate(groups,targets,split,calibration,delta,gate_bias,confidence_mode="fixed"):
+def _evaluate(groups,targets,split,calibration,delta,gate_bias,confidence_mode="fixed",
+              confidence_bound="hoeffding"):
     _check_split(groups,targets,split)
     k=len(targets)
     means=np.array([f.constant for f in targets],float)
     cov=np.zeros((k,k)); jac=np.zeros((2*calibration.n if calibration else 0,k))
-    squares=np.zeros(k); bias=np.zeros(k); gate=np.zeros(k); sequential=np.zeros(k)
+    squares=np.zeros(k); bias=np.zeros(k); gate=np.zeros(k); sequential=np.zeros(k); eb=np.zeros(k)
     remaining=delta-(calibration.delta if calibration else 0.)
     if not 0<remaining<1:
         raise ValueError("invalid remaining confidence budget")
+    # Spend half on the original Hoeffding construction and half on
+    # groupwise empirical Bernstein when requested. A minimum is valid
+    # only after this union-bound split.
+    hdelta=remaining/2 if confidence_bound=="bernstein" else remaining
     for g,ii,x in _split_arrays(groups,split):
         means+=g.means[ii]@x
-        cov+=x.T@g.covariance[np.ix_(ii,ii)]@x/g.shots
+        group_cov=x.T@g.covariance[np.ix_(ii,ii)]@x
+        cov+=group_cov/g.shots
         if calibration is not None:
             jac+=g.jacobian[ii,:].T@x
         ranges=g.ranges[ii]@np.abs(x)
         squares+=ranges**2/g.shots
         if confidence_mode=="anytime":
             t=g.shots
-            log=math.log(2*k*len(groups)/remaining)+math.log(t)+math.log(t+1)
+            log=math.log(2*k*len(groups)/hdelta)+math.log(t)+math.log(t+1)
             sequential+=ranges*math.sqrt(.5*log/t)
+        if confidence_bound=="bernstein":
+            t=g.shots
+            if t<2:
+                raise ValueError("empirical Bernstein requires at least two shots")
+            # Maurer-Pontil sample variance bound, two tails and k*G
+            # simultaneous terms. The entire signed corrected score is one
+            # bounded random variable; within-group covariance is exact.
+            log=math.log(8*k*len(groups)/remaining)
+            if confidence_mode=="anytime":
+                log+=math.log(t)+math.log(t+1)
+            eb+=np.sqrt(2*np.maximum(0.,np.diag(group_cov))*log/t)+7*ranges*log/(3*(t-1))
         bias+=g.calibration_bias[ii]@np.abs(x)
     if gate_bias is not None:
         for bound,x in zip(gate_bias,split.weights,strict=True):
             gate+=bound*np.sum(np.abs(x),axis=0)
     cal_cov=jac.T@(calibration.parameter_variance[:,None]*jac) if calibration else np.zeros((k,k))
-    radius=sequential if confidence_mode=="anytime" else np.sqrt(.5*math.log(2*k/remaining)*squares)
+    radius=sequential if confidence_mode=="anytime" else np.sqrt(.5*math.log(2*k/hdelta)*squares)
+    if confidence_bound=="bernstein":
+        radius=np.minimum(radius,eb)
     total=radius+bias+gate
     return tuple(immutable_array(x,float) for x in (means,cov,cal_cov,cov+cal_cov,
                       np.column_stack((means-total,means+total)),radius,bias,gate))
 
 
-def assigned_readout_estimates(moments,targets,*,delta=.05,gate_bias=None):
+def assigned_readout_estimates(moments,targets,*,delta=.05,gate_bias=None,
+                               confidence_bound="hoeffding"):
     """Reconstruct an assigned complete bank for a *pilot diagnostic*.
 
     The target functionals must be fixed to interpret the intervals; using
@@ -594,11 +632,15 @@ def assigned_readout_estimates(moments,targets,*,delta=.05,gate_bias=None):
     counts=tuple(g.shots for g in moments.groups)
     split=optimize_coefficient_split(moments.groups,targets,counts,calibration=moments.calibration,enabled=False)
     gb=None if gate_bias is None else tuple(gate_bias[g.setting.key] for g in moments.groups)
-    values=_evaluate(moments.groups,targets,split,moments.calibration,delta,gb)
+    if confidence_bound not in ("hoeffding","bernstein"):
+        raise ValueError("unknown confidence bound")
+    values=_evaluate(moments.groups,targets,split,moments.calibration,delta,gb,
+                     confidence_bound=confidence_bound)
     scope="ideal_word_targets_given_declared_gate_bounds" if gb is not None else (
            "pre_readout_setting_targets" if moments.calibration else "observed_setting_targets")
     return ReadoutEvaluation(*values,scope,split.identity,moments.observation_identity,moments.seed,
-                             moments.shots,0,moments.calibration.shots if moments.calibration else 0)
+                             moments.shots,0,moments.calibration.shots if moments.calibration else 0,
+                             "fixed",confidence_bound)
 
 
 def evaluate_readout_plan(plan,observations):
@@ -610,6 +652,12 @@ def evaluate_readout_plan(plan,observations):
     extend it to ideal Pauli expectations; without one there is no gate-noise
     correction or ideal-root certificate. No clipping of signed scores.
     """
+    if not isinstance(observations,SampledObservations):
+        raise TypeError("expected sampled observations")
+    if (len(plan.counts)!=len(plan.settings) or any(type(n) is not int or n<2 for n in plan.counts)
+            or plan.confidence_mode not in ("fixed","anytime")
+            or plan.confidence_bound not in ("hoeffding","bernstein")):
+        raise ValueError("invalid frozen readout plan counts/confidence mode")
     if (observations.reference_identity!=plan.reference_identity or observations.batch.n!=plan.n
             or observations.settings_identity!=plan.circuit_identity
             or settings_identity(plan.settings)!=plan.circuit_identity or observations.counts!=plan.counts):
@@ -619,11 +667,12 @@ def evaluate_readout_plan(plan,observations):
     moments=readout_moments(plan.settings,observations,plan.calibration,
                      codes_by_setting={s.key:w for s,w in zip(plan.settings,plan.split.codes,strict=True)})
     values=_evaluate(moments.groups,plan.targets,plan.split,plan.calibration,plan.delta,plan.gate_bias,
-                     plan.confidence_mode)
+                     plan.confidence_mode,plan.confidence_bound)
     scope="ideal_word_targets_given_declared_gate_bounds" if plan.gate_bias is not None else (
           "pre_readout_setting_targets" if plan.calibration else "observed_setting_targets")
     return ReadoutEvaluation(*values,scope,plan.identity,observations.identity,observations.seed,
-                             moments.shots,plan.prior_shots,plan.calibration_shots,plan.confidence_mode)
+                             moments.shots,plan.prior_shots,plan.calibration_shots,plan.confidence_mode,
+                             plan.confidence_bound)
 
 
 def depolarizing_gate_bias(settings,p1,p2,*,routing_multiplier=1.):

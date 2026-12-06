@@ -13,6 +13,7 @@
       "check_bank_policy_matrix",
       "check_bank_storage_ledger",
       "check_bootstrap_stop",
+      "check_calibrated_readout_validation",
       "check_clifford_hierarchy",
       "check_cross_domain_ratio",
       "check_direction_contrast_validation",
@@ -95,7 +96,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 14,
+      "Sampled inference accounting": 15,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -114,12 +115,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 91,
-    "named_in_workflow": 84,
-    "producers": 93,
+    "gates": 92,
+    "named_in_workflow": 85,
+    "producers": 94,
     "producers_without_gate": 29,
-    "run_on_every_pull_request": 73,
-    "same_stem_pairs": 64
+    "run_on_every_pull_request": 74,
+    "same_stem_pairs": 65
   },
   "records": {
     "annotated_records": [
@@ -247,7 +248,7 @@
         "modules": 16
       },
       "measurement": {
-        "lines": 7495,
+        "lines": 7544,
         "modules": 19
       },
       "models": {
@@ -259,7 +260,7 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 24202,
+        "lines": 24203,
         "modules": 61
       },
       "surface": {
@@ -267,9 +268,9 @@
         "modules": 1
       }
     },
-    "package_lines": 47648,
+    "package_lines": 47698,
     "package_modules": 144,
-    "test_lines": 54715,
+    "test_lines": 54729,
     "test_modules": 222
   }
 }

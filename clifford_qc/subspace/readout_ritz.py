@@ -134,7 +134,7 @@ class _PilotProvider:
 
 def freeze_calibrated_directions(provider,pilot,calibration=None,*,joint_risk=None,
                                  solver_options=None,max_discarded=8,gate_bias=None,delta=.05,
-                                 include_overlaps=True):
+                                 include_overlaps=True,confidence_bound="hoeffding"):
     """Calibrated complete-bank pilot, then the existing joint risk/rescue rule.
 
     Only histogram moments enter inference. The pilot's point and delta
@@ -145,7 +145,7 @@ def freeze_calibrated_directions(provider,pilot,calibration=None,*,joint_risk=No
         raise ValueError("complete pilot required")
     moments=readout_moments(provider.plan.settings,pilot,calibration,include_overlaps=include_overlaps)
     ev=assigned_readout_estimates(moments,provider.session.entry_functionals(),
-                                 delta=delta,gate_bias=gate_bias)
+                                 delta=delta,gate_bias=gate_bias,confidence_bound=confidence_bound)
     pencil=_pencil(provider.session,ev,solver_options=solver_options)
     family=freeze_discarded_directions(_PilotProvider(provider,pencil,calibration),pilot,
                  joint_risk=joint_risk if joint_risk is not None else JointRiskPolicy(.1),
@@ -295,7 +295,8 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
                          pilot_fraction=.5,validation_fraction=.1,minimum=2,max_discarded=8,
                          endpoint_allocation="protected",validation_allocation="protected",
                          split=True,gate_bias=None,delta=.05,denominator_floor=.05,z=1.645,
-                         direct=None,recenter=True,range_fraction=.25,max_variables=16384):
+                         direct=None,recenter=True,range_fraction=.25,max_variables=16384,
+                         confidence_bound="hoeffding"):
     """Budgeted calibrated rescue and fresh final inference on one reference.
 
     Calibration is charged once. Use half the remaining budget for the
@@ -326,7 +327,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
     pilot=provider.reference.sample(settings,ps,seed=seeds[0])
     family,pencil,pm=freeze_calibrated_directions(provider,pilot,calibration,joint_risk=joint_risk,
               solver_options=solver_options,max_discarded=max_discarded,gate_bias=gate_bias,delta=delta,
-              include_overlaps=split)
+              include_overlaps=split,confidence_bound=confidence_bound)
     selected=None; selection=None; vp=None; val=None; ep=None; end=None; ev=None
     spent=cost+pm.shots; vm=None
     distinct,_=_distinct_directions(family.candidates)
@@ -344,7 +345,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
         if vb>=minimum*len(settings) and total_budget-spent-vb>=minimum*len(settings):
             vp=plan_readout_measurement(pm,targets,vb,split=split,allocation=validation_allocation,
                   minimum=minimum,range_fraction=range_fraction,delta=delta,gate_bias=gate_bias,
-                  target_weights=weights,max_variables=max_variables)
+                  target_weights=weights,max_variables=max_variables,confidence_bound=confidence_bound)
             obs=provider.reference.sample(vp.settings,vp.counts,seed=seeds[1])
             val=evaluate_readout_plan(vp,obs)
             vm=ReadoutPrior(provider.reference_identity,val.observation_identity,val.seed,
@@ -364,7 +365,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
         ep=plan_readout_measurement(pm,targets,0 if deterministic else total_budget-spent,split=split,
             allocation=endpoint_allocation,minimum=minimum,range_fraction=range_fraction,delta=delta,
             gate_bias=gate_bias,extra_prior=() if vm is None else (vm,),
-            target_weights=(1.,.1),max_variables=max_variables)
+            target_weights=(1.,.1),max_variables=max_variables,confidence_bound=confidence_bound)
         obs=provider.reference.sample(ep.settings,ep.counts,seed=seeds[2])
         end,ev=evaluate_readout_endpoint(ep,obs,selected,shift=shift,denominator_floor=denominator_floor,z=z)
         spent+=ev.shots
