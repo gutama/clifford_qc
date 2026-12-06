@@ -262,3 +262,38 @@ added after freezing this first record. The
 [fresh supplemental bound declaration](calibrated_readout_bernstein_declaration.json)
 compares both bounds at identical frozen endpoint shots, not by reusing or
 retuning the primary campaign. The guard has a separate toy regression.
+
+### Supplemental covariance-sensitive confidence comparison
+
+The result-free source `a538df65c1bba96dde7f729f0983d8e95a884ff4` fixes a
+fresh 152-family comparison ([record](calibrated_readout_bernstein_results.json.gz)).
+Both bounds consume the **same** independently measured endpoint, for
+59,712,000 physical simulated shots including calibration; the alternate
+bound incurs no additional shots. All 151 jointly bounded pairs cover
+their exact frozen quotients under both constructions. One family has
+neither bound. This is descriptive coverage, not a calibrated power test.
+
+| Cell | Jointly bounded | Median Bernstein / original Hoeffding width | Narrower pairs |
+| --- | ---: | ---: | ---: |
+| Compact LiH / assignment | 32 | 0.943 | 32 |
+| Compact BeH2 / assignment | 32 | 0.869 | 32 |
+| Compact LiH / combined | 32 | 0.957 | 32 |
+| Compact BeH2 / combined | 32 | 0.896 | 32 |
+| Natural BeH2 / assignment, 1.4M shots | 11 | 1.028 | 0 |
+| Natural BeH2 / combined, 1.4M shots | 12 | 1.024 | 0 |
+
+The covariance-aware correction reduces compact median widths by 4.3--13.1%
+without changing the point, covariance or shots. In natural banks the
+sum of per-group Bernstein radii and the half-budget Hoeffding comparator
+cannot beat the simpler original total-budget Hoeffding bound. Calibration
+and gate envelopes still dominate wide intervals. Keep both bounds opt-in;
+choose the confidence construction before the independent endpoint rather
+than take an unbudgeted minimum after observing it.
+
+The [supplement checker](../../benchmarks/check_calibrated_readout_bernstein_validation.py)
+verifies exact target, shared histogram identity, covariance equality, budget,
+interval arithmetic and the source-bound comparison. It does not recover
+the group variance terms without replay.
+The complete second clean-worktree execution reproduced the decompressed
+record byte for byte, SHA-256
+`a1d0b5aebb0256bc06fdf067233eb82e6ac076a878b4fb63b498a37625b22e5d`.

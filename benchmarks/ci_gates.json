@@ -1,6 +1,21 @@
 {
   "gates": [
     {
+      "commands": [["benchmarks/check_calibrated_readout_bernstein_validation.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_calibrated_readout_bernstein_validation",
+      "inputs": ["docs/restart/calibrated_readout_bernstein_declaration.json",
+                 "docs/restart/calibrated_readout_bernstein_results.json.gz",
+                 "docs/restart/calibrated_readout_validation_declaration.json",
+                 "docs/restart/finite_shot_validation_declaration.json"],
+      "max_output_bytes": 16777216,
+      "tier": "structural",
+      "timeout": 5,
+      "watch": ["benchmarks/*calibrated_readout_bernstein_validation*",
+                "docs/restart/*calibrated_readout_bernstein*", "clifford_qc/measurement/calibrated_readout.py",
+                "clifford_qc/subspace/readout_ritz.py", "tests/test_calibrated_readout.py"]
+    },
+    {
       "commands": [["benchmarks/check_calibrated_readout_validation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_calibrated_readout_validation",

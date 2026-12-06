@@ -192,6 +192,18 @@ selection decisions, stage commitments and summaries. Full simulator replay
 rebuilds the joint histograms, calibration diagnostics and signed coefficient
 splits, not just the structural record.
 
+The separately preregistered covariance-sensitive confidence comparison
+uses source `a538df65c1bba96dde7f729f0983d8e95a884ff4` and the same
+numerical environment:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_calibrated_readout_bernstein_validation.py \
+    --directory work/bernstein-readout \
+    --output work/bernstein-readout.json.gz --jobs 8 --execute
+python benchmarks/check_calibrated_readout_bernstein_validation.py
+```
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA
