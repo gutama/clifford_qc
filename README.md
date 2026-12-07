@@ -276,6 +276,9 @@ The [calibrated readout workflow](docs/restart/CALIBRATED_READOUT.md) also
 supports asymmetric finite calibration, shared calibration covariance,
 overlapping coefficient splitting, protected allocation, and shorter
 validation. Its product-channel and gate-bias assumptions are explicit.
+An opt-in [bias-aware coefficient split](docs/restart/BIAS_AWARE_SPLITTING.md)
+jointly accounts for pilot covariance and a declared gate-error envelope;
+the guarded auto workflow can request it with positive `bias_weight`.
 
 For new measurement plans, `clifford_qc.measurement.plan_measurement` defaults
 to the NumPy-only `method="graph_state"` readout compiler (no Stim required),

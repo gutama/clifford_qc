@@ -39,7 +39,8 @@ Once auto is requested:
 | No noise declarations or calibration | Unmitigated observed-setting target, assigned coefficients only |
 | Reference-bound product calibration | Calibrated scores and shared finite calibration covariance |
 | Ideal assignment or valid calibration, with zero declared gate bounds | Overlapping coefficient split if useful and within caps |
-| Unknown or nonzero gate bounds | Assigned coefficients, protected allocation |
+| Known nonzero gate bounds and explicitly positive `bias_weight`, ideal/calibrated assignment | [Bias-aware splitting](BIAS_AWARE_SPLITTING.md) when overlaps and resource caps allow |
+| Unknown gate bounds, or nonzero bounds without explicit `bias_weight` | Assigned coefficients, protected allocation |
 | At most four qubits, 16 settings and two generators | Covariance-sensitive empirical Bernstein; otherwise Hoeffding |
 | Fixed per-setting count vector, explicit ridge/noise-floor option | Legacy full-pencil compatibility path |
 | Deterministic bank or budget below four shots per compiled setting | Legacy compatibility path before any draw |

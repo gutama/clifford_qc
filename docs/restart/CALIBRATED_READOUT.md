@@ -247,6 +247,9 @@ protected/split as a promising ideal/assignment-only candidate and
 assigned calibration as a robust comparator under gate noise. Bias-aware
 grouping/splitting, tighter calibration/denominator bounds, and hardware
 calibration with drift/correlation checks remain scientific follow-ups.
+The subsequently implemented [bias-aware split](BIAS_AWARE_SPLITTING.md)
+penalizes a declared setting-specific gate envelope and remains opt-in;
+grouping and real-device calibration remain separate research questions.
 No uniform quantum advantage, hardware validation or default replacement
 is inferred from these small tests.
 
