@@ -215,3 +215,91 @@ declared zero bounds. The robust path is not a new default: stronger tests of
 full multi-stage rescue, broader noise including correlated/coherent/drifting
 models, calibrated word-specific bounds, tighter optimization/denominator
 certificates, and hardware experiments remain needed.
+
+## With direction rescue
+
+The screens above fix the pilot joint direction to isolate measurement
+design. On natural BeH2 that direction is about 50 mHa from the bank root,
+so a follow-up [declaration](bias_aware_rescue_declaration.json), committed
+and pushed at `beb7bca0` before any declared seed was run, combines the
+splits with the existing validation rescue. Two natural cells (LiH and
+BeH2, combined noise, 10,000 shots per setting equivalent including
+calibration), 16 fresh families each, four arms per family: assigned,
+variance-only and bias-aware (`lambda=1`) splitting with rescue, and
+bias-aware splitting on the fixed joint direction. Every arm runs the full
+`acquire_readout_ritz` pipeline from one common calibration and one common
+pilot per family; validation and endpoint streams are independent per arm,
+and all arms start from equivalent candidate directions and centering
+shifts to numerical precision. Assigned and overlapping modes have
+different byte identities because of floating-point arithmetic and frame
+gauge; the audit checks phase-adjusted coefficients, frame spans, labels,
+unavailable candidates, exact quotients, and the deduplicated candidate
+order. A pre-declaration timing probe and a producer smoke test used seeds
+outside the declared rule and did not inform the declaration. The
+record holds 32 families, 128 arms and 91,368,000 distinct simulated shots;
+all 128 endpoints are bounded and cover the selected direction's exact
+frozen quotient. The intervals remain wide (median widths approximately
+0.71–5.43 Ha across cells and arms), so this coverage is not evidence of
+chemical-accuracy certification.
+
+**Protocol clarification (review of PR #205).** The immutable declaration
+describes target weights `(1, 0.1)`, which are the endpoint weights.
+Validation inherits `_contrast_targets`: `(0.1, 0.1)` for the incumbent
+residual and denominator, and `(1, 0.1)` for each challenger residual
+contrast and denominator. No choice was changed between the declared
+source and execution; the original declaration and recorded outcomes
+are retained unchanged.
+
+Median absolute error against the exact bank root (mHa), with the number of
+families within 1.6 mHa:
+
+| Arm | Natural LiH | Natural BeH2 | BeH2 selected-span bias | BeH2 measurement error | BeH2 families kept on the biased joint direction | BeH2 p90 bank error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Assigned + rescue | 3.851 (2/16) | 4.455 (3/16) | 0.548 | 2.705 | 4/16 | 48.53 |
+| Variance-only + rescue | 5.587 (0/16) | 3.833 (3/16) | 0.531 | 3.181 | 0/16 | 8.00 |
+| Bias-aware + rescue | 2.847 (4/16) | 4.216 (3/16) | 0.546 | 3.234 | 2/16 | 29.41 |
+| Bias-aware, fixed joint | 3.629 (3/16) | 50.547 (0/16) | 49.818 | 1.722 | 16/16 | 53.92 |
+
+The best candidate in each BeH2 family has a median bias of 0.458 mHa
+(an oracle over the frozen family, assessment only). On natural LiH no arm
+ever left the joint direction, whose bias is 0.052 mHa.
+
+- **Rescue removes the BeH2 direction bias at the median.** Every rescue
+  arm brings the median selected-span bias from 49.8 mHa to about 0.55 mHa,
+  close to the best available candidate. Paired by family, bias-aware
+  splitting with rescue beats the same split on the fixed direction in
+  15 of 16 BeH2 families (sign test p = 0.001). By the declared reading,
+  direction choice is no longer the median constraint at this budget:
+  measurement error (2.7-3.2 mHa) now dominates.
+- **The tail still depends on selection reliability.** Validation kept the
+  50 mHa joint direction in 4 of 16 assigned families and 2 of 16
+  bias-aware families, against none with variance-only splitting, which
+  sets the BeH2 p90 at 48.5, 29.4 and 8.0 mHa. Variance-only validation
+  switched in every family here; the cause and generality of that pattern
+  are not established by this screen. For assigned versus variance-only,
+  the four discordant matched families give an exact two-sided paired
+  McNemar p-value of 0.125 (post-hoc and descriptive). Using variance-only
+  splits for validation and bias-aware splits for the endpoint is a hypothesis for a fresh
+  declaration, not a result.
+- **An advantage over assigned after rescue is not established.**
+  Paired by family on bank-root error, bias-aware beats assigned in 10 of
+  16 families in each cell (descriptive exact sign-test p = 0.45). It beats
+  variance-only in 13 of 16 on LiH (p = 0.02) and 8 of 16 on BeH2. These
+  unadjusted comparisons are exploratory, not evidence of significance or
+  equivalence, consistent with the declared descriptive screen.
+- **Optimization caps persist.** All 64 bias-aware endpoint solves hit the
+  400-iteration cap; the median worst-target relative gap is 3-4% on LiH
+  and 21-24% on BeH2. As before, the intervals do not depend on it.
+
+**Reading.** Direction rescue is necessary for natural BeH2 and works at
+the median; bias-aware splitting does not replace it, and this screen does
+not establish an advantage over assigned coefficients once rescue is in
+place. At 1.0-1.4 million
+shots no arm reaches 1.6 mHa of the bank root in more than 4 of 16
+families: measurement error and occasional failed switches, not direction
+bias, now limit accuracy. Defaults are unchanged. Reproduce with
+`benchmarks/run_bias_aware_rescue_validation.py` at the source commit and
+audit with `benchmarks/check_bias_aware_rescue_validation.py`; the record is
+[bias_aware_rescue_results.json.gz](bias_aware_rescue_results.json.gz)
+(compressed SHA-256
+`99141618a0e78062ae51d3e5ffe8300458d872c0521ffbd1eed0aa176847a44b`).

@@ -40,7 +40,7 @@ def scale(f,a):
 
 
 def verify_eval(plan,ev,*,provider,targets,policy,cal,gate,seed,prior_seeds,prior_ids,
-                prior_shots,budget,d,allocation):
+                prior_shots,budget,d,allocation,check_covariance_dominance=True):
     assert plan is not None and ev is not None
     assert plan["prior_seeds"]==prior_seeds and plan["prior_observations"]==prior_ids
     assert ev["seed"]==seed and seed not in prior_seeds and ev["observation_identity"] not in prior_ids
@@ -55,7 +55,9 @@ def verify_eval(plan,ev,*,provider,targets,policy,cal,gate,seed,prior_seeds,prio
     counts=plan["counts"]
     assert len(counts)==len(settings) and all(type(n) is int and n>=2 for n in counts)
     assert sum(counts)==ev["shots"]==budget
-    assert plan["split_proxy"]>=0 and plan["split_proxy"]<=plan["assigned_proxy"]+1e-9*max(1.,plan["assigned_proxy"])
+    assert all(math.isfinite(plan[k]) and plan[k]>=0 for k in ("split_proxy","assigned_proxy"))
+    if check_covariance_dominance:
+        assert plan["split_proxy"]<=plan["assigned_proxy"]+1e-9*max(1.,plan["assigned_proxy"])
     variables=sum(len(needed.intersection(s.readouts)) for s in settings)-len(needed) if policy["split"] else 0
     assert plan["split_variables"]==variables
     assert numeric_equal(plan["gate_bias"],None if gate is None else [gate[s.key] for s in settings])

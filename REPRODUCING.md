@@ -232,6 +232,32 @@ Run the checker on the results commit; to audit a single record use
 `--record` and its `--declaration`. The records distinguish sampled fixed-
 quotient error from the exact simulated gate-only population discrepancy.
 
+## Bias-aware splitting with direction rescue
+
+See [BIAS_AWARE_SPLITTING](docs/restart/BIAS_AWARE_SPLITTING.md#with-direction-rescue).
+Result-free source `beb7bca00029e3473ad1bf495f864ce7071fad17`, Python 3.13.18,
+NumPy 2.5.3, SciPy 1.18.1.
+The 32-family screen runs the full calibrated rescue pipeline on the two
+natural banks; the record is
+`docs/restart/bias_aware_rescue_results.json.gz`.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_bias_aware_rescue_validation.py \
+    --output work/bias-aware-rescue.json.gz --jobs 2 --execute
+```
+
+Run the producer at the result-free source commit and the structural audit
+at the results commit (or later), with `--record` if auditing the replay file:
+
+```bash
+python benchmarks/check_bias_aware_rescue_validation.py
+```
+
+The audit reconciles optimized/assigned risk with the original covariance
+proxies and gate radii and checks matched candidates up to phase and frame
+gauge. It does not regenerate the sampled histograms.
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source
