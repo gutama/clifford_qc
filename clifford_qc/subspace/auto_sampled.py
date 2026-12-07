@@ -40,13 +40,15 @@ class SampledAutoOptions:
     model/stationarity remains a caller assumption), or declare ideal
     assignment explicitly. Set ideal_gates=True only for known ideal gates;
     otherwise provide valid per-setting gate expectation-bias envelopes.
-    Unknown or nonzero gate bounds disable overlapping splitting.
+    Unknown gate bounds disable overlapping splitting. Nonzero known bounds
+    permit robust splitting only with an explicit positive bias_weight.
     """
     calibration: ReadoutCalibration | None = None
     ideal_readout: bool = False
     ideal_gates: bool = False
     gate_bias: Mapping[tuple,float] | None = None
     joint_risk: JointRiskPolicy = JointRiskPolicy(.1)
+    bias_weight: float = 0.
 
     def __post_init__(self):
         if type(self.ideal_readout) is not bool or type(self.ideal_gates) is not bool:
@@ -57,6 +59,9 @@ class SampledAutoOptions:
             raise ValueError("declare either ideal assignment or calibrated assignment, not both")
         if not isinstance(self.joint_risk,JointRiskPolicy):
             raise TypeError("joint_risk must be a JointRiskPolicy")
+        if (isinstance(self.bias_weight,(bool,np.bool_)) or not isinstance(self.bias_weight,Real)
+                or not math.isfinite(self.bias_weight) or self.bias_weight<0):
+            raise ValueError("bias_weight must be finite and nonnegative")
         if self.gate_bias is not None:
             values={}
             for key,value in self.gate_bias.items():
@@ -69,12 +74,15 @@ class SampledAutoOptions:
             object.__setattr__(self,"gate_bias",MappingProxyType(values))
 
     def as_dict(self):
-        return {"calibration":None if self.calibration is None else {
+        result: dict={"calibration":None if self.calibration is None else {
             **asdict(self.calibration),"identity":self.calibration.identity,
             "shots":self.calibration.shots},
             "ideal_readout":self.ideal_readout,"ideal_gates":self.ideal_gates,
             "gate_bias":None if self.gate_bias is None else [[k,v] for k,v in self.gate_bias.items()],
             "joint_risk":asdict(self.joint_risk)}
+        if self.bias_weight:
+            result["bias_weight"]=float(self.bias_weight)
+        return result
 
 
 @dataclass(frozen=True)
@@ -111,15 +119,17 @@ def _options(provider,options,delta):
     # A gate-only envelope is not an ideal-word certificate for unknown
     # assignment. Do not pass it to the lower-level ideal-target API.
     gate=bounds if opts.ideal_readout or cal is not None else None
+    if opts.bias_weight and gate is None:
+        raise ValueError("bias-aware splitting requires declared gate bounds and ideal/calibrated assignment")
     return opts,gate
 
 
 def resolve_auto_sampled(provider,total_budget,*,auto_options=None,delta=.05):
     """Deterministic, pre-shot dispatch; explicit legacy fallback reasons.
 
-    Only known zero gate-bias envelopes enable covariance-optimal signed
-    overlap splits. Positive (even small) bounds and unknown noise retain
-    assigned coefficients. Bernstein's compact rule is intentionally scoped
+    Only known zero gate-bias envelopes enable variance-only signed
+    overlap splits. Positive bounds require explicit robust splitting.
+    Unknown noise retains assigned coefficients. Bernstein's compact rule is intentionally scoped
     to the four-qubit/rank-two setting sizes actually studied in PR #202.
     """
     provider._check_identity()
@@ -154,11 +164,14 @@ def resolve_auto_sampled(provider,total_budget,*,auto_options=None,delta=.05):
     if gate is None:
         reasons.append("ideal_target_not_established")
     zero_gate=gate is not None and all(v==0. for v in gate.values())
-    split=zero_gate and overlap>0 and nwords<=MAX_SPLIT_WORDS and overlap<=MAX_SPLIT_VARIABLES and (
+    robust=bool(opts.bias_weight and gate is not None)
+    split=(zero_gate or robust) and overlap>0 and nwords<=MAX_SPLIT_WORDS and overlap<=MAX_SPLIT_VARIABLES and (
         8*sum(x*x for x in readable)<=MAX_SCORE_COVARIANCE_BYTES)
-    if split:
+    if split and robust:
+        reasons.append("declared_gate_envelope_bias_aware_split")
+    elif split:
         reasons.append("declared_zero_gate_bias_overlapping_readers")
-    elif not zero_gate:
+    elif not (zero_gate or robust):
         reasons.append("unknown_or_nonzero_bias_assigned_only")
     elif overlap<=0:
         reasons.append("no_overlapping_readers")
@@ -291,7 +304,8 @@ def acquire_auto_sampled(provider,total_budget,*,seed,auto_options=None,solve_op
             joint_risk=opts.joint_risk,solver_options=options,split=decision.split,
             gate_bias=gate,delta=delta,pilot_fraction=decision.pilot_fraction,
             validation_fraction=decision.validation_fraction,endpoint_allocation=decision.endpoint_allocation,
-            confidence_bound=decision.confidence_bound)
+            confidence_bound=decision.confidence_bound,
+            bias_weight=opts.bias_weight if decision.split else 0.)
         spent=sum(o.batch.hardware_shots for o in transport.observations)+(opts.calibration.shots if opts.calibration else 0)
         if result.total_shots!=spent or spent>decision.total_budget:
             raise ArithmeticError("automatic acquisition physical-budget inconsistency")

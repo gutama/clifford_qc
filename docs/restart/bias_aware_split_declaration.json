@@ -1,0 +1,33 @@
+{
+  "schema": "clifford_qc.bias_aware_split_validation.v1",
+  "date": "2026-12-07",
+  "parent_main": "b97416f1141558e1731de38309abe6d30812bb97",
+  "seed_root": 2026120717,
+  "seed_rule": "SeedSequence([root,cell,replica,stream]); calibration 0, common pilot 1, three independent endpoints 10,11,12.",
+  "virtual_amplitude_scale": 0.6,
+  "noise": {
+    "assignment": {"alpha": [0.01, 0.015, 0.02], "beta": [0.025, 0.03, 0.035], "p1": 0, "p2": 0, "routing": 1, "correlated": 0},
+    "combined": {"alpha": [0.01, 0.015, 0.02], "beta": [0.025, 0.03, 0.035], "p1": 0.001, "p2": 0.003, "routing": 2, "correlated": 0},
+    "stronger": {"alpha": [0.01, 0.015, 0.02], "beta": [0.025, 0.03, 0.035], "p1": 0.002, "p2": 0.006, "routing": 2, "correlated": 0}
+  },
+  "campaign": [
+    {"case": 0, "preparation": "original", "noise": "combined", "shots_per_setting_equivalent": 16000, "replicas": 12},
+    {"case": 1, "preparation": "original", "noise": "combined", "shots_per_setting_equivalent": 40000, "replicas": 12},
+    {"case": 1, "preparation": "original", "noise": "stronger", "shots_per_setting_equivalent": 40000, "replicas": 12},
+    {"case": 1, "preparation": "original", "noise": "assignment", "shots_per_setting_equivalent": 40000, "replicas": 12},
+    {"case": 2, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 8},
+    {"case": 3, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 8}
+  ],
+  "arms": [
+    {"name": "assigned", "split": false, "bias_weight": 0},
+    {"name": "variance", "split": true, "bias_weight": 0},
+    {"name": "robust", "split": true, "bias_weight": 1}
+  ],
+  "delta": 0.05,
+  "calibration_delta": 0.025,
+  "denominator_floor": 0.05,
+  "method": "Common calibrated complete-bank assigned pilot; freeze the joint incumbent if available, otherwise raw, otherwise abstain for all arms. No independently estimated direction contrast: isolate endpoint coefficient/count design on the identical direction and pilot shift in each family. Charge same calibration and pilot in each arm; allocate remaining budget with protected allocation (25% extra range, minimum two, two updates), fixed confidence bounds. Weight 1 in robust objective, fixed before results; target allocation weights (1,0.1). No endpoint reuse. Common calibration/pilot counted once in actual physical ledger. Simulator oracle ideal and pre-assignment gate expectation diagnostic evaluated only after the plans are frozen; no oracle enters optimization.",
+  "budget": "Total per arm = settings times equivalent; each of two calibration patterns max(2000,total//20); complete pilot floor(0.5*(total-calibration)/settings) per setting; remaining budget to one independent endpoint (except unavailable/deterministic).",
+  "decision": "Descriptive engineering screen, not a default-promotion trial. Report every attempt and abstention, median/p90 sampled fixed quotient error, median signed discrepancy, population gate-only fixed quotient discrepancy, gate envelope/risk and numerical gaps, exact frozen-target coverage and physical shot cost. Assignment-only is a zero-gate equivalence control, stronger is a stress case; no hardware or full-span certificate. No tuning based on results.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}
