@@ -13,6 +13,7 @@
       "check_auto_sampled_validation",
       "check_bank_policy_matrix",
       "check_bank_storage_ledger",
+      "check_bias_aware_rescue_validation",
       "check_bias_aware_split_validation",
       "check_bootstrap_stop",
       "check_calibrated_readout_bernstein_validation",
@@ -99,7 +100,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 18,
+      "Sampled inference accounting": 19,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -118,12 +119,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 95,
-    "named_in_workflow": 88,
-    "producers": 96,
+    "gates": 96,
+    "named_in_workflow": 89,
+    "producers": 97,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 77,
-    "same_stem_pairs": 68
+    "run_on_every_pull_request": 78,
+    "same_stem_pairs": 69
   },
   "records": {
     "annotated_records": [
