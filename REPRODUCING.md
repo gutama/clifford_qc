@@ -204,6 +204,34 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 python benchmarks/check_calibrated_readout_bernstein_validation.py
 ```
 
+## Bias-aware coefficient splitting
+
+See [BIAS_AWARE_SPLITTING](docs/restart/BIAS_AWARE_SPLITTING.md).
+Both fresh paired screens use Python 3.12.16, NumPy 2.3.5, SciPy 1.17.0,
+common calibration/pilot and independently drawn endpoints. Execute the
+initial screen at `a5fdad278547d4644e9692ef32d22e65c1c6d8c5`:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_bias_aware_split_validation.py \
+    --output work/bias-aware-split.json.gz --jobs 6 --execute
+```
+
+Execute the numerically refined screen at
+`ead923001e104022d78525fad5ca5559876ee8b5` (not the initial source):
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_bias_aware_split_validation.py \
+    --declaration docs/restart/bias_aware_split_refined_declaration.json \
+    --output work/bias-aware-refined.json.gz --jobs 6 --execute
+python benchmarks/check_bias_aware_split_validation.py
+```
+
+Run the checker on the results commit; to audit a single record use
+`--record` and its `--declaration`. The records distinguish sampled fixed-
+quotient error from the exact simulated gate-only population discrepancy.
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source

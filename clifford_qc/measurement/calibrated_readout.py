@@ -13,6 +13,7 @@ import numpy as np
 
 from .functionals import PackedCoefficients, WordFunctional
 from .ratio import _proportional_plan, uniform_setting_plan
+from ._bias_split import robust_split
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import (SampledObservations, nonnegative_integer,
                                  settings_identity, validate_batch)
@@ -290,6 +291,20 @@ def functional_identity(targets):
 
 
 @dataclass(frozen=True,eq=False)
+class BiasSplitRisk:
+    """Fixed-count pilot robust risk and per-target gate envelopes (not CIs)."""
+    weight: float
+    assigned_risk: tuple[float,...]
+    variance_only_risk: tuple[float,...]
+    optimized_risk: tuple[float,...]
+    assigned_gate_radius: tuple[float,...]
+    variance_only_gate_radius: tuple[float,...]
+    optimized_gate_radius: tuple[float,...]
+    dual_gap: tuple[float,...]
+    iterations: int
+
+
+@dataclass(frozen=True,eq=False)
 class CoefficientSplit:
     """For each group, a matrix [readable word, target]; columns sum by word."""
     codes: tuple[tuple[int,...],...]
@@ -297,10 +312,14 @@ class CoefficientSplit:
     optimal_proxy: float
     assigned_proxy: float
     variables: int
+    bias_risk: BiasSplitRisk | None = None
 
     @property
     def identity(self):
-        return _digest(["coefficient_split.v1",self.codes,[x.tolist() for x in self.weights]])
+        parts=["coefficient_split.v1",self.codes,[x.tolist() for x in self.weights]]
+        if self.bias_risk is not None:
+            parts.extend(["bias_aware",self.bias_risk.weight])
+        return _digest(parts)
 
 
 def _active(groups,targets):
@@ -317,8 +336,26 @@ def _active(groups,targets):
     return indices,codes,assigned
 
 
+def _bias_parameters(bias_weight,gate_bias,settings,split):
+    if (isinstance(bias_weight,(bool,np.bool_)) or not math.isfinite(bias_weight)
+            or bias_weight<0):
+        raise ValueError("bias_weight must be finite and nonnegative")
+    if bias_weight and (not split or gate_bias is None):
+        raise ValueError("bias-aware splitting requires split=True and declared gate bounds")
+    if gate_bias is None:
+        return None
+    try:
+        gb=tuple(float(gate_bias[s.key]) for s in settings)
+    except KeyError as exc:
+        raise ValueError("missing per-setting expectation bias bound") from exc
+    if any(not math.isfinite(x) or not 0<=x<=2 for x in gb):
+        raise ValueError("invalid per-setting expectation bias bound")
+    return gb
+
+
 def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
-                               enabled=True,ridge=1e-3,max_variables=16384):
+                               enabled=True,ridge=1e-3,max_variables=16384,
+                               bias_weight=0.,gate_bias=None):
     """Globally minimize a ridge-stabilized quadratic proxy at fixed counts.
 
     Solve the equality-constrained quadratic problem in the word-indexed
@@ -327,11 +364,16 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     The objective contains the
     full within-setting covariance / shots AND cross-setting shared
     calibration delta covariance. It is fitted on prior data only.
+    With positive bias_weight, also penalize the square of each target's
+    declared worst-case gate envelope, sum_g epsilon_g*||x_g||_1.
+    The robust solver returns a feasible incumbent no worse in this risk
+    than either fixed-count baseline, and a numerical dual gap diagnostic.
     """
     if not math.isfinite(ridge) or ridge<=0:
         raise ValueError("positive split ridge required")
     max_variables=nonnegative_integer(max_variables,"max_variables")
     groups=tuple(groups); targets=_frozen_targets(targets)
+    gb=_bias_parameters(bias_weight,gate_bias,(g.setting for g in groups),enabled)
     counts=tuple(nonnegative_integer(n,"count") for n in counts)
     if len(groups)!=len(counts) or any(n<1 for n in counts):
         raise ValueError("each selected setting must have positive counts")
@@ -358,6 +400,7 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
         shared=sum((j.T@x for j,x in zip(J,xs,strict=True)),np.zeros((len(pvar),len(targets))))
         return local+float(np.sum(pvar[:,None]*shared**2))
     baseline=proxy(rows)
+    assigned_rows=[x.copy() for x in rows] if bias_weight else None
     L=len(variables)
     if L:
         words=tuple(sorted(assigned)); W=len(words)
@@ -394,7 +437,25 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     optimum=proxy(rows)
     if not math.isfinite(optimum) or optimum>baseline+1e-9*max(1.,baseline):
         raise ArithmeticError("split covariance proxy did not decrease")
-    return CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L)
+    risk=None
+    if assigned_rows is not None and gb is not None:
+        if groups and any(len(x) for x in rows):
+            words=tuple(sorted(assigned)); position={w:i for i,w in enumerate(words)}
+            idx=[np.array([position[w] for w in ws],dtype=int) for ws in codes]
+            rhs=np.array([[f.coefficients.get(w,0.) for f in targets] for w in words])
+            rows,*metrics,steps=robust_split(Q,J,pvar,idx,rhs,[assigned[w] for w in words],
+                                             assigned_rows,rows,gb,float(bias_weight))
+            risk=BiasSplitRisk(float(bias_weight),*(tuple(map(float,x)) for x in metrics),steps)
+            optimum=proxy(rows)
+            if not math.isfinite(optimum) or not all(np.all(np.isfinite(x)) for x in metrics):
+                raise ArithmeticError("nonfinite robust split risk")
+        else:
+            zeros=(0.,)*len(targets)
+            risk=BiasSplitRisk(float(bias_weight),zeros,zeros,zeros,zeros,zeros,zeros,zeros,0)
+    result=CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L,risk)
+    if bias_weight:
+        _check_split(groups,targets,result)
+    return result
 
 
 def split_capacity(settings,targets):
@@ -472,7 +533,8 @@ class ReadoutPlan:
 def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="protected",
                              minimum=2,range_fraction=.25,iterations=2,delta=.05,
                              gate_bias=None,extra_prior=(),max_variables=16384,
-                             target_weights=None,confidence_mode="fixed",confidence_bound="hoeffding"):
+                             target_weights=None,confidence_mode="fixed",confidence_bound="hoeffding",
+                             bias_weight=0.):
     """Freeze a calibrated, readout-aware linear design on independent pilot data.
 
     Alternating fixed-count convex splitting and variance/range-protected
@@ -498,6 +560,7 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
     groups=tuple(g for g in pilot.groups if needed.intersection(
         g.codes if split else g.setting.assigned_word_codes))
     settings=tuple(g.setting for g in groups)
+    gb=_bias_parameters(bias_weight,gate_bias,settings,split)
     if not settings and budget:
         raise ValueError("deterministic targets need zero shots")
     counts=uniform_setting_plan(settings,budget,minimum=minimum)
@@ -506,9 +569,20 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
         raise ValueError("target weights must be positive finite")
     def fit(ns):
         return optimize_coefficient_split(groups,targets,ns,calibration=pilot.calibration,
-                        enabled=split,max_variables=max_variables)
+                        enabled=split,max_variables=max_variables,bias_weight=bias_weight,
+                        gate_bias=gate_bias if bias_weight else None)
+    best_risk=math.inf
+    best_design=None
+    def consider(ns,coeff):
+        nonlocal best_risk,best_design
+        if coeff.bias_risk is not None and gb is not None and any(gb):
+            risk=float(np.dot(scales**2,coeff.bias_risk.optimized_risk))
+            if risk<best_risk:
+                best_risk=risk
+                best_design=(ns,coeff)
     for _ in range(iterations):
         coeff=fit(counts)
+        consider(counts,coeff)
         if not settings or allocation=="uniform":
             break
         variance=[]; ranges=[]
@@ -527,6 +601,9 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
             b=_proportional_plan(ranges,protected,0,uniform_setting_plan(settings,protected,minimum=0))
             counts=tuple(minimum+x+y for x,y in zip(a,b,strict=True))
     coeff=fit(counts)
+    consider(counts,coeff)
+    if best_design is not None:
+        counts,coeff=best_design
     seeds=[pilot.seed]; ids=[pilot.observation_identity]; prior=pilot.shots
     for other in extra_prior:
         if (other.reference_identity!=pilot.reference_identity or other.n!=pilot.n
@@ -536,11 +613,6 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
         seeds.append(other.seed); ids.append(other.observation_identity); prior+=other.shots
     if pilot.calibration and pilot.calibration.seed in seeds:
         raise ValueError("calibration stream reused")
-    gb=None
-    if gate_bias is not None:
-        gb=tuple(float(gate_bias[s.key]) for s in settings)
-        if any(not math.isfinite(x) or not 0<=x<=2 for x in gb):
-            raise ValueError("invalid per-setting expectation bias bound")
     return ReadoutPlan(pilot.reference_identity,pilot.n,pilot.calibration,targets,settings,counts,coeff,
                        tuple(seeds),tuple(ids),prior,float(delta),gb,allocation,settings_identity(settings),
                        confidence_mode,confidence_bound)
@@ -711,7 +783,7 @@ def depolarizing_gate_bias(settings,p1,p2,*,routing_multiplier=1.):
     return out
 
 
-__all__=["ReadoutCalibration","ReadoutMoments","ReadoutPrior","CoefficientSplit","ReadoutPlan","ReadoutEvaluation",
+__all__=["ReadoutCalibration","ReadoutMoments","ReadoutPrior","CoefficientSplit","BiasSplitRisk","ReadoutPlan","ReadoutEvaluation",
          "readout_moments","optimize_coefficient_split","plan_readout_measurement",
          "assigned_readout_estimates","evaluate_readout_plan","depolarizing_gate_bias","recount_readout_plan",
          "diagnose_product_calibration","split_capacity","MAX_SPLIT_WORDS"]

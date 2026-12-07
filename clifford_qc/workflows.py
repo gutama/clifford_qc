@@ -153,9 +153,10 @@ def _sampled_observation_details(observations):
 
 
 def _auto_plan_details(plan):
+    from dataclasses import asdict
     if plan is None:
         return None
-    return {"identity":plan.identity,"circuit_identity":plan.circuit_identity,
+    result: dict={"identity":plan.identity,"circuit_identity":plan.circuit_identity,
             "counts":plan.counts,"allocation":plan.allocation,
             "confidence_bound":plan.confidence_bound,"confidence_mode":plan.confidence_mode,
             "delta":plan.delta,"gate_bias":plan.gate_bias,
@@ -166,6 +167,9 @@ def _auto_plan_details(plan):
             "split":{"identity":plan.split.identity,"codes":plan.split.codes,
                      "weights":plan.split.weights,"variables":plan.split.variables,
                      "optimal_proxy":plan.split.optimal_proxy,"assigned_proxy":plan.split.assigned_proxy}}
+    if plan.split.bias_risk is not None:
+        result["split"]["bias_risk"]=asdict(plan.split.bias_risk)
+    return result
 
 
 def _auto_evaluation_details(ev):

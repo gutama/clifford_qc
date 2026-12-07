@@ -22,7 +22,7 @@ SOURCE="2629572bed993fd894ac74e9279e2634720ab11a"
 RESULT=ROOT/"docs/restart/auto_sampled_validation_results.json.gz"
 
 
-def rule_table(p,budget,*,calibration,ideal_readout,gate):
+def rule_table(p,budget,*,calibration,ideal_readout,gate,bias_weight=0.):
     """AUTO_SAMPLED.md's decision table, restated without the implementation.
 
     Literal guards from the documented table (16 generators, 64 MiB score
@@ -46,10 +46,12 @@ def rule_table(p,budget,*,calibration,ideal_readout,gate):
     if target is None:
         reasons.append("ideal_target_not_established")
     zero=target is not None and all(v==0 for v in target.values())
+    robust=bool(bias_weight) and target is not None and not zero
     fits=words<=2048 and overlap<=16384 and 8*sum(r*r for r in readable)<=64*2**20
-    split=zero and overlap>0 and fits
-    reasons.append("declared_zero_gate_bias_overlapping_readers" if split else
-                   "unknown_or_nonzero_bias_assigned_only" if not zero else
+    split=(zero or robust) and overlap>0 and fits
+    reasons.append("declared_gate_envelope_bias_aware_split" if split and robust else
+                   "declared_zero_gate_bias_overlapping_readers" if split else
+                   "unknown_or_nonzero_bias_assigned_only" if not (zero or robust) else
                    "no_overlapping_readers" if overlap<=0 else "split_resource_guard_assigned_only")
     bound="bernstein" if p.bank.n<=4 and w<=16 and m<=2 else "hoeffding"
     reasons.append("compact_covariance_bound" if bound=="bernstein" else "general_hoeffding_bound")

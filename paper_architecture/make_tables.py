@@ -197,7 +197,7 @@ GATE_CLASSES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "check_weighted_precision", "check_finite_shot_validation", "check_joint_span_validation",
          "check_frozen_direction_validation", "check_direction_contrast_validation",
          "check_calibrated_readout_validation", "check_calibrated_readout_bernstein_validation",
-         "check_auto_sampled_validation"),
+         "check_auto_sampled_validation", "check_bias_aware_split_validation"),
     ),
     (
         "Value-rebuilt",

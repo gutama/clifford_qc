@@ -1,0 +1,217 @@
+# Bias-aware overlapping coefficient splitting
+
+The opt-in `bias_weight=1.0` policy in `plan_readout_measurement` and
+`acquire_readout_ritz` extends [calibrated readout](CALIBRATED_READOUT.md).
+It requires explicit per-setting gate expectation bounds. It neither corrects
+gate errors nor assumes ideal gates from a simulator or device capability.
+The ordinary `run_workflow` legacy contract and the existing guarded auto
+policy without the new option are unchanged.
+
+## Model and solver
+
+For each frozen linear functional with word coefficients `c_w`, let `x_gw`
+be the signed coefficient allocated to reader `g` for word `w`. Its constant
+is unchanged and `sum_g x_gw = c_w` exactly (to floating-point tolerance).
+With fixed planned counts `N_g`, fitted prior-data joint-score covariance
+`C_g`, calibration Jacobian `J_g`, shared parameter covariance `C_cal`, and
+the existing positive score-unit ridge `R_g`, solve
+
+```
+minimize  V(x,N) + lambda * B(x)^2
+V(x,N) = sum_g x_g^T (C_g + R_g) x_g / N_g
+         + (sum_g J_g^T x_g)^T C_cal (sum_g J_g^T x_g)
+B(x)   = sum_g epsilon_g sum_w |x_gw|
+subject to sum_g x_gw = c_w, N_g >= 2, sum_g N_g = budget.
+```
+
+The bound `epsilon_g` applies jointly to each readable Pauli expectation in
+setting `g`. It is deliberately worst-case: if absolute setting-specific
+errors are at most `epsilon_g`, then the gate bias of this fixed linear
+functional is at most `B(x)`, including signed cancellations. `lambda=1`
+has the units and interpretation of a robust squared-error proxy. This is
+not an exact quotient MSE: fitted shot/delta calibration covariance is an
+estimate, the gate envelope can be conservative, and ratio/selection bias
+is separate. Finite-calibration bias remains in the confidence bound.
+
+The fixed-count problem is convex. A NumPy ADMM solver alternates an affine
+quadratic solve (block/word-dual Woodbury) with the exact proximal map of the
+squared weighted L1 norm. The latter uses a sorted weighted threshold.
+The refined solver starts from the best per-target feasible candidate among
+assigned coefficients, variance-optimal coefficients, and the minimum-gate-
+envelope assignment. The minimum possible envelope equals
+`sum_w |c_w| min_{g reads w} epsilon_g`; its square plus the variance-only
+minimum is a lower bound on the robust objective. A second lower bound
+comes from the Fenchel dual of the affine quadratic plus squared L1 term.
+The ADMM penalty is initialized from relative curvature and balanced at
+deterministic residual checks. Each iterate is repaired on the word-sum
+constraints before considering it.
+
+The finite 400-iteration cap is explicit. The returned feasible incumbent
+never exceeds the assigned or variance-only robust objective **at the same
+counts**, per target. `dual_gap` is a numerical upper-minus-lower diagnostic
+(not an interval or a rigorous floating-point certificate); a large gap
+means no global optimum claim. `optimal_proxy` still describes covariance
+only and can exceed the assigned covariance in robust mode. The added
+`BiasSplitRisk` receipt records all three risk and envelope values, the
+per-target gap, requested weight, and iteration count. Zero gate envelopes
+recover the legacy covariance split and allocation; the robust receipt
+still commits the requested weight. With unknown gate bias the robust
+request is invalid.
+
+For joint planning, alternate fixed-count robust fitting with the existing
+variance/range-protected Neyman allocation. The bias term does not directly
+depend on counts for fixed `x`; it influences the counts through the fitted
+coefficients. Retain the best visited weighted risk at positive declared
+gate bounds. This is a protected discrete allocation heuristic, not a
+guarantee of a globally optimal joint design. It uses no endpoint data.
+Confidence intervals still use the actual frozen coefficients, observed
+joint score covariances, shared calibration variance, calibration radius,
+and the full declared gate envelope, without subtracting a modeled bias.
+
+## Usage
+
+```python
+from clifford_qc.measurement import depolarizing_gate_bias
+from clifford_qc.subspace import SampledAutoOptions
+from clifford_qc.workflows import run_workflow
+
+# calibration belongs to this reference and has its own independent seed.
+# These rates/routing must be justified for the actual compiled circuits.
+gate = depolarizing_gate_bias(provider.plan.settings, p1=0.001, p2=0.003,
+                              routing_multiplier=2)
+options = SampledAutoOptions(calibration=calibration, gate_bias=gate,
+                             bias_weight=1.0)
+result = run_workflow(provider, problem="molecular bank", unit="Ha", seed=17,
+                      total_budget=1_400_000, auto_options=options)
+```
+
+The option requires calibrated or explicitly ideal assignment and a complete
+gate envelope for the compiled settings. Auto still checks overlaps and
+resource limits before drawing, otherwise assigns coefficients with a recorded
+reason. The lower-level `acquire_readout_ritz(..., split=True, gate_bias=gate,
+bias_weight=1.)` applies robust fitting to both validation contrasts and the
+independent endpoint. All existing stage independence and shot-budget rules
+remain intact. Do not declare a gate envelope from a device's nominal
+fidelity without a justified model. Product calibration does not mitigate
+correlated assignment noise or arbitrary coherent/preparation errors.
+
+## Fresh fixed-direction validation
+
+Both screens isolate measurement design: each family uses an independent
+finite product calibration, common assigned complete-bank pilot, the same
+pilot-frozen joint incumbent (raw only if no joint direction), and the same
+centering shift for all three arms. Actual endpoint seeds are independent.
+The exact frozen quotient and exact *population* gate-only quotient are
+evaluated only for assessment, not used for planning. The latter uses the
+simulator's native Pauli error model before assignment; it isolates gate
+systematic error from shot and finite-calibration error. All comparisons
+charge identical per-arm physical budgets including calibration and pilot.
+There is no unusually accurate reference anchor.
+
+The initial declaration, published before results at `a5fdad2`, completed
+64 families / 192 arms / 55,358,400 distinct simulated shots, counting each
+shared pilot/calibration once. Its robust arm reduced median sampled fixed-
+quotient discrepancy versus variance-only splitting in all five nonzero-gate
+cells. However, all 52 positive-gate robust endpoint solves hit the iteration
+cap, with median worst-target relative gaps as large as 89.5% (natural BeH2).
+The first record is retained; it is not evidence of the refined solver.
+
+After adding the numerical refinement, a *separate* declaration at `ead9230`
+fixed 32 fresh families / 96 arms / 27,679,200 distinct simulated shots, with
+unchanged scientific method, noise and penalty. Median absolute discrepancy
+from the exact frozen quotient (mHa, lower better):
+
+| Fresh cell | Shots/arm | Assigned | Variance-only | Bias-aware |
+| --- | ---: | ---: | ---: | ---: |
+| Compact LiH, combined | 208,000 | 3.862 | 5.117 | 3.934 |
+| Compact BeH2, combined | 200,000 | 3.012 | 4.285 | 2.514 |
+| Compact BeH2, doubled gate noise | 200,000 | 5.655 | 8.053 | 5.401 |
+| Compact BeH2, assignment-only | 200,000 | 0.626 | 0.652 | 0.551 |
+| Natural LiH, combined | 1,030,000 | 2.837 | 4.502 | 2.279 |
+| Natural BeH2, combined | 1,400,000 | 1.376 | 4.397 | 1.047 |
+
+The assignment-only control has the same counts and fitted covariance proxy
+in the variance and robust arms; observed differences reflect independent
+endpoint draws, not an algorithmic benefit. The same holds for robust versus
+assigned in both compact BeH2 gate cells: there the robust solve returns the
+assigned design (identical counts in all 12 refined families, fitted risk
+ratio 1.000), so 2.514 versus 3.012 and 5.401 versus 5.655 mHa are endpoint
+noise. Under combined noise, robust splitting lowered observed median
+fixed-quotient error against variance-only in every cell. Against assigned
+the sampled evidence is mixed and small:
+
+| Robust versus assigned, median fixed-quotient error (mHa) | Initial screen | Refined screen | Fitted robust/assigned risk (refined) |
+| --- | ---: | ---: | ---: |
+| Compact LiH | 3.769 vs 3.583 | 3.934 vs 3.862 | 0.496 |
+| Compact BeH2 | identical design (11/12) | identical design (6/6) | 1.000 |
+| Compact BeH2, doubled | identical design (12/12) | identical design (6/6) | 1.000 |
+| Natural LiH | 4.418 vs 2.165 | 2.279 vs 2.837 | 0.544 |
+| Natural BeH2 | 1.659 vs 1.324 | 1.047 vs 1.376 | 0.381 |
+
+Paired by family over the five gate cells, robust beat assigned in 22 of 52
+initial and 16 of 26 refined families (two-sided sign tests p = 0.33 in
+opposite directions). The firmer evidence is noise-free: lower fitted risk at
+the same counts in the cells where the designs differ, and equal (compact) or
+6-7% lower (natural) population gate-only discrepancy below. This small
+follow-up is descriptive and does not establish an advantage over assigned
+coefficients.
+
+| Fresh nonzero-gate cell | Assigned gate-only discrepancy (mHa) | Variance-only | Bias-aware | Robust residual risk / variance-only risk at same counts | Robust/assigned risk | Median worst-target relative gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compact LiH | 3.993 | 5.086 | 3.993 | 0.435 | 0.496 | 0.0017% |
+| Compact BeH2 | 2.699 | 4.172 | 2.699 | 0.264 | 1.000 | <0.001% |
+| Compact BeH2, doubled | 5.331 | 8.053 | 5.331 | 0.276 | 1.000 | <0.001% |
+| Natural LiH | 3.371 | 5.268 | 3.139 | 0.111 | 0.544 | 4.05% |
+| Natural BeH2 | 0.601 | 3.245 | 0.566 | 0.099 | 0.381 | 20.88% |
+
+Risk ratios are medians over families for the energy (residual) target.
+
+For natural BeH2 the refined median residual gate envelope falls from 253.5
+to 67.7 mHa and the gate-only discrepancy falls 82.6% versus variance-only.
+The robust fixed-quotient error is 1.047 mHa (three of four within 1.6 mHa),
+but its **bank-root** error is still 50.454 mHa: we intentionally fixed the
+same pilot joint direction to isolate measurement design. Robust measurement
+does not repair selected-span bias. Direction rescue remains necessary.
+All 192 initial and 96 refined endpoints provide bounded fixed-quotient
+intervals and cover the exact frozen quotient under the declared model.
+These intervals can be very wide; coverage is not a chemical-accuracy or
+full-bank ground-root guarantee. Twelve of 26 nonzero-gate refined robust
+endpoint solves still hit the cap; retain the gap diagnostic rather than
+label them exact optima.
+
+## Reproduction and decision
+
+- [Initial declaration](bias_aware_split_declaration.json),
+  [initial record](bias_aware_split_results.json.gz).
+- [Refined declaration](bias_aware_split_refined_declaration.json),
+  [refined record](bias_aware_split_refined_results.json.gz).
+- [Producer](../../benchmarks/run_bias_aware_split_validation.py),
+  [structural audit](../../benchmarks/check_bias_aware_split_validation.py).
+
+The compressed SHA-256 values are `4592fd364839cbfc7b1fa08145fca28142dc4eed552e9e05d9145cd0bdad3275`
+(initial) and `40ba2189be8f621b25d775ca2692eeb2c5a46b0a960df8beee5c4ea3213c36c2`
+(refined). Run the structural checker on the current checkout; it verifies
+declaration/source binding, exact frozen targets, count and seed ledger,
+plan identities, covariance and interval algebra, risk dominance and gap
+sanity, population discrepancies against envelopes, and all summaries.
+It does not reconstruct all pilot histograms and split coefficients; replay
+the committed scientific source for that purpose. A second clean-worktree
+execution of the refined campaign reproduced the compressed record byte for
+byte. For example:
+
+```sh
+git worktree add --detach /tmp/robust-replay ead923001e104022d78525fad5ca5559876ee8b5
+cd /tmp/robust-replay
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+python benchmarks/run_bias_aware_split_validation.py \
+  --declaration docs/restart/bias_aware_split_refined_declaration.json \
+  --jobs 6 --output /tmp/robust-replay.json.gz --execute
+```
+
+**Decision:** implement the bias-sensitive policy as an explicitly requested
+research path. Keep assigned protected estimation as the comparator under
+uncertain or nonzero gate biases, and retain variance-only splitting for
+declared zero bounds. The robust path is not a new default: stronger tests of
+full multi-stage rescue, broader noise including correlated/coherent/drifting
+models, calibrated word-specific bounds, tighter optimization/denominator
+certificates, and hardware experiments remain needed.
