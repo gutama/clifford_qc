@@ -575,7 +575,7 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
     best_design=None
     def consider(ns,coeff):
         nonlocal best_risk,best_design
-        if coeff.bias_risk is not None:
+        if coeff.bias_risk is not None and gb is not None and any(gb):
             risk=float(np.dot(scales**2,coeff.bias_risk.optimized_risk))
             if risk<best_risk:
                 best_risk=risk

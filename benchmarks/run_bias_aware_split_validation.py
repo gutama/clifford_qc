@@ -148,11 +148,13 @@ def summarize(rows,d):
 
 
 def main():
+    global DECL
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--output",type=Path,required=True)
     ap.add_argument("--jobs",type=int,default=1)
+    ap.add_argument("--declaration",default=DECL)
     ap.add_argument("--execute",action="store_true")
-    args=ap.parse_args(); d=declaration(); previous=joint.fixed.declaration()
+    args=ap.parse_args(); DECL=args.declaration; d=declaration(); previous=joint.fixed.declaration()
     tasks=[(d,previous,i,r) for i,c in enumerate(d["campaign"]) for r in range(c["replicas"])]
     print(f"{len(tasks)} families, {len(tasks)*len(d['arms'])} arm attempts",flush=True)
     if not args.execute:

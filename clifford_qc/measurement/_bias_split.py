@@ -110,17 +110,42 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
         opt, ob = risk(best, qs, us, weight)
         return best, ar, vr, opt, ab, vb, ob, np.zeros_like(opt), 0
 
+    # Independent lower bound from the two component minima. The minimum
+    # possible envelope is sum_w |c_w| min_{g reads w} epsilon_g, attained
+    # by assigning each word to a cheapest reader (ties prefer its owner).
+    # This cheap feasible candidate is especially useful at very high shots.
+    cheapest = list(assigned)
+    min_b = np.array([bounds[g] for g, _ in assigned])
+    for g, ii in enumerate(indices):
+        for j, w in enumerate(ii):
+            if bounds[g] < min_b[w]:
+                min_b[w] = bounds[g]
+                cheapest[w] = (g, j)
+    min_bias = min_b @ np.abs(rhs)
+    bias_only = [np.zeros_like(a) for a in baseline]
+    for w, (g, j) in enumerate(cheapest):
+        bias_only[g][j] = rhs[w]
+    br, _ = risk(bias_only, qs, us, weight)
+    for a, v in zip(best, bias_only, strict=True):
+        a[:, br < best_r] = v[:, br < best_r]
+    best_r = np.minimum(best_r, br)
+    lower = np.minimum(best_r, covariance(variance, qs, us) + weight*min_bias**2)
+    if np.all(best_r-lower <= 1e-5*np.maximum(best_r, 1e-12)):
+        opt, ob = risk(best, qs, us, weight)
+        return best, ar, vr, opt, ab, vb, ob, np.maximum(0., opt-lower), 0
+
     # Rescale the quadratic to avoid shot-count-dependent ADMM penalties.
     scale = float(np.median(np.concatenate([np.diag(q) for q in qs])))
     q = [a / scale for a in qs]
     u = [a / np.sqrt(scale) for a in us]
     lam = weight / scale
-    rho = 1.
+    # Balance the covariance curvature with an upper bound on the squared
+    # envelope curvature. Adapt only at deterministic certificate checks.
+    rho = float(np.clip(np.sqrt(1. + lam*(b@b)), 1., 1e4))
     solve = _affine_solver(q, u, indices, shape)
     shifted = _affine_solver([a + rho*np.eye(len(a)) for a in q], u, indices, shape)
     z = np.concatenate(best, axis=0)
     dual = np.zeros_like(z)
-    lower = np.zeros(shape[1])  # true objective is nonnegative
     for step in range(1, 401):
         x = project(shifted(rhs, np.split(rho*(z-dual), cuts)))
         new_r, _ = risk(x, qs, us, weight)
@@ -129,6 +154,7 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
             a[:, improved] = v[:, improved]
         best_r = np.minimum(best_r, new_r)
         xflat = np.concatenate(x, axis=0)
+        previous_z = z
         z = _prox_squared_l1(xflat + dual, b, lam/rho)
         dual += xflat - z
         if step % 20 == 0:
@@ -146,5 +172,13 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
             lower = np.maximum(lower, np.minimum(best_r, lb))
             if np.all(best_r-lower <= 1e-5*np.maximum(best_r, 1e-12)):
                 break
+            primal = float(np.linalg.norm(xflat-z))
+            dual_residual = float(rho*np.linalg.norm(z-previous_z))
+            new_rho = min(2*rho,1e6) if primal>10*dual_residual else (
+                      max(rho/2,1e-4) if dual_residual>10*primal else rho)
+            if new_rho!=rho:
+                dual *= rho/new_rho
+                rho = new_rho
+                shifted = _affine_solver([a + rho*np.eye(len(a)) for a in q], u, indices, shape)
     opt, ob = risk(best, qs, us, weight)
     return best, ar, vr, opt, ab, vb, ob, np.maximum(0., opt-lower), step
