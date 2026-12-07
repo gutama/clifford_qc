@@ -6,9 +6,9 @@ import math
 
 import numpy as np
 
-from ..measurement.calibrated_readout import (ReadoutEvaluation, ReadoutPlan, ReadoutPrior,
-    ReadoutCalibration, assigned_readout_estimates, evaluate_readout_plan,
-    functional_identity, plan_readout_measurement, readout_moments)
+from ..measurement.calibrated_readout import (MAX_SPLIT_WORDS, ReadoutEvaluation, ReadoutPlan,
+    ReadoutPrior, ReadoutCalibration, assigned_readout_estimates, evaluate_readout_plan,
+    functional_identity, plan_readout_measurement, readout_moments, split_capacity)
 from ..measurement.cache import GroupedWordCache
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import nonnegative_integer
@@ -324,6 +324,16 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
     ps=int(available*pilot_fraction)//len(settings)
     if ps<minimum or available-ps*len(settings)<minimum*len(settings):
         raise ValueError("budget too small for independent pilot and endpoint")
+    max_variables=nonnegative_integer(max_variables,"max_variables")
+    if split:
+        # Every validation/endpoint target is a combination of pencil entries,
+        # so these structural bounds hold for all later plans. Fail before
+        # the pilot rather than after spending half the budget.
+        words,readers=split_capacity(settings,provider.session.entry_functionals())
+        if words>MAX_SPLIT_WORDS or readers>max_variables:
+            raise ValueError(f"overlap split could exceed its caps ({words} active words, "
+                             f"{readers} alternate readers); use split=False or raise "
+                             "max_variables before sampling")
     pilot=provider.reference.sample(settings,ps,seed=seeds[0])
     family,pencil,pm=freeze_calibrated_directions(provider,pilot,calibration,joint_risk=joint_risk,
               solver_options=solver_options,max_discarded=max_discarded,gate_bias=gate_bias,delta=delta,
