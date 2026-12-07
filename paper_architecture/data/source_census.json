@@ -258,11 +258,11 @@
         "modules": 9
       },
       "orchestration": {
-        "lines": 1114,
+        "lines": 1120,
         "modules": 3
       },
       "subspace": {
-        "lines": 24524,
+        "lines": 24533,
         "modules": 62
       },
       "surface": {
@@ -270,9 +270,9 @@
         "modules": 1
       }
     },
-    "package_lines": 48190,
+    "package_lines": 48205,
     "package_modules": 145,
-    "test_lines": 54920,
+    "test_lines": 54945,
     "test_modules": 223
   }
 }

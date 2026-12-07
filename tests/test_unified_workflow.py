@@ -67,7 +67,7 @@ class WorkflowTests(unittest.TestCase):
     def test_sampling_preserves_physical_counts_and_refuses_spectral_claims(self):
         p = SampledProjectedProvider(sampled_reference(ket_density(2, "00")), self.h, self.gens)
         result = run_workflow(p, path="sampled_projection", problem="two-qubit", unit="a.u.",
-                              shots=10000, seed=17, sampled_policy="legacy")
+                              shots=10000, seed=17)
         doc = result.as_dict()
         expected = self.exact.solve().ground_energy
         self.assertLess(abs(doc["outcome"]["energies"][0] - expected), 0.06)
@@ -89,8 +89,7 @@ class WorkflowTests(unittest.TestCase):
     def test_failed_sampled_solve_preserves_shots_and_observations(self):
         p = SampledProjectedProvider(sampled_reference(ket_density(2, "00")), self.h, self.gens)
         result = run_workflow(p, path="sampled_projection", problem="test", unit="Ha",
-                              shots=100, seed=2, solve_options={"tau_s": 2.0},
-                              sampled_policy="legacy").as_dict()
+                              shots=100, seed=2, solve_options={"tau_s": 2.0}).as_dict()
         self.assertEqual(result["outcome"]["status"], "sampled_projection_failed")
         self.assertEqual(result["outcome"]["energies"], [])
         self.assertEqual(result["cost_ledger"]["measurement"]["shots"], 100 * len(p.plan.settings))
@@ -146,7 +145,7 @@ class WorkflowTests(unittest.TestCase):
         sampled = SampledProjectedProvider(sampled_reference(ket_density(8, "11110000")),
                                            model.hamiltonian, gens)
         c = run_workflow(sampled, path="sampled_projection", problem="H4", unit="Ha",
-                         shots=2000, seed=17, sampled_policy="legacy").as_dict()
+                         shots=2000, seed=17).as_dict()
         self.assertLess(abs(a["outcome"]["energies"][0] - c["outcome"]["energies"][0]), 0.03)
         self.assertEqual(c["problem"]["hamiltonian_identity"], a["problem"]["hamiltonian_identity"])
         spec = SectorSpec(8, 4, 0.)

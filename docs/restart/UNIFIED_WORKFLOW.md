@@ -10,7 +10,7 @@ solve or sample is started.
 | Path | Provider | Operation | Output boundary |
 | --- | --- | --- | --- |
 | `exact_projection` | `ExactProjectedProvider` | Exact-reference S/H and projected solve | No true residual or ground-state certificate |
-| `sampled_projection` (default for sampled provider) | `SampledProjectedProvider` | Guarded automatic independent frozen direction, or explicit legacy full-pencil reconstruction | Fixed-quotient interval only under declared assumptions; legacy entrywise radii and no energy interval |
+| `sampled_projection` (default for sampled provider) | `SampledProjectedProvider` | Fixed-endpoint joint shots, reconstruct S/H and solve; opt-in guarded automatic independent frozen direction | Legacy: simultaneous entrywise radii, **no energy interval**; auto: fixed-quotient interval only under declared assumptions |
 | `sampled_precision` | `SampledProjectedProvider` | Predeclared pilot and adaptive physical-shot rounds, rank-aware Ritz acquisition | Heuristic rank guard, asymptotic schedule-adjusted energy interval, optional heuristic bootstrap width |
 | `sector_action` | `SectorActionProvider` | Existing bounded sector solver (SciPy) | Cached-action residuals and attempts; numerical convergence does not identify the ground root |
 
@@ -31,13 +31,13 @@ receipt = export_workflow_evidence(result, "/your/persistent/storage/toy.zip")
 verify_workflow_evidence(receipt["path"])
 ```
 
-For ordinary sampled acquisition omit `path` or pass `path="sampled_projection"`.
-The default is [guarded auto](AUTO_SAMPLED.md), estimating a fixed direction
-with independent validation and endpoint. Use `total_budget` or scalar
-`shots` as a per-setting equivalent total. Explicit
-`sampled_policy="legacy"` keeps the previous full-pencil reconstruction,
-where an integer requests that many shots **per setting**.
-A fixed count vector also preserves the legacy contract.
+For ordinary sampled acquisition omit `path` or pass `path="sampled_projection"`,
+with `shots=10000, seed=17`: an integer requests that many shots **per
+setting**; alternatively pass one count per setting. This full-pencil
+reconstruction is the default. [Guarded auto](AUTO_SAMPLED.md), estimating
+a fixed direction with independent validation and endpoint, is opt-in
+via `sampled_policy="auto"` or `auto_options`; there `total_budget` or a
+scalar `shots` is a per-setting-equivalent total.
 The legacy result keeps shot and circuit counts, the seed, setting
 and observation identities, joint histograms and signed readouts. The provider's
 measurement plan and preparation are not serialized automatically; include

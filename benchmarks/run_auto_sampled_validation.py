@@ -65,9 +65,11 @@ def evaluate(task):
     arms={}
     for stream,name in enumerate(("declared_auto","unknown_auto","legacy"),1):
         kw={"auto_options":declared} if name=="declared_auto" else (
-            {"sampled_policy":"legacy"} if name=="legacy" else {})
-        # Omit path and sampled_policy for auto, exercising the actual
-        # default dispatch rather than invoking its native implementation.
+            {"sampled_policy":"legacy"} if name=="legacy" else {"sampled_policy":"auto"})
+        # Omit path, exercising the high-level dispatch rather than its native
+        # implementation. The recorded run (source 2629572) used auto as the
+        # default; auto is now opt-in, so the unknown arm requests it
+        # explicitly and a later replay keeps the declared arms.
         doc=run_workflow(p,problem=meta["name"],unit="Ha",seed=seed(stream),
                          total_budget=budget,solve_options=previous["solver"],**kw).as_dict()
         out=doc["outcome"]; detail=out["method_details"]; measurement=doc["cost_ledger"]["measurement"]

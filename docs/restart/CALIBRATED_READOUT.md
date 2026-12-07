@@ -291,7 +291,9 @@ sum of per-group Bernstein radii and the half-budget Hoeffding comparator
 cannot beat the simpler original total-budget Hoeffding bound. Calibration
 and gate envelopes still dominate wide intervals. Keep both bounds opt-in;
 choose the confidence construction before the independent endpoint rather
-than take an unbudgeted minimum after observing it.
+than take an unbudgeted minimum after observing it. The opt-in
+[automatic policy](AUTO_SAMPLED.md) makes that choice before sampling,
+using Bernstein only at the compact sizes studied here.
 
 The [supplement checker](../../benchmarks/check_calibrated_readout_bernstein_validation.py)
 verifies exact target, shared histogram identity, covariance equality, budget,

@@ -33,9 +33,20 @@ def workflow(p,**kwargs):
 
 
 class AutoSampledTests(unittest.TestCase):
-    def test_default_unknown_noise_is_not_an_ideal_certificate(self):
+    def test_default_keeps_the_legacy_full_pencil_contract(self):
         p,_=fixture()
-        doc=workflow(p,shots=10000)
+        default=workflow(p,shots=1000)
+        legacy=workflow(p,shots=1000,sampled_policy="legacy")
+        self.assertEqual(default["outcome"]["energies"],legacy["outcome"]["energies"])
+        self.assertTrue(default["outcome"]["energies"])
+        self.assertEqual(default["outcome"]["status"],"sampled_projected_solve_completed")
+        self.assertNotIn("sampled_policy",default["request"])
+        self.assertNotIn("policy_dispatch",default["outcome"]["method_details"])
+        self.assertNotIn("fixed_direction_estimate",default["outcome"])
+
+    def test_unknown_noise_auto_is_not_an_ideal_certificate(self):
+        p,_=fixture()
+        doc=workflow(p,shots=10000,sampled_policy="auto")
         d=doc["request"]["policy_dispatch"]
         self.assertEqual(d["effective_policy"],"auto")
         self.assertFalse(d["split"])
@@ -83,10 +94,10 @@ class AutoSampledTests(unittest.TestCase):
         measured=p.reconstruct(p.reference.sample(settings,1000,seed=17)).problem.solve()
         np.testing.assert_allclose(legacy["outcome"]["energies"],measured.energies)
         self.assertNotIn("sampled_policy",legacy["request"])
-        explicit=workflow(p,shots=[1000]*len(settings))
+        explicit=workflow(p,shots=[1000]*len(settings),sampled_policy="auto")
         self.assertEqual(explicit["outcome"]["energies"],legacy["outcome"]["energies"])
         self.assertEqual(explicit["request"]["policy_dispatch"]["reasons"],["explicit_fixed_count_vector"])
-        small=workflow(p,shots=2)
+        small=workflow(p,shots=2,sampled_policy="auto")
         self.assertEqual(small["request"]["policy_dispatch"]["effective_policy"],"legacy")
         self.assertEqual(small["cost_ledger"]["measurement"]["shots"],2*len(settings))
         with patch("clifford_qc.subspace.auto_sampled.MAX_AUTO_GENERATORS",1):
@@ -124,7 +135,7 @@ class AutoSampledTests(unittest.TestCase):
                 raise RuntimeError("device disconnected")
             return sim.draw(settings,counts,seed,identity)
         p,_=fixture(draw)
-        doc=workflow(p,total_budget=100000)
+        doc=workflow(p,total_budget=100000,sampled_policy="auto")
         self.assertEqual(doc["outcome"]["status"],"sampled_auto_failed")
         self.assertEqual(doc["outcome"]["energies"],[])
         self.assertIsNone(doc["outcome"]["fixed_direction_estimate"])
@@ -137,14 +148,29 @@ class AutoSampledTests(unittest.TestCase):
         self.assertEqual(len(doc["outcome"]["method_details"]["observations"]),1)
         self.assertEqual(p.reference_identity,p0.reference_identity)
 
+    def test_unexpected_defect_propagates_after_sampling(self):
+        p,_=fixture()
+        def defect(*args,**kwargs):
+            raise TypeError("simulated defect")
+        with patch("clifford_qc.subspace.readout_ritz.assigned_readout_estimates",defect):
+            with self.assertRaisesRegex(TypeError,"simulated defect") as caught:
+                workflow(p,total_budget=100000,sampled_policy="auto")
+        if hasattr(caught.exception,"add_note"):
+            self.assertIn("automatic sampling request",
+                          "\n".join(getattr(caught.exception,"__notes__",[])))
+
     def test_adaptive_contract_and_export(self):
         p,_=fixture()
         cfg=PrecisionAcquisitionConfig(300,(2000,),10.)
-        a=run_workflow(p,problem="auto fixture",unit="Ha",seed=17,precision_config=cfg).as_dict()
+        a=run_workflow(p,problem="auto fixture",unit="Ha",seed=17,precision_config=cfg,
+                       sampled_policy="auto").as_dict()
         b=run_workflow(p,path="sampled_precision",problem="auto fixture",unit="Ha",seed=17,
                        precision_config=cfg,sampled_policy="legacy").as_dict()
+        default=run_workflow(p,problem="auto fixture",unit="Ha",seed=17,precision_config=cfg).as_dict()
         self.assertEqual(a["outcome"]["energies"],b["outcome"]["energies"])
+        self.assertEqual(default["outcome"]["energies"],b["outcome"]["energies"])
         self.assertEqual(a["request"]["policy_dispatch"]["reasons"],["explicit_adaptive_precision_contract"])
+        self.assertNotIn("sampled_policy",default["request"])
         result=run_workflow(p,problem="auto fixture",unit="Ha",seed=17,total_budget=100000,
                             auto_options=SampledAutoOptions(ideal_readout=True,ideal_gates=True))
         with TemporaryDirectory() as directory:

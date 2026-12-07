@@ -212,13 +212,14 @@ def run_workflow(provider, *, path=None, problem, unit, solve_options=None,
 
     ``provider`` is already constructed: upstream model/reference/provider
     preparation is outside the measured timings. ``problem`` and ``unit`` are
-    caller-supplied labels, not inferred physical metadata. Ordinary sampled
-    projection defaults to the guarded independent-direction auto policy.
-    A scalar ``shots`` specifies a per-setting-equivalent total budget; an
-    explicit ``total_budget`` includes charged calibration. A fixed count
-    vector or explicit ``sampled_policy="legacy"`` keeps the full-pencil
-    reconstruction contract (entry radii, not an energy interval). Auto
-    returns a separately scoped fixed-direction quotient, not a Ritz spectrum.
+    caller-supplied labels, not inferred physical metadata. Sampled projection
+    keeps the full-pencil reconstruction contract by default: ``shots`` per
+    setting (or a count vector), entry radii and no energy interval. The
+    guarded independent-direction policy is opt-in: pass
+    ``sampled_policy="auto"`` or ``auto_options``. Under auto a scalar
+    ``shots`` is a per-setting-equivalent total budget, an explicit
+    ``total_budget`` includes charged calibration, and the result is a
+    separately scoped fixed-direction quotient, not a Ritz spectrum.
     ``sampled_precision`` instead takes a predeclared PrecisionAcquisitionConfig
     and seed, and returns the rank-aware controller's explicitly noncertified
     Ritz intervals, stop diagnostics and cumulative joint-shot ledger.
@@ -257,7 +258,12 @@ def run_workflow(provider, *, path=None, problem, unit, solve_options=None,
     sampled=path in {"sampled_projection","sampled_precision"}
     if not sampled and (sampled_policy is not None or auto_options is not None or total_budget is not None):
         raise ValueError("sampled policy options apply only to sampled workflows")
-    policy="auto" if sampled_policy is None else sampled_policy
+    # Existing call shapes keep the legacy full-pencil contract. Auto changes
+    # the estimand and result shape, so it is selected only explicitly.
+    if sampled_policy is None:
+        policy="auto" if auto_options is not None else "legacy"
+    else:
+        policy=sampled_policy
     if sampled and policy not in ("auto","legacy"):
         raise ValueError("sampled_policy must be auto or legacy")
     if auto_options is not None and (policy!="auto" or path!="sampled_projection"):

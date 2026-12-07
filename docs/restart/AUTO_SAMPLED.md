@@ -1,10 +1,13 @@
 # Guarded automatic sampled execution
 
-The high-level `run_workflow` now defaults to the fixed-budget independent
-Ritz endpoint for an ordinary `SampledProjectedProvider`. Omit `path` or
-use `path="sampled_projection"` (alias `"sampled"`). This is a change of
-estimand, not just a faster implementation of the old full-pencil solver.
-All exact providers and their numerical methods are unchanged.
+The high-level `run_workflow` offers an **opt-in** fixed-budget independent
+Ritz endpoint for an ordinary `SampledProjectedProvider`. Request it with
+`sampled_policy="auto"` or by passing `auto_options`; `path` may be omitted
+or given as `"sampled_projection"` (alias `"sampled"`). Without either, the
+sampled workflow keeps its legacy full-pencil contract unchanged. Auto is a
+change of estimand, not just a faster implementation of the old solver, and
+it is not the default (see [why](#why-auto-is-opt-in)). All exact providers
+and their numerical methods are unchanged.
 
 ```python
 from clifford_qc.subspace import SampledAutoOptions
@@ -20,12 +23,15 @@ print(doc["outcome"]["fixed_direction_estimate"])
 print(doc["request"]["policy_dispatch"])
 ```
 
-The scalar `shots` remains accepted as a **per-setting equivalent** total
+Under auto, a scalar `shots` is a **per-setting equivalent** total
 (`shots * len(provider.plan.settings)`); auto reallocates those physical
 shots, rather than guaranteeing identical counts per setting. Prefer
 `total_budget` for an explicit total including calibration. Never pass both.
+Under the default legacy policy `shots` keeps its per-setting meaning.
 
 ## Decision contract before any sampling
+
+Once auto is requested:
 
 | Input or declared condition | Automatic decision |
 | --- | --- |
@@ -49,8 +55,9 @@ setting, not a bound on process peak memory. Splitting is not enabled
 merely because the provider uses a noise gate; such a gate is a planning
 constraint, not evidence of zero actual gate bias.
 
-The joint-risk budget defaults to 0.1 in the Hamiltonian's energy units
-(the molecular declaration used Ha); override with
+The joint-risk budget defaults to 0.1 in the Hamiltonian's energy units,
+whatever the workflow's `unit` label says (the molecular declaration used
+Ha); override with
 `SampledAutoOptions(joint_risk=JointRiskPolicy(...))` if appropriate.
 The validation cap is 10% of the budget **after charged calibration**,
 skipped when no distinct challenger or insufficient independent block
@@ -104,7 +111,8 @@ method details with their own target scope. `ground_state_status` remains
 setting/count/seed identities, signed split coefficients, candidate frames,
 calibrated covariance and the physical budget.
 
-To reproduce the former result contract explicitly:
+The legacy result contract is the default; `sampled_policy="legacy"`
+states it explicitly:
 
 ```python
 legacy = run_workflow(provider, path="sampled_projection", problem="LiH",
@@ -118,9 +126,10 @@ change with the installed package). Low-level `reconstruct`, `freeze_ratio`,
 `acquire_precision` and `acquire_readout_ritz` remain explicitly selectable;
 the existing `PrecisionAcquisitionConfig` continues to mean an adaptive
 schedule with requested root, stopping and optional finite-shot estimator,
-not a budgeted frozen quotient. Its default high-level dispatch records
-the legacy adaptive contract; pass `sampled_policy="legacy"` for the former
-receipt shape. Do not pass calibration to an incompatible legacy route.
+not a budgeted frozen quotient. Without `sampled_policy` its receipts are
+unchanged; with an explicit `sampled_policy="auto"` the request records a
+legacy dispatch for the adaptive contract. Do not pass calibration to an
+incompatible legacy route.
 
 See [calibrated readout validation](CALIBRATED_READOUT.md) for the motivating
 equal-budget experiments. The [automatic dispatch declaration](auto_sampled_validation_declaration.json)
@@ -133,8 +142,8 @@ The [result](auto_sampled_validation_results.json.gz) is bound to result-free
 source `2629572bed993fd894ac74e9279e2634720ab11a`. All 96 fresh families
 and 288 high-level workflow arms completed, accounting for 134,448,000
 simulated physical shots including calibration. The three approaches are
-the default with valid noise declarations, the default without declarations,
-and explicit legacy full-pencil sampling. The default correctly avoided
+auto with valid noise declarations, auto without declarations (the default
+at that source), and explicit legacy full-pencil sampling. Auto correctly avoided
 splitting in all 32 combined gate-noise declared arms, and enabled it in
 all 64 declared ideal/assignment-only arms. The 64 compact cases chose
 Bernstein; the 32 natural-bank cases chose Hoeffding. All 96 undeclared
@@ -177,3 +186,18 @@ target scopes and summary. The source-bound producer supports complete
 joint-histogram simulator replay at fixed seed. The second clean-worktree
 execution reproduced the decompressed record byte for byte (SHA-256
 `4d2a83ef78888d37f3ce88574c2f19f181825451b11c339f1085a46bc034604a`).
+
+## Why auto is opt-in
+
+The screen above ran at source `2629572`, when auto was briefly the
+default; its `unknown_auto` arm is what a caller without noise declarations
+would have received. That arm reached 1.6 mHa in 18/96 attempts against
+21/96 for legacy, and on ideal natural BeH2 its median discrepancy was
+7.684 mHa against 1.769 mHa (0/8 versus 4/8 within tolerance). The
+[PR #202 declaration](calibrated_readout_validation_declaration.json)
+fixed the rule "no default shift absent matched-cost benefits with no new
+failures", and this is a new failure. The gains above (56/96) come from
+explicit noise declarations, which already require `auto_options`. Auto
+also changes the estimand and result shape (`outcome.energies` is empty),
+so existing calls keep the legacy contract. Revisit the default only with
+a fresh preregistered comparison that meets that rule.

@@ -22,6 +22,43 @@ SOURCE="2629572bed993fd894ac74e9279e2634720ab11a"
 RESULT=ROOT/"docs/restart/auto_sampled_validation_results.json.gz"
 
 
+def rule_table(p,budget,*,calibration,ideal_readout,gate):
+    """AUTO_SAMPLED.md's decision table, restated without the implementation.
+
+    Literal guards from the documented table (16 generators, 64 MiB score
+    covariance, 2,048 words, 16,384 alternate readers, four shots per
+    setting, Bernstein at <=4 qubits, <=16 settings and <=2 generators).
+    """
+    settings=p.plan.settings; w=len(settings); m=len(p.bank)
+    assigned=[len(s.assigned_word_codes) for s in settings]
+    readable=[len(s.readouts) for s in settings]
+    words=sum(assigned); overlap=sum(readable)-words
+    cost=calibration.shots if calibration else 0
+    for guard,reason in ((not w,"deterministic_bank"),
+                         (budget-cost<4*w,"insufficient_independent_stage_budget"),
+                         (m>16 or 8*sum(a*a for a in assigned)>64*2**20,
+                          "auto_dense_covariance_resource_guard")):
+        if guard:
+            return {"effective_policy":"legacy","reasons":[reason]}
+    target=gate if (ideal_readout or calibration is not None) else None
+    reasons=["reference_bound_product_calibration" if calibration is not None else
+             "declared_ideal_assignment" if ideal_readout else "uncalibrated_observed_targets"]
+    if target is None:
+        reasons.append("ideal_target_not_established")
+    zero=target is not None and all(v==0 for v in target.values())
+    fits=words<=2048 and overlap<=16384 and 8*sum(r*r for r in readable)<=64*2**20
+    split=zero and overlap>0 and fits
+    reasons.append("declared_zero_gate_bias_overlapping_readers" if split else
+                   "unknown_or_nonzero_bias_assigned_only" if not zero else
+                   "no_overlapping_readers" if overlap<=0 else "split_resource_guard_assigned_only")
+    bound="bernstein" if p.bank.n<=4 and w<=16 and m<=2 else "hoeffding"
+    reasons.append("compact_covariance_bound" if bound=="bernstein" else "general_hoeffding_bound")
+    return {"effective_policy":"auto","reasons":reasons,"split":split,"confidence_bound":bound,
+            "calibration_used":calibration is not None,"ideal_target_declared":target is not None,
+            "total_budget":budget,"pilot_fraction":.5,"validation_fraction":.1,
+            "endpoint_allocation":"protected"}
+
+
 def check(path=RESULT):
     record=campaign.joint.framework.load_record(path)
     d=campaign.declaration(); earlier=campaign.prior.declaration(); previous=campaign.joint.fixed.declaration()
@@ -74,12 +111,19 @@ def check(path=RESULT):
                   SampledAutoOptions(calibration=cal,gate_bias=gate)) if declared else None
             expected=asdict(resolve_auto_sampled(p,budget,auto_options=opts))
             expected["reasons"]=list(expected["reasons"])
-            assert a["dispatch"]==expected and expected["effective_policy"]=="auto"
+            declared_gate=None
+            if declared:
+                declared_gate={s.key:0. for s in p.plan.settings} if sim is None else gate
+            rule=rule_table(p,budget,calibration=cc,ideal_readout=declared and sim is None,
+                            gate=declared_gate)
+            # The record, the documented table and the implementation agree.
+            assert a["dispatch"]==rule==expected and expected["effective_policy"]=="auto"
             assert expected["ideal_target_declared"]==declared and expected["calibration_used"]==bool(cc)
             assert not expected["split"] or (declared and cfg["noise"]!="combined")
             if name=="unknown_auto" or cfg["noise"]=="combined":
                 assert not expected["split"]
-            assert expected["confidence_bound"]==("bernstein" if meta["n"]<=4 else "hoeffding")
+            assert expected["confidence_bound"]==("bernstein" if meta["n"]<=4 and meta["settings"]<=16
+                                                  and len(p.bank)<=2 else "hoeffding")
             ccost=cc.shots if cc else 0
             assert m["charged_calibration_shots"]==ccost and m["total_budget"]==budget
             assert m["shots"]==m["in_run_shots"]+ccost<=budget

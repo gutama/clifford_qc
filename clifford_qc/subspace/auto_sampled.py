@@ -1,6 +1,6 @@
-"""Guarded default policy for fixed-budget sampled execution.
+"""Guarded opt-in policy for fixed-budget sampled execution.
 
-The default estimates a frozen direction, not a full-bank eigenvalue. Noise
+The policy estimates a frozen direction, not a full-bank eigenvalue. Noise
 assumptions are caller declarations: no device capability implies ideal
 assignment, valid calibration, or zero gate bias.
 """
@@ -15,7 +15,7 @@ from typing import Mapping
 
 import numpy as np
 
-from ..measurement.calibrated_readout import ReadoutCalibration
+from ..measurement.calibrated_readout import MAX_SPLIT_WORDS as _DUAL_WORD_CAP, ReadoutCalibration
 from ..sampled_reference import (SampledObservations,nonnegative_integer,
                                  settings_identity,shot_vector,validate_batch)
 from .joint_span import JointRiskPolicy
@@ -27,7 +27,7 @@ from .readout_ritz import ReadoutRitzRun,acquire_readout_ritz
 # coordinates, and score covariance is dense within each readout setting.
 MAX_AUTO_GENERATORS=16
 MAX_SCORE_COVARIANCE_BYTES=64*2**20
-MAX_SPLIT_WORDS=2048
+MAX_SPLIT_WORDS=_DUAL_WORD_CAP
 MAX_SPLIT_VARIABLES=16384
 
 
@@ -256,11 +256,14 @@ class AutoSampledRun:
 
 
 def acquire_auto_sampled(provider,total_budget,*,seed,auto_options=None,solve_options=None,delta=.05):
-    """Default independent fixed-budget acquisition, retaining failure receipts.
+    """Opt-in independent fixed-budget acquisition, retaining failure receipts.
 
     No fallbacks occur after a physical request. The high-level workflow
     handles preflight legacy compatibility dispatch; this native entry
-    requires an admitted automatic policy.
+    requires an admitted automatic policy. Sampling, inference and budget
+    failures (ValueError, including LinAlgError, and ArithmeticError) after
+    a request return a failed run with its receipts. Any other exception is
+    a defect and propagates, noting how many requests were already issued.
     """
     seed=nonnegative_integer(seed,"seed")
     decision=resolve_auto_sampled(provider,total_budget,auto_options=auto_options,delta=delta)
@@ -292,11 +295,17 @@ def acquire_auto_sampled(provider,total_budget,*,seed,auto_options=None,solve_op
         spent=sum(o.batch.hardware_shots for o in transport.observations)+(opts.calibration.shots if opts.calibration else 0)
         if result.total_shots!=spent or spent>decision.total_budget:
             raise ArithmeticError("automatic acquisition physical-budget inconsistency")
-    except Exception as exc:
+    except (ValueError,ArithmeticError) as exc:
         if not transport.requests:
             raise
         result=None
         error={"type":type(exc).__name__,"message":str(exc)}
+    except Exception as exc:
+        # Unexpected defects are not reported as a scientific failure.
+        if transport.requests and hasattr(exc,"add_note"):
+            exc.add_note(f"{len(transport.requests)} automatic sampling request(s) "
+                         f"were issued ({sum(r['requested_shots'] for r in transport.requests)} shots)")
+        raise
     return AutoSampledRun(decision,result,tuple(transport.observations),tuple(transport.requests),
         opts.calibration,error,transport.sampling_seconds,max(0.,perf_counter()-start-transport.sampling_seconds))
 
