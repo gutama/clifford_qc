@@ -204,6 +204,25 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 python benchmarks/check_calibrated_readout_bernstein_validation.py
 ```
 
+## Automatic sampled workflow dispatch
+
+See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source
+`2629572bed993fd894ac74e9279e2634720ab11a`, Python 3.12.16, NumPy 2.3.5,
+SciPy 1.17.0. The 96-family high-level integration compares actual default
+dispatch with explicit legacy and without noise declarations.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_auto_sampled_validation.py \
+    --directory work/auto-sampled --output work/auto-sampled.json.gz \
+    --jobs 8 --execute
+python benchmarks/check_auto_sampled_validation.py
+```
+
+Run the checker on the results commit. It reconstructs exact frozen targets,
+guard choices, stage seeds, physical costs and summaries, not every joint
+histogram; use the pinned producer for simulator replay.
+
 ## SoA exact-bank throughput (timing evidence only)
 
 The experimental `auto` policy is deterministic and bank-wide: select SoA

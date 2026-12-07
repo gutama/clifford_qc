@@ -1,6 +1,20 @@
 {
   "gates": [
     {
+      "commands": [["benchmarks/check_auto_sampled_validation.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_auto_sampled_validation",
+      "inputs": ["docs/restart/auto_sampled_validation_declaration.json",
+                 "docs/restart/auto_sampled_validation_results.json.gz",
+                 "docs/restart/calibrated_readout_validation_declaration.json",
+                 "docs/restart/finite_shot_validation_declaration.json"],
+      "max_output_bytes": 16777216,
+      "tier": "structural",
+      "timeout": 5,
+      "watch": ["benchmarks/*auto_sampled_validation*", "docs/restart/*auto_sampled_validation*",
+                "clifford_qc/subspace/auto_sampled.py", "clifford_qc/workflows.py", "tests/test_auto_sampled.py"]
+    },
+    {
       "commands": [["benchmarks/check_calibrated_readout_bernstein_validation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_calibrated_readout_bernstein_validation",

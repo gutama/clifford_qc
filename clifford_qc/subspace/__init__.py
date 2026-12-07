@@ -46,6 +46,10 @@ from .readout_ritz import (
     evaluate_calibrated_pencil, freeze_calibrated_directions, evaluate_readout_endpoint,
     acquire_readout_ritz,
 )
+from .auto_sampled import (
+    SampledAutoOptions, AutoSampledDecision, AutoSampledRun,
+    resolve_auto_sampled, acquire_auto_sampled,
+)
 from .pencil_comparators import partitioned_pencil, trimmed_gaussian_posterior
 from .generators import (
     commutator_response, compound_response, identity_generator,
@@ -222,6 +226,8 @@ __all__ = [
     "CalibratedPencil", "ReadoutContrast", "ReadoutSelection", "ReadoutEndpoint",
     "ReadoutRitzRun", "evaluate_calibrated_pencil", "freeze_calibrated_directions",
     "evaluate_readout_endpoint", "acquire_readout_ritz",
+    "SampledAutoOptions", "AutoSampledDecision", "AutoSampledRun",
+    "resolve_auto_sampled", "acquire_auto_sampled",
     "DirectionEvaluation", "freeze_ritz_directions", "plan_direction_evaluation",
     "plan_direction_validation", "evaluate_directions", "plan_validated_direction",
     "partitioned_pencil", "trimmed_gaussian_posterior",

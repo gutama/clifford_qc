@@ -14,6 +14,19 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 
 ### Added
 
+- **Opt-in calibrated readout and guarded automatic sampled workflow.**
+  `ReadoutCalibration`, `plan_readout_measurement` and `acquire_readout_ritz`
+  add product-assignment calibration with shared calibration covariance,
+  signed overlapping coefficient splits, protected allocation and an
+  independent fixed-direction endpoint; see
+  [calibrated readout](docs/restart/CALIBRATED_READOUT.md). `run_workflow`
+  accepts `sampled_policy="auto"` (or `auto_options`) for the guarded
+  fixed-budget policy, which reports a frozen-direction quotient in
+  `outcome.fixed_direction_estimate` with an empty `outcome.energies`; see
+  [automatic sampled execution](docs/restart/AUTO_SAMPLED.md). Omitting
+  `sampled_policy` keeps the legacy full-pencil contract, and `path` may now
+  be omitted for a `SampledProjectedProvider`.
+
 - **Opt-in corrected finite-shot acquisition.** A `FiniteShotPolicy` on
   `PrecisionAcquisitionConfig` runs repair, rotation or constrained-ratio
   estimators through the compiled sample-only workflow. It reruns the full
