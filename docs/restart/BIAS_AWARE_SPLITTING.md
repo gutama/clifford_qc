@@ -229,12 +229,26 @@ variance-only and bias-aware (`lambda=1`) splitting with rescue, and
 bias-aware splitting on the fixed joint direction. Every arm runs the full
 `acquire_readout_ritz` pipeline from one common calibration and one common
 pilot per family; validation and endpoint streams are independent per arm,
-and all arms choose among the same candidate directions (identical exact
-quotients). A pre-declaration timing probe and a producer smoke test used
-seeds outside the declared rule and did not inform the declaration. The
+and all arms start from equivalent candidate directions and centering
+shifts to numerical precision. Assigned and overlapping modes have
+different byte identities because of floating-point arithmetic and frame
+gauge; the audit checks phase-adjusted coefficients, frame spans, labels,
+unavailable candidates, exact quotients, and the deduplicated candidate
+order. A pre-declaration timing probe and a producer smoke test used seeds
+outside the declared rule and did not inform the declaration. The
 record holds 32 families, 128 arms and 91,368,000 distinct simulated shots;
 all 128 endpoints are bounded and cover the selected direction's exact
-frozen quotient.
+frozen quotient. The intervals remain wide (median widths approximately
+0.71–5.43 Ha across cells and arms), so this coverage is not evidence of
+chemical-accuracy certification.
+
+**Protocol clarification (review of PR #205).** The immutable declaration
+describes target weights `(1, 0.1)`, which are the endpoint weights.
+Validation inherits `_contrast_targets`: `(0.1, 0.1)` for the incumbent
+residual and denominator, and `(1, 0.1)` for each challenger residual
+contrast and denominator. No choice was changed between the declared
+source and execution; the original declaration and recorded outcomes
+are retained unchanged.
 
 Median absolute error against the exact bank root (mHa), with the number of
 families within 1.6 mHa:
@@ -260,24 +274,27 @@ ever left the joint direction, whose bias is 0.052 mHa.
 - **The tail still depends on selection reliability.** Validation kept the
   50 mHa joint direction in 4 of 16 assigned families and 2 of 16
   bias-aware families, against none with variance-only splitting, which
-  sets the BeH2 p90 at 48.5, 29.4 and 8.0 mHa. Overlapping splits make the
-  validation contrasts precise enough to switch every time here. This is a
-  post-hoc observation from one screen (0/16 against 4/16 is not
-  significant on its own); using variance-only splits for validation and
-  bias-aware splits for the endpoint is a hypothesis for a fresh
+  sets the BeH2 p90 at 48.5, 29.4 and 8.0 mHa. Variance-only validation
+  switched in every family here; the cause and generality of that pattern
+  are not established by this screen. For assigned versus variance-only,
+  the four discordant matched families give an exact two-sided paired
+  McNemar p-value of 0.125 (post-hoc and descriptive). Using variance-only
+  splits for validation and bias-aware splits for the endpoint is a hypothesis for a fresh
   declaration, not a result.
-- **No measurable bias-aware advantage over assigned after rescue.**
+- **An advantage over assigned after rescue is not established.**
   Paired by family on bank-root error, bias-aware beats assigned in 10 of
-  16 families in each cell (p = 0.45). It beats variance-only in 13 of 16
-  on LiH (p = 0.02) and 8 of 16 on BeH2. This agrees with the fixed-
-  direction screens.
+  16 families in each cell (descriptive exact sign-test p = 0.45). It beats
+  variance-only in 13 of 16 on LiH (p = 0.02) and 8 of 16 on BeH2. These
+  unadjusted comparisons are exploratory, not evidence of significance or
+  equivalence, consistent with the declared descriptive screen.
 - **Optimization caps persist.** All 64 bias-aware endpoint solves hit the
   400-iteration cap; the median worst-target relative gap is 3-4% on LiH
   and 21-24% on BeH2. As before, the intervals do not depend on it.
 
 **Reading.** Direction rescue is necessary for natural BeH2 and works at
-the median; bias-aware splitting neither replaces it nor measurably
-improves on assigned coefficients once it is in place. At 1.0-1.4 million
+the median; bias-aware splitting does not replace it, and this screen does
+not establish an advantage over assigned coefficients once rescue is in
+place. At 1.0-1.4 million
 shots no arm reaches 1.6 mHa of the bank root in more than 4 of 16
 families: measurement error and occasional failed switches, not direction
 bias, now limit accuracy. Defaults are unchanged. Reproduce with

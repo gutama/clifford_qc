@@ -3,7 +3,8 @@
 Rebuilds both natural banks, re-derives every frozen candidate's exact
 quotient, replays each arm's selection rule from the recorded validation
 estimates, checks plan identities, seeds, shot ledgers, covariance and
-interval algebra, robust-risk dominance, endpoint statuses and coverage,
+interval algebra, matched directions, robust-risk algebra and dominance,
+endpoint statuses and coverage,
 and recomputes every summary. It does not resample histograms; replay the
 source commit for that.
 """
@@ -30,37 +31,88 @@ from clifford_qc.reference_states import _digest
 from clifford_qc.subspace.frozen_direction import _distinct_directions
 from clifford_qc.subspace.readout_ritz import _select
 
-SOURCE="beb7bca0"
+SOURCE="beb7bca00029e3473ad1bf495f864ce7071fad17"
 RESULT=ROOT/"docs/restart/bias_aware_rescue_results.json.gz"
 
 
-def check_risk(risk,ev,policy):
+def check_risk(plan,risk,ev,policy):
     if not policy["bias_weight"]:
         assert risk is None
         return
-    assert risk is not None and risk["weight"]==policy["bias_weight"] and 0<=risk["iterations"]<=400
-    opt=np.asarray(risk["optimized_risk"])
-    assert np.all(opt<=np.asarray(risk["assigned_risk"])+1e-9)
-    assert np.all(opt<=np.asarray(risk["variance_only_risk"])+1e-9)
-    gap=np.asarray(risk["dual_gap"]); assert np.all(gap>=0) and np.all(gap<=opt+1e-9)
-    assert np.allclose(risk["optimized_gate_radius"],ev["gate_radii"])
+    assert policy["split"] and risk is not None and risk["weight"]==policy["bias_weight"]
+    assert type(risk["iterations"]) is int and 0<=risk["iterations"]<=400
+    weight=risk["weight"]
+    radii=np.asarray(ev["gate_radii"],float)
+    assert radii.ndim==1 and len(radii)>0 and np.all(np.isfinite(radii)) and np.all(radii>=0)
+    def vector(key):
+        x=np.asarray(risk[key],float)
+        assert x.shape==radii.shape and np.all(np.isfinite(x)) and np.all(x>=0), key
+        return x
+    objectives={name:vector(name+"_risk") for name in ("optimized","assigned","variance_only")}
+    bounds={name:vector(name+"_gate_radius") for name in objectives}
+    opt=objectives["optimized"]; gap=vector("dual_gap")
+    assert np.all(opt<=objectives["assigned"]+1e-9)
+    assert np.all(opt<=objectives["variance_only"]+1e-9)
+    assert np.all(gap<=opt+1e-9)
+    assert np.allclose(bounds["optimized"],radii,rtol=1e-9,atol=1e-10)
+    # Every target's covariance contribution is nonnegative. Check the
+    # complete objective against the *unmodified* plan proxy for both the
+    # selected and assigned splits, including the squared gate penalty.
+    for name,value in objectives.items():
+        penalty=weight*bounds[name]**2
+        assert np.all(value>=penalty-1e-9*np.maximum(1.,penalty)), name
+    for name,proxy in (("optimized","split_proxy"),("assigned","assigned_proxy")):
+        assert math.isfinite(plan[proxy]) and plan[proxy]>=0
+        expected=plan[proxy]+weight*float(bounds[name]@bounds[name])
+        assert math.isclose(float(objectives[name].sum()),expected,rel_tol=1e-9,abs_tol=1e-10), proxy
 
 
-def stage(plan,ev,policy,**kw):
+def stage(plan,ev,policy,risk,**kw):
     # Robust splits may raise the covariance proxy above assigned while
-    # lowering the robust risk; verify_eval's covariance-only check would
-    # misread that, so give it the smaller of the two for that one check.
+    # lowering the robust risk. Skip only covariance dominance, retaining
+    # all other checks and reconciling the original proxies with the risk.
+    evaluated=verify_eval(plan,ev,policy=policy,
+                          check_covariance_dominance=not bool(policy["bias_weight"]),**kw)
+    check_risk(plan,risk,ev,policy)
     if policy["bias_weight"]:
-        assert math.isfinite(plan["split_proxy"]) and plan["split_proxy"]>=0
-        plan={**plan,"split_proxy":min(plan["split_proxy"],plan["assigned_proxy"])}
-    return verify_eval(plan,ev,policy=policy,**kw)
+        # Assigned readers have a known gate envelope even without replaying
+        # the pilot histogram. It is an independent check of the baseline.
+        targets=kw["targets"]; gate=kw["gate"]
+        assigned=np.zeros(len(targets))
+        for s in kw["provider"].plan.settings:
+            for w in s.assigned_word_codes:
+                assigned+=gate[s.key]*np.abs([f.coefficients.get(w,0.) for f in targets])
+        assert np.allclose(assigned,risk["assigned_gate_radius"],rtol=1e-9,atol=1e-10)
+    return evaluated
+
+
+def check_matched_candidates(reference,current,reference_unavailable,current_unavailable):
+    """Same pilot-frozen candidates up to phase and frame basis rotation.
+
+    Coefficients must agree *in norm* as well as direction: a rescaling of
+    the pilot-normalized functionals can change the validation allocation.
+    Individual family byte identities need not agree across readout modes.
+    """
+    assert tuple(reference)==tuple(current) and reference_unavailable==current_unavailable
+    for label,a in reference.items():
+        b=current[label]
+        assert a.coefficients.shape==b.coefficients.shape and a.frame.shape==b.frame.shape, label
+        overlap=np.vdot(a.coefficients,b.coefficients)
+        assert abs(overlap)>0, label
+        phase=overlap/abs(overlap)
+        assert np.linalg.norm(b.coefficients-phase*a.coefficients)<=1e-8*np.linalg.norm(a.coefficients), label
+        assert math.isclose(a.shift,b.shift,rel_tol=0.,abs_tol=1e-8), label
+        k=a.frame.shape[1]
+        assert np.linalg.matrix_rank(a.frame)==np.linalg.matrix_rank(b.frame)==k, label
+        qa=np.linalg.qr(a.frame)[0]; qb=np.linalg.qr(b.frame)[0]
+        assert np.linalg.norm(qa@qa.conj().T-qb@qb.conj().T)<=1e-8, label
 
 
 def check(path=RESULT):
     result=campaign.joint.framework.load_record(path)
     d=campaign.declaration(); previous=campaign.joint.fixed.declaration()
     assert result["schema"]=="clifford_qc.bias_aware_rescue_results.v1"
-    assert result["source"]["commit"].startswith(SOURCE)
+    assert result["source"]["commit"]==SOURCE
     assert result["source"]["environment"]==d["environment"] and result["declaration"]==d
     verify_source(result["source"])
     for name in (campaign.DECL,campaign.prior.DECL,campaign.joint.fixed.DECL):
@@ -93,7 +145,7 @@ def check(path=RESULT):
         diag=c["product_diagnostic"]; assert diag["compatible"]==(not bool(diag["flagged_pairs"]))
         assert set(row["arms"])=={a["name"] for a in d["arms"]}
         physical={}; families={}; avail=total-cal.shots; ps=int(avail*.5)//w*w
-        pilots=set()
+        pilots=set(); matched=None
         for i,policy in enumerate(d["arms"]):
             policy={**policy,"calibration":True,"endpoint_allocation":"protected","recenter":True}
             a=row["arms"][policy["name"]]
@@ -111,6 +163,14 @@ def check(path=RESULT):
                         pilot["seed"],ps,[x.identity for x in cs.values()],a["unavailable"]])
             assert fid==a["family_identity"]
             distinct,_=_distinct_directions(tuple(cs.values())); labels=[x.label for x in distinct]
+            if matched is None:
+                matched=(cs,a["unavailable"],labels,a["candidates"])
+            else:
+                check_matched_candidates(matched[0],cs,matched[1],a["unavailable"])
+                assert matched[2]==labels
+                for base,other in zip(matched[3],a["candidates"],strict=True):
+                    for key in ("exact_fixed_quotient","exact_selected_root"):
+                        assert math.isclose(base[key],other[key],rel_tol=0.,abs_tol=1e-8), key
             prior=ps; prior_seeds=[pilot["seed"]]; prior_ids=[pilot["observation_identity"]]
             vp,ve,sel=a["validation_plan"],a["validation"],a["selection"]
             correction=None
@@ -120,7 +180,7 @@ def check(path=RESULT):
                 assert vp is None and ve is None and sel is None and a["validation_risk"] is None
             elif len(labels)<=1:
                 winner=labels[0] if labels else None
-                assert vp is None and ve is None and sel is None
+                assert vp is None and ve is None and sel is None and a["validation_risk"] is None
             else:
                 incumbent="joint" if "joint" in labels else "raw" if "raw" in labels else min(labels)
                 ordered=(cs[incumbent],)+tuple(x for x in distinct if x.label!=incumbent)
@@ -129,9 +189,8 @@ def check(path=RESULT):
                     targets=[ordered[0].residual,ordered[0].denominator]
                     for x in ordered[1:]:
                         targets.extend((x.residual-ordered[0].residual,x.denominator))
-                    evaluated=stage(vp,ve,policy,targets=targets,seed=seed(10+2*i),prior_seeds=prior_seeds,
+                    evaluated=stage(vp,ve,policy,a["validation_risk"],targets=targets,seed=seed(10+2*i),prior_seeds=prior_seeds,
                                     prior_ids=prior_ids,prior_shots=prior,budget=vb,**common)
-                    check_risk(a["validation_risk"],ve,policy)
                     chosen=_select(ordered,evaluated,denominator_floor=d["denominator_floor"],z=1.645)
                     assert numeric_equal(json.loads(json.dumps(asdict(chosen))),sel)
                     winner=chosen.selected; correction=chosen.selected_correction
@@ -140,18 +199,18 @@ def check(path=RESULT):
                     physical[ve["observation_identity"]]=vb
                 else:
                     winner=incumbent
-                    assert vp is None and ve is None and sel is None
+                    assert vp is None and ve is None and sel is None and a["validation_risk"] is None
             assert a["selected"]==winner
             ep,ev,end=a["endpoint_plan"],a["evaluation"],a["endpoint"]
             if winner is None:
-                assert ep is None and ev is None and end is None and a["total_shots"]==prior+cal.shots
+                assert ep is None and ev is None and end is None and a["endpoint_risk"] is None
+                assert a["total_shots"]==prior+cal.shots
                 continue
             c=cs[winner]; shift=c.shift+(correction if correction is not None else 0.)
             targets=(c.residual-scale(c.denominator,shift-c.shift),c.denominator)
             budget=0 if all(x.is_deterministic for x in targets) else total-cal.shots-prior
-            evaluated=stage(ep,ev,policy,targets=targets,seed=seed(11+2*i),prior_seeds=prior_seeds,
+            evaluated=stage(ep,ev,policy,a["endpoint_risk"],targets=targets,seed=seed(11+2*i),prior_seeds=prior_seeds,
                             prior_ids=prior_ids,prior_shots=prior,budget=budget,**common)
-            check_risk(a["endpoint_risk"],ev,policy)
             r,s=evaluated.means; residual_interval,si=evaluated.intervals; floor=d["denominator_floor"]
             raw=float(shift+r/s) if s else None
             assert numeric_equal(raw,end["raw_ratio"]) and numeric_equal(s,end["denominator"])
@@ -162,6 +221,12 @@ def check(path=RESULT):
             status="resolved" if is_bounded else "point_only" if point else "denominator_unresolved"
             assert end["status"]==a["status"]==status
             assert numeric_equal(raw if point else None,end["estimate"])
+            assert end["scope"]==ev["scope"]
+            gradient=np.array([1/s,-r/s**2]) if point else None
+            for key in ("shot_variance","calibration_variance"):
+                covariance=getattr(evaluated,key.replace("variance","covariance"))
+                variance=max(0.,float(gradient@covariance@gradient)) if point else None
+                assert numeric_equal(variance,end[key]), key
             if is_bounded:
                 corners=[shift+x/y for x in residual_interval for y in si]
                 assert numeric_equal([min(corners),max(corners)],end["interval"])
