@@ -66,6 +66,12 @@ class BiasAwareSplitTests(unittest.TestCase):
         d=resolve_auto_sampled(p,100000,auto_options=opts)
         self.assertTrue(d.split)
         self.assertIn("declared_gate_envelope_bias_aware_split",d.reasons)
+        # Zero declared bounds make the robust objective variance-only.
+        zero=resolve_auto_sampled(p,100000,auto_options=SampledAutoOptions(
+            calibration=cal,ideal_gates=True,bias_weight=1.))
+        self.assertTrue(zero.split)
+        self.assertIn("declared_zero_gate_bias_overlapping_readers",zero.reasons)
+        self.assertNotIn("declared_gate_envelope_bias_aware_split",zero.reasons)
         with self.assertRaisesRegex(ValueError,"declared gate bounds"):
             resolve_auto_sampled(p,100000,auto_options=SampledAutoOptions(calibration=cal,bias_weight=1.))
         with self.assertRaisesRegex(ValueError,"declared gate bounds"):

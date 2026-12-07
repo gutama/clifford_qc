@@ -132,18 +132,39 @@ from the exact frozen quotient (mHa, lower better):
 
 The assignment-only control has the same counts and fitted covariance proxy
 in the variance and robust arms; observed differences reflect independent
-endpoint draws, not an algorithmic benefit. Under combined noise, robust
-splitting lowered observed median fixed-quotient error in every cell against
-variance-only, and four of five against assigned. The initial screen did not
-generally beat assigned coefficients, so this small follow-up is descriptive.
+endpoint draws, not an algorithmic benefit. The same holds for robust versus
+assigned in both compact BeH2 gate cells: there the robust solve returns the
+assigned design (identical counts in all 12 refined families, fitted risk
+ratio 1.000), so 2.514 versus 3.012 and 5.401 versus 5.655 mHa are endpoint
+noise. Under combined noise, robust splitting lowered observed median
+fixed-quotient error against variance-only in every cell. Against assigned
+the sampled evidence is mixed and small:
 
-| Fresh nonzero-gate cell | Assigned gate-only discrepancy (mHa) | Variance-only | Bias-aware | Robust residual risk / variance-only risk at same counts | Median worst-target relative gap |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Compact LiH | 3.993 | 5.086 | 3.993 | 0.435 | 0.0017% |
-| Compact BeH2 | 2.699 | 4.172 | 2.699 | 0.264 | <0.001% |
-| Compact BeH2, doubled | 5.331 | 8.053 | 5.331 | 0.276 | <0.001% |
-| Natural LiH | 3.371 | 5.268 | 3.139 | 0.111 | 4.05% |
-| Natural BeH2 | 0.601 | 3.245 | 0.566 | 0.099 | 20.88% |
+| Robust versus assigned, median fixed-quotient error (mHa) | Initial screen | Refined screen | Fitted robust/assigned risk (refined) |
+| --- | ---: | ---: | ---: |
+| Compact LiH | 3.769 vs 3.583 | 3.934 vs 3.862 | 0.496 |
+| Compact BeH2 | identical design (11/12) | identical design (6/6) | 1.000 |
+| Compact BeH2, doubled | identical design (12/12) | identical design (6/6) | 1.000 |
+| Natural LiH | 4.418 vs 2.165 | 2.279 vs 2.837 | 0.544 |
+| Natural BeH2 | 1.659 vs 1.324 | 1.047 vs 1.376 | 0.381 |
+
+Paired by family over the five gate cells, robust beat assigned in 22 of 52
+initial and 16 of 26 refined families (two-sided sign tests p = 0.33 in
+opposite directions). The firmer evidence is noise-free: lower fitted risk at
+the same counts in the cells where the designs differ, and equal (compact) or
+6-7% lower (natural) population gate-only discrepancy below. This small
+follow-up is descriptive and does not establish an advantage over assigned
+coefficients.
+
+| Fresh nonzero-gate cell | Assigned gate-only discrepancy (mHa) | Variance-only | Bias-aware | Robust residual risk / variance-only risk at same counts | Robust/assigned risk | Median worst-target relative gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compact LiH | 3.993 | 5.086 | 3.993 | 0.435 | 0.496 | 0.0017% |
+| Compact BeH2 | 2.699 | 4.172 | 2.699 | 0.264 | 1.000 | <0.001% |
+| Compact BeH2, doubled | 5.331 | 8.053 | 5.331 | 0.276 | 1.000 | <0.001% |
+| Natural LiH | 3.371 | 5.268 | 3.139 | 0.111 | 0.544 | 4.05% |
+| Natural BeH2 | 0.601 | 3.245 | 0.566 | 0.099 | 0.381 | 20.88% |
+
+Risk ratios are medians over families for the energy (residual) target.
 
 For natural BeH2 the refined median residual gate envelope falls from 253.5
 to 67.7 mHa and the gate-only discrepancy falls 82.6% versus variance-only.

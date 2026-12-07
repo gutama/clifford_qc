@@ -164,7 +164,9 @@ def resolve_auto_sampled(provider,total_budget,*,auto_options=None,delta=.05):
     if gate is None:
         reasons.append("ideal_target_not_established")
     zero_gate=gate is not None and all(v==0. for v in gate.values())
-    robust=bool(opts.bias_weight and gate is not None)
+    # With all-zero declared bounds the robust objective is the variance-only
+    # split, so record that path rather than a bias-aware one.
+    robust=bool(opts.bias_weight and gate is not None and not zero_gate)
     split=(zero_gate or robust) and overlap>0 and nwords<=MAX_SPLIT_WORDS and overlap<=MAX_SPLIT_VARIABLES and (
         8*sum(x*x for x in readable)<=MAX_SCORE_COVARIANCE_BYTES)
     if split and robust:
