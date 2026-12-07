@@ -10,7 +10,8 @@ from benchmarks.noisy_readout_sim import NoisyReadoutSimulator, ReadoutNoiseMode
 from clifford_qc.measurement import (ReadoutCalibration, readout_moments, plan_readout_measurement,
     evaluate_readout_plan, optimize_coefficient_split, recount_readout_plan, depolarizing_gate_bias,
     plan_measurement, diagnose_product_calibration)
-from clifford_qc.measurement.calibrated_readout import ReadoutGroupMoments, _scores
+from clifford_qc.measurement.calibrated_readout import (ReadoutGroupMoments, _scores,
+    assigned_readout_estimates, split_capacity)
 from clifford_qc.measurement.functionals import WordFunctional
 from clifford_qc.multivector import MV
 from clifford_qc.sampled_reference import PreparedSampledReference
@@ -116,6 +117,39 @@ def test_budgeted_rescue_charges_calibration_and_validation():
     assert run.validation is None or run.validation.shots<=18000
     assert run.endpoint.direction_identity==run.selected.identity
     assert run.endpoint.status in ("resolved","point_only")
+
+
+def test_split_caps_fail_before_any_pilot_shot():
+    state=np.array([1.,0.,0.,0.],complex)
+    sim=ProductReadoutSimulator(state,2,[0.]*2,[0.]*2)
+    calls=[]
+    def draw(settings,counts,seed,identity):
+        calls.append(seed)
+        return sim.draw(settings,counts,seed,identity)
+    eye=MV.scalar(2,1)
+    p=SampledProjectedProvider(PreparedSampledReference(2,"split-cap",draw),
+        MV.from_terms(2,{"ZI":.5,"XI":.3,"IZ":.1,"XX":.2,"YY":-.1}),
+        [("I",eye),("mixed",eye+.3*MV.from_terms(2,{"XI":1.})+.2*MV.from_terms(2,{"IZ":1.}))],
+        block_size=2)
+    words,readers=split_capacity(p.plan.settings,p.session.entry_functionals())
+    assert readers>0 and words>0
+    with pytest.raises(ValueError,match="before sampling"):
+        acquire_readout_ritz(p,None,100000,pilot_seed=1,validation_seed=2,endpoint_seed=3,
+                             split=True,max_variables=readers-1)
+    assert calls==[]
+    run=acquire_readout_ritz(p,None,100000,pilot_seed=1,validation_seed=2,endpoint_seed=3,
+                             split=False,max_variables=0)
+    assert run.total_shots==100000 and calls
+
+
+def test_pilot_gate_bias_bounds_are_validated():
+    p,sim=fixture()
+    pilot=p.reference.sample(p.plan.settings,200,seed=5)
+    m=readout_moments(p.plan.settings,pilot,None)
+    for bad in (-.1,2.5,float("nan")):
+        with pytest.raises(ValueError,match="expectation bias"):
+            assigned_readout_estimates(m,p.session.entry_functionals(),
+                                       gate_bias={s.key:bad for s in p.plan.settings})
 
 
 def test_clifford_pauli_noise_simulation_matches_density_oracle():

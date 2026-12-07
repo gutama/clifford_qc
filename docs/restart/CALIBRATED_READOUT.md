@@ -48,7 +48,9 @@ covariance; the word-indexed dual with a Woodbury low-rank update solves this
 convex problem without a dense matrix over all alternate readers. Report the
 assigned and optimized values of that same proxy. There is an explicit
 2,048 active-word and declared alternate-reader cap on this dense dual
-prototype. This is optimal for the **fitted regularized proxy and fixed
+prototype. `acquire_readout_ritz` checks both caps against the pencil's
+entry words before drawing the pilot (`split_capacity`), so an oversized
+split fails without spending shots. This is optimal for the **fitted regularized proxy and fixed
 counts**, not an oracle optimum or a global grouping optimum.
 
 Alternate splitting with covariance-aware Neyman allocation: reserve each
@@ -156,9 +158,10 @@ campaign), including their uncertainty. There were 1,453 bounded endpoints,
 endpoints, 1,185 had a declared **ideal target** under the valid simulated
 product model and gate envelope: all 1,185 covered their exact frozen
 quotient. No ideal-coverage claim is made for unmitigated noisy arms or
-the deliberately correlated assignment cell. Of 512 valid ideal-target
-full-span pilot intervals, all covered their exact bank root (paired
-pilot observations are not independent coverage trials). The other
+the deliberately correlated assignment cell. All 128 distinct pilot
+observations with a valid ideal-target full-span interval covered their
+exact bank root (the record lists 512 arm entries because arms share
+pilots; these are not independent coverage trials). The other
 pilot intervals either abstain or have a different scope.
 
 ### P0: less validation, more effective independent endpoints

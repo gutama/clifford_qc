@@ -17,6 +17,9 @@ from ..reference_states import _digest, immutable_array
 from ..sampled_reference import (SampledObservations, nonnegative_integer,
                                  settings_identity, validate_batch)
 
+# The dense word-indexed dual materializes one W x W matrix.
+MAX_SPLIT_WORDS=2048
+
 
 @dataclass(frozen=True)
 class ReadoutCalibration:
@@ -358,8 +361,8 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     L=len(variables)
     if L:
         words=tuple(sorted(assigned)); W=len(words)
-        if W>2048:
-            raise ValueError("dense word-dual split exceeds 2048 active words")
+        if W>MAX_SPLIT_WORDS:
+            raise ValueError(f"dense word-dual split exceeds {MAX_SPLIT_WORDS} active words")
         position={w:i for i,w in enumerate(words)}
         idx=[[position[w] for w in ws] for ws in codes]
         # P = blockdiag(Q_g) + U U^T, U_g = J_g sqrt(C_cal).
@@ -392,6 +395,19 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     if not math.isfinite(optimum) or optimum>baseline+1e-9*max(1.,baseline):
         raise ArithmeticError("split covariance proxy did not decrease")
     return CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L)
+
+
+def split_capacity(settings,targets):
+    """Upper bounds on the split size for any targets within `targets`' words.
+
+    Returns (active words, alternate readers) as `optimize_coefficient_split`
+    would count them on a pilot that reads every overlap. Any functional
+    whose words are a subset of these targets' words is no larger, so a
+    workflow can check the caps before it draws shots.
+    """
+    needed=set().union(*(set(f.coefficients) for f in targets))
+    readers=sum(len(needed.intersection(s.readouts)) for s in settings)
+    return len(needed),readers-len(needed)
 
 
 def _check_split(groups,targets,split):
@@ -631,7 +647,9 @@ def assigned_readout_estimates(moments,targets,*,delta=.05,gate_bias=None,
     targets=_frozen_targets(targets)
     counts=tuple(g.shots for g in moments.groups)
     split=optimize_coefficient_split(moments.groups,targets,counts,calibration=moments.calibration,enabled=False)
-    gb=None if gate_bias is None else tuple(gate_bias[g.setting.key] for g in moments.groups)
+    gb=None if gate_bias is None else tuple(float(gate_bias[g.setting.key]) for g in moments.groups)
+    if gb is not None and any(not math.isfinite(x) or not 0<=x<=2 for x in gb):
+        raise ValueError("invalid per-setting expectation bias bound")
     if confidence_bound not in ("hoeffding","bernstein"):
         raise ValueError("unknown confidence bound")
     values=_evaluate(moments.groups,targets,split,moments.calibration,delta,gb,
@@ -696,4 +714,4 @@ def depolarizing_gate_bias(settings,p1,p2,*,routing_multiplier=1.):
 __all__=["ReadoutCalibration","ReadoutMoments","ReadoutPrior","CoefficientSplit","ReadoutPlan","ReadoutEvaluation",
          "readout_moments","optimize_coefficient_split","plan_readout_measurement",
          "assigned_readout_estimates","evaluate_readout_plan","depolarizing_gate_bias","recount_readout_plan",
-         "diagnose_product_calibration"]
+         "diagnose_product_calibration","split_capacity","MAX_SPLIT_WORDS"]
