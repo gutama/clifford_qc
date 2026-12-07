@@ -57,6 +57,12 @@ from .cliques import (
     CliqueMeasurementPlan, CompiledClique, anticommuting_clique_cover,
     compile_anticommuting_clique, compile_clique_measurement_plan,
 )
+from .calibrated_readout import (
+    ReadoutCalibration, ReadoutMoments, CoefficientSplit, ReadoutPlan, ReadoutEvaluation,
+    readout_moments, optimize_coefficient_split, plan_readout_measurement,
+    assigned_readout_estimates, evaluate_readout_plan, depolarizing_gate_bias, recount_readout_plan,
+    diagnose_product_calibration,
+)
 
 __all__ = ["WordCache", "GroupedWordCache", "CommutatorBank", "simultaneous_z_radius",
            "jeffreys_mean_var", "empirical_bernstein_radius", "candidate_radius",
@@ -67,6 +73,10 @@ __all__ = ["WordCache", "GroupedWordCache", "CommutatorBank", "simultaneous_z_ra
            "cost_schedule", "estimator_information", "inflate_shots_for_fidelity",
            "setting_duration_us", "setting_fidelity"]
 __all__ += ["CompiledSetting", "CompiledMeasurementSampler"]
+__all__ += ["ReadoutCalibration", "ReadoutMoments", "CoefficientSplit", "ReadoutPlan",
+            "ReadoutEvaluation", "readout_moments", "optimize_coefficient_split",
+            "plan_readout_measurement", "assigned_readout_estimates", "evaluate_readout_plan",
+            "depolarizing_gate_bias", "recount_readout_plan", "diagnose_product_calibration"]
 __all__ += ["CompiledMeasurementPlan", "compile_block_measurement_plan"]
 __all__ += ["GROUPING_STRATEGIES", "GroupingMetrics", "NoiseGatePolicy",
             "WEIGHT_AGGREGATIONS", "compare_block_rungs", "evaluate_plan_variance",

@@ -265,6 +265,10 @@ For discarded overlap modes, the opt-in
 [paired energy contrasts](docs/restart/DIRECTION_CONTRASTS.md) compare frozen
 equal-reference quotients on independent shared histograms, with a separate
 untouched endpoint and no reference anchor.
+The [calibrated readout workflow](docs/restart/CALIBRATED_READOUT.md) also
+supports asymmetric finite calibration, shared calibration covariance,
+overlapping coefficient splitting, protected allocation, and shorter
+validation. Its product-channel and gate-bias assumptions are explicit.
 
 For new measurement plans, `clifford_qc.measurement.plan_measurement` defaults
 to the NumPy-only `method="graph_state"` readout compiler (no Stim required),

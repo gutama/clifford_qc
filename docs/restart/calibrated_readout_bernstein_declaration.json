@@ -1,0 +1,17 @@
+{
+  "schema": "clifford_qc.calibrated_readout_bernstein.v1",
+  "date": "2026-12-06",
+  "parent_result_free_source": "cdf8d13e05c42146bed6ff640b88cdccde5eb3fb",
+  "seed_root": 2026120629,
+  "campaign": [
+    {"case": 0, "preparation": "original", "noise": "assignment", "shots_per_setting_equivalent": 16000, "replicas": 32},
+    {"case": 1, "preparation": "original", "noise": "assignment", "shots_per_setting_equivalent": 40000, "replicas": 32},
+    {"case": 0, "preparation": "original", "noise": "combined", "shots_per_setting_equivalent": 16000, "replicas": 32},
+    {"case": 1, "preparation": "original", "noise": "combined", "shots_per_setting_equivalent": 40000, "replicas": 32},
+    {"case": 3, "preparation": "under_correlated", "noise": "assignment", "shots_per_setting_equivalent": 10000, "replicas": 12},
+    {"case": 3, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 12}
+  ],
+  "protocol": "Fresh calibrated split/protected workflow from the earlier declaration, with streams 0 calibration, 1 pilot, 2 validation, 3 independent endpoint. Compare original Hoeffding and covariance-aware empirical-Bernstein/half-budget Hoeffding minimum on exactly the same frozen endpoint histogram and counts, no additional physical shots or changes to selection. The latter splits measurement failure budget in half, uses two-sided per-group empirical Bernstein of the actual combined corrected score, sums group radii; calibration and declared gate error terms unchanged.",
+  "reporting": "All 152 attempts; bound availability, exact fixed-quotient coverage for both bounds, width ratio on jointly bounded pairs and physical shot costs. Descriptive fixed-endpoint screen, not a confirmatory undercoverage test or adaptive stopping validation. No tuning using this result.",
+  "environment": {"python": "3.12.16", "numpy": "2.3.5", "scipy": "1.17.0", "threads": 1}
+}
