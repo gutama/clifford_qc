@@ -73,8 +73,10 @@ identify what is checked independently and what remains outside those checks.
 For other campaigns, use the [reproduction ledger](../REPRODUCING.md),
 [benchmark declarations](../benchmarks/) and [result reports](../benchmarks/results/).
 The [phase status](../PHASE_STATUS.json) tracks the research phases; the
-[research plan](../PLAN.md) is a detailed phase ledger, not a short current
-user guide. The separate [interoperability roadmap](../simple_plan.md) uses
+[research plan](../PLAN.md) is a short index of the research question, current
+state, manuscripts and the planned Paper B, and its detailed sections, phase
+ledger included, are under [`docs/plan/`](plan/). It is not a current user
+guide. The separate [interoperability roadmap](../simple_plan.md) uses
 its own phase numbering. The original [restart blueprint](restart/blueprint_2026-10-24.md)
 and frozen research declarations retain their historical context and should
 not be silently rewritten to match a later result.

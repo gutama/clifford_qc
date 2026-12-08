@@ -6,6 +6,10 @@ paths, then requires ``PLAN.md`` to carry the generated summary block.
 Both documents are checked for stale status phrases.  The detailed PLAN rows for Phases 15--19 must also agree with
 the ledger, including exact or whole-percent progress and Phase 19's completed
 lever-1 scope; unrelated historical prose is not treated as a status row.
+``PLAN.md`` is an index page whose sections live under ``docs/plan/``: the
+section files are checked for the same stale phrases. The section map, the
+files' relative links and every ``PLAN.md §N`` citation in tracked files must
+resolve.
 
     python benchmarks/check_phase_status.py
 
@@ -16,7 +20,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -316,6 +322,140 @@ def check_docs(data: dict) -> list[str]:
         for phrase in forbidden[path.name]:
             if phrase in text:
                 problems.append(f"{path.name}: stale status phrase remains: {phrase!r}")
+    for path in sorted(PLAN_DIR.glob("*.md")):
+        text = path.read_text()
+        for phrase in forbidden["PLAN.md"]:
+            if phrase in text:
+                problems.append(
+                    f"{path.relative_to(ROOT)}: stale status phrase remains: {phrase!r}")
+    return problems
+
+
+# The plan is an index page plus one file per section under docs/plan/.  Section
+# numbers are global, so ``PLAN.md §N`` citations anywhere in the repository,
+# frozen records included, resolve through the index page's section map.
+PLAN_DIR = ROOT / "docs" / "plan"
+PART_MARKER = "> Part of the [`clifford_qc` research plan](../../PLAN.md)."
+MAP_HEADING = "## Section map"
+MAP_ROW = re.compile(r"^\| (?:§(\d+)|—) \| \[[^\]]+\]\(docs/plan/([^)#\s]+)\) \|")
+CITATION = re.compile(r"PLAN(?:\.md)?`{0,2},?\s+(?:§|section\s+)(\d+(?:\.\d+)*)")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+ANCHORED = re.compile(r"PLAN\.md#([\w-]+)")
+SCAN_SUFFIXES = {".md", ".py", ".tex", ".json", ".txt"}
+SCAN_SKIP = {"provenance"}
+
+
+def github_slug(heading: str) -> str:
+    """GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens."""
+    import unicodedata
+
+    kept = "".join(
+        char for char in heading.strip().lower()
+        if char in " -_" or unicodedata.category(char)[0] in "LN"
+    )
+    return kept.replace(" ", "-")
+
+
+def heading_slugs(text: str) -> set[str]:
+    slugs: set[str] = set()
+    fenced = False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and re.match(r"#{1,6} ", line):
+            base = github_slug(line.lstrip("#"))
+            slug, suffix = base, 1
+            while slug in slugs:
+                slug, suffix = f"{base}-{suffix}", suffix + 1
+            slugs.add(slug)
+    return slugs
+
+
+def check_links(path: Path) -> list[str]:
+    """Every relative link in one plan document names a file and heading that exist."""
+    problems: list[str] = []
+    text = path.read_text()
+    for target in LINK.findall(text):
+        if re.match(r"(https?:|mailto:)", target):
+            continue
+        file_part, _, anchor = target.partition("#")
+        destination = (path.parent / file_part).resolve() if file_part else path
+        owner = f"{path.relative_to(ROOT)}: link {target!r}"
+        if not destination.exists():
+            problems.append(f"{owner} names a missing path")
+        elif anchor and destination.suffix == ".md" and \
+                anchor not in heading_slugs(destination.read_text()):
+            problems.append(f"{owner} names a missing heading")
+    return problems
+
+
+def check_plan(plan: Path | None = None, plan_dir: Path | None = None,
+               scan_root: Path | None = None) -> list[str]:
+    """Section map, plan files, their links, and citations in tracked files."""
+    plan = plan or ROOT / "PLAN.md"
+    plan_dir = plan_dir or PLAN_DIR
+    scan_root = scan_root or ROOT
+    problems: list[str] = []
+    lines = plan.read_text().splitlines()
+    if lines.count(MAP_HEADING) != 1:
+        return ["PLAN.md: missing or duplicate section map"]
+    sections: dict[str, list[Path]] = {}
+    listed: list[str] = []
+    for line in lines[lines.index(MAP_HEADING) + 1:]:
+        if line.strip() and not line.startswith("|"):
+            break
+        row = MAP_ROW.match(line)
+        if row is None:
+            continue
+        number, name = row.groups()
+        listed.append(name)
+        path = plan_dir / name
+        if not path.exists():
+            problems.append(f"PLAN.md: section map names a missing file {name}")
+            continue
+        if number is not None:
+            if not re.search(rf"^## {number}\. ", path.read_text(), re.M):
+                problems.append(f"PLAN.md: {name} has no '## {number}.' heading")
+            sections.setdefault(number, []).append(path)
+    for path in sorted(plan_dir.glob("*.md")):
+        if listed.count(path.name) != 1:
+            problems.append(f"PLAN.md: section map lists {path.name} {listed.count(path.name)} times")
+        if not path.read_text().startswith(PART_MARKER):
+            problems.append(f"{path.name}: missing the plan-part marker line")
+    for number in (str(n) for n in range(1, 15)):
+        if number not in sections:
+            problems.append(f"PLAN.md: section map has no §{number}")
+    for path in [plan, *sorted(plan_dir.glob("*.md"))]:
+        try:
+            problems.extend(check_links(path))
+        except ValueError:  # a temporary copy outside the repository
+            continue
+
+    plan_slugs = heading_slugs("\n".join(lines))
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=scan_root)
+    for entry in sorted(set(tracked.split(b"\0")) - {b""}):
+        relative = Path(os.fsdecode(entry))
+        path = scan_root / relative
+        if relative.suffix not in SCAN_SUFFIXES or SCAN_SKIP & set(relative.parts):
+            continue
+        if not path.is_file() or path.is_symlink():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for anchor in ANCHORED.findall(text):
+            if anchor not in plan_slugs:
+                problems.append(
+                    f"{relative}: link PLAN.md#{anchor} names a missing heading")
+        for match in CITATION.finditer(text):
+            number = match.group(1)
+            top = number.split(".")[0]
+            owner = f"{relative}: citation {match.group(0)!r}"
+            if top not in sections:
+                problems.append(f"{owner} names no mapped section")
+            elif "." in number and not any(
+                re.search(rf"^#{{2,6}} {re.escape(number)}[ .]", part.read_text(), re.M)
+                for part in sections[top]
+            ):
+                problems.append(f"{owner} names no heading in §{top}'s files")
     return problems
 
 
@@ -328,6 +468,7 @@ def main() -> int:
     problems = validate(data)
     if not problems:
         problems.extend(check_docs(data))
+        problems.extend(check_plan())
     if problems:
         print("Phase status drift:", file=sys.stderr)
         for problem in problems:

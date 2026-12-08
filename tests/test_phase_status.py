@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 
 import pytest
 
@@ -266,3 +267,58 @@ def test_detailed_status_follows_updated_ledger_instead_of_frozen_percentages(
         text, "19", "partial (75%)",
         suffix="; No sampled comparison, producer or record ships yet."))
     assert status.check_docs(data) == []
+
+
+def test_plan_index_sections_links_and_citations_resolve():
+    assert status.check_plan() == []
+
+
+def test_plan_section_map_rejects_missing_unlisted_and_unmarked_files(tmp_path):
+    import shutil
+
+    plan_dir = tmp_path / "plan"
+    shutil.copytree(status.PLAN_DIR, plan_dir)
+    (plan_dir / "99-extra.md").write_text("no marker\n")
+    plan = tmp_path / "PLAN.md"
+    plan.write_text((status.ROOT / "PLAN.md").read_text().replace(
+        "](docs/plan/08-observables.md)", "](docs/plan/08-missing.md)"))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    problems = status.check_plan(plan, plan_dir, scan_root=tmp_path)
+    assert "PLAN.md: section map names a missing file 08-missing.md" in problems
+    assert "PLAN.md: section map lists 08-observables.md 0 times" in problems
+    assert "PLAN.md: section map lists 99-extra.md 0 times" in problems
+    assert "99-extra.md: missing the plan-part marker line" in problems
+    assert "PLAN.md: section map has no §8" in problems
+
+
+def test_only_tracked_plan_citations_and_anchors_are_checked(tmp_path):
+    # Built by concatenation so this file is not itself a broken citation.
+    plan, old_anchor = "PLAN", "phase-prd--preconditioned-residual-davidson-and-wise-split--done"
+    (tmp_path / "note.md").write_text(
+        f"{plan}.md §4.4 and ``{plan}.md`` §5 resolve; `{plan}.md` §4.9 and {plan} §15 do not.\n"
+        f"[gone]({plan}.md#{old_anchor})\n"
+        f"[kept]({plan}.md#section-map)\n")
+    local = tmp_path / ".venv" / "metadata.txt"
+    local.parent.mkdir()
+    local.write_text(f"{plan}.md section 30\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "note.md"], cwd=tmp_path, check=True)
+    assert status.check_plan(scan_root=tmp_path) == [
+        f"note.md: link {plan}.md#{old_anchor} names a missing heading",
+        f"note.md: citation '{plan}.md` §4.9' names no heading in §4's files",
+        f"note.md: citation '{plan} §15' names no mapped section",
+    ]
+
+
+def test_stale_status_phrase_in_a_plan_section_is_rejected(tmp_path, monkeypatch):
+    import shutil
+
+    plan_dir = tmp_path / "plan"
+    shutil.copytree(status.PLAN_DIR, plan_dir)
+    part = plan_dir / "13-execution-order.md"
+    part.write_text(part.read_text() + "\nPreregistered, not run.\n")
+    monkeypatch.setattr(status, "PLAN_DIR", plan_dir)
+    monkeypatch.setattr(status, "ROOT", tmp_path)
+    assert status.check_docs(ledger()) == [
+        "plan/13-execution-order.md: stale status phrase remains: 'Preregistered, not run.'"
+    ]
