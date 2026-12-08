@@ -1,0 +1,81 @@
+{
+ "schema": "clifford_qc.h2o_naive_baseline.v1",
+ "date": "2026-12-08",
+ "parent_main": "878408fb0b4f68bd009ea64d37eb76ff00e088c9",
+ "question": "On the frozen stretched-H2O PRD bank, where the exact seven-direction span is 0.044 mHa from the exact ground energy but the sampled Ritz solve at one million shots had a 222.19 mHa median error and fell below the exact ground energy in 20/20 runs, which stage fails: selecting the direction on pilot shots, or measuring the frozen direction's quotient? And does the current covariance-aware endpoint beat plain QWC with uniform shots at the same direction and the same total budget?",
+ "system": {
+  "id": "h2o_qsci_stretched",
+  "source": "benchmarks/configs/prd_case_finite_shot_bases.json",
+  "exact_bank_root": -74.76424125480018,
+  "reference": "Hartree-Fock determinant of the frozen record (reference_occupied), sampled by the ideal joint-shot statevector simulator; no readout flips, no gate noise and no calibration stage.",
+  "prior_result": "docs/restart/FINITE_SHOT_VALIDATION.md, complete paired PRD grid: raw median absolute ground error 222.19 mHa at 1,000,000 shots, 20/20 below the exact ground energy."
+ },
+ "providers": {
+  "current": {
+   "block_size": 2,
+   "grouping": "sorted_insertion",
+   "method": "graph_state",
+   "role": "pilot and covariance-aware endpoint, the configuration of the recent restart screens"
+  },
+  "naive": {
+   "block_size": 1,
+   "grouping": "largest_degree",
+   "method": "graph_state",
+   "role": "plain qubit-wise-commuting settings from unweighted largest-degree-first colouring"
+  }
+ },
+ "arms": {
+  "covariance_endpoint": "acquire_readout_ritz(provider=current, calibration=None, total=budget_per_arm, direct='raw', split=False, endpoint_allocation='protected', range_fraction=0.25, bias_weight=0, Hoeffding bounds). The endpoint counts come from pilot within-setting covariance (variance-proportional Neyman counts with 25% range protection and a 2-shot minimum) on assigned coefficients.",
+  "naive_qwc_uniform": "The same frozen direction and shift, measured on every naive setting with uniform_setting_plan(budget_per_arm - pilot shots, minimum 2), each word read only from its assigned setting (assigned_readout_estimates), with the same Hoeffding rectangle and quotient rule as evaluate_readout_endpoint."
+ },
+ "why_no_coefficient_split": "The overlapping coefficient-split endpoint cannot run on this bank: split_capacity reports 16,811 active words (cap MAX_SPLIT_WORDS = 2,048) and 91,208 alternate readers, so acquire_readout_ritz(split=True) refuses before sampling. The covariance-aware endpoint is therefore the assigned-coefficient protected allocation.",
+ "seed_root": 2026120808,
+ "seed_rule": "SeedSequence([seed_root, replica, stream]).generate_state(1, uint64); streams below. One shared pilot per family; the two endpoints use independent streams.",
+ "streams": {
+  "pilot": 1,
+  "validation_unused": 2,
+  "covariance_endpoint": 3,
+  "naive_endpoint": 4
+ },
+ "replicas": 32,
+ "budget_per_arm": 1000000,
+ "pilot_fraction": 0.5,
+ "budget": "Each arm spends exactly 1,000,000 shots including the shared pilot: floor(500,000 / 1,344) = 372 pilot shots on each current setting (499,968 shots), then 500,032 endpoint shots per arm. The pilot is drawn once per family and counted once in the physical ledger.",
+ "direction": "The raw pilot Ritz direction and its pilot quotient shift, frozen by freeze_calibrated_directions inside acquire_readout_ritz with JointRiskPolicy(0.1, 3.0), the solver options below and max_discarded 8. No validation or rescue stage; the joint and discarded directions are frozen and assessed exactly but not measured.",
+ "joint_risk": [
+  0.1,
+  3.0
+ ],
+ "solver": {
+  "tau_s": 1e-10,
+  "max_condition": 1000000000000.0,
+  "norm_floor": 1e-14
+ },
+ "minimum_shots": 2,
+ "range_fraction": 0.25,
+ "delta": 0.05,
+ "denominator_floor": 0.05,
+ "z": 1.645,
+ "tolerance_mHa": 1.6,
+ "metrics": "Exact quantities are assessment only. Selection error = exact quotient of the frozen direction minus the exact bank root (never negative). Endpoint error = endpoint estimate minus the exact quotient of the same direction. Bank error = endpoint estimate minus the exact bank root. Per arm: statuses, median and 90th-percentile absolute endpoint error, families within 1.6 mHa, median signed endpoint error, bank error, estimates below the exact ground energy, coverage of the exact frozen quotient by bounded intervals, median interval width and median delta-method standard error. Also reported: the pilot point estimate's error, the exact errors of the joint direction and of the best frozen candidate (rescue headroom, assessment only), and a paired per-family comparison of absolute endpoint error with an exact two-sided sign test and the median naive/covariance ratios of standard error and width.",
+ "decision": {
+  "families_required": 24,
+  "rule": "Selection is adequate if at least 24 of 32 raw directions are within 1.6 mHa of the exact bank root (an unavailable direction counts as a miss). The endpoint is adequate if either arm has at least 24 of 32 families within 1.6 mHa of the exact quotient of its direction (an unresolved or missing estimate counts as a miss). If selection is inadequate, the outcome is 'direction'. Otherwise, if the endpoint is inadequate, 'measurement'. Otherwise, if the better arm's median interval width exceeds 3.2 mHa (half-width 1.6 mHa), 'interval_width'. Otherwise 'noise'. The better arm has the most families within 1.6 mHa, ties broken by median absolute endpoint error.",
+  "next": {
+   "direction": "Declare a fresh H2O screen of independent direction contrasts and rescue (DIRECTION_CONTRASTS.md, acquire_readout_ritz with validation) at the same budget.",
+   "measurement": "Work on endpoint measurement variance and interval width on this bank before any rescue: allocation, grouping and estimator at the frozen direction.",
+   "interval_width": "Point estimates are adequate; work on certified interval width at the frozen direction.",
+   "noise": "Both stages meet the tolerance under ideal shots; add a declared device noise model before expanding the benchmark."
+  },
+  "scope": "Descriptive screen; reports every attempt; changes no default. The paired arm comparison is descriptive and does not enter the rule."
+ },
+ "failure_policy": "Every family counts. No retries or reselection; an unavailable direction or unresolved denominator is retained as a miss with its spent shots. Unexpected software errors abort the run without a record.",
+ "pre_declaration_work": "Structural only, before this declaration: the two providers were built to count settings (1,344 current, 2,424 naive) and words (16,811) and to check split capacity, and the frozen bank root was reproduced from the record by an independent dense calculation. A plumbing smoke test used the non-declared seed root 777 at a 50,000-shot budget on two families to check runtime and record structure; no run at the declared budget or with the declared seed root preceded this declaration.",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "threads": 1
+ },
+ "limitations": "One geometry and one frozen bank; ideal unbiased joint shots from a determinant reference, which a classical computer can evaluate exactly; no hardware, noise, calibration or advantage claim. Hoeffding intervals are conservative fixed-direction intervals, not full-bank or ground-state certificates."
+}

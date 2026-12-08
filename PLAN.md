@@ -51,7 +51,7 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   [restart programme](docs/restart/README.md), one declaration per question:
   interval coverage, adaptive and rank-aware stopping, weighted and noise-gated
   planning, calibrated readout, frozen directions, paired-contrast direction
-  rescue and bias-aware coefficient splitting. In the latest screen
+  rescue and bias-aware coefficient splitting. In the BeH₂ rescue screen
   ([hybrid validation and endpoint splits](docs/restart/BIAS_AWARE_SPLITTING.md#hybrid-validation-and-endpoint-splits),
   PR #206), all 192 endpoints cover their selected direction's frozen
   quotient. The three split arms never kept the roughly 50 mHa BeH₂ joint
@@ -59,6 +59,10 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   the best arm reaches 1.6 mHa of the bank root in only 7 of 32 BeH₂ families,
   and the earlier [rescue screen](docs/restart/BIAS_AWARE_SPLITTING.md#with-direction-rescue)
   recorded median interval widths of about 0.71–5.43 Ha.
+- **Stretched H₂O.** The [matched-budget baseline screen](docs/restart/H2O_NAIVE_BASELINE.md)
+  found a 96.98 mHa median error in raw pilot direction selection. The current
+  endpoint reduced median error on those fixed directions from 114.03 mHa
+  with uniform QWC to 16.53 mHa. Each pilot produced a single candidate.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
