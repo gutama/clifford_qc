@@ -203,6 +203,14 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 
 ### Changed
 
+- `PLAN.md` is now a short index: the research question, the state on
+  8 December 2026, the manuscripts (now including P3, arXiv:2609.23059) and the
+  planned Paper B, the generated status block and detailed status table, and a
+  section map. Sections §1–§14 and the October campaign notes moved verbatim to
+  `docs/plan/`, keeping their global numbers; only §1.2, the Paper B naming note
+  in §9 and §12 were edited. `check_phase_status.py` now also checks those files
+  for stale status phrases and requires the section map, their links and every
+  `PLAN.md §N` citation in the repository to resolve.
 - `clifford_qc.workflows.__all__` now lists the unified workflow interface
   (`WorkflowResult`, `run_workflow`, `export_workflow_evidence`,
   `verify_workflow_evidence`) beside `adapt_warm_start`, so

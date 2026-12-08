@@ -12,7 +12,7 @@ The first implementation was subsequently rebased onto `29bcf8c` (current
 ## Review findings
 
 Prioritizing inference before another scaling campaign is sensible. The
-[retained PRD result](../../PLAN.md#phase-prd--preconditioned-residual-davidson-and-wise-split--done)
+[retained PRD result](../plan/05a-phases-0-14.md#phase-prd--preconditioned-residual-davidson-and-wise-split--done)
 already identifies severe finite-shot errors. The implementation sequence needs
 these corrections:
 
