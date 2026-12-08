@@ -286,6 +286,30 @@ each retained plan. The producer at the historical source commit regenerates
 the sampled histograms and allocation fits. The report documents the paired
 statistical correction and the scope of the retained-plan diagnostics.
 
+## Stretched-H2O naive baseline
+
+See [H2O_NAIVE_BASELINE](docs/restart/H2O_NAIVE_BASELINE.md). Declared at
+`3bb4a70d517837bee3122796fe68e561c1a7fcd6`; the record comes from source
+`f1e66af82b6ad09693e08ac74335ef720c162c06`, which only fixes a record-writing
+key. Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1. Thirty-two families on the
+frozen PRD stretched-H2O bank share one pilot each and compare the
+covariance-aware frozen endpoint with plain uniform QWC at 1,000,000 shots per
+arm; the record is `docs/restart/h2o_naive_baseline_results.json.gz`.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_h2o_naive_baseline.py \
+    --output work/h2o-naive-baseline.json.gz --jobs 2 --execute
+```
+
+Run the producer at the source commit. The structural audit rebuilds the exact
+bank from the frozen record by an independent dense calculation; pass
+`--result` to audit a replay file:
+
+```bash
+python benchmarks/check_h2o_naive_baseline.py
+```
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source
