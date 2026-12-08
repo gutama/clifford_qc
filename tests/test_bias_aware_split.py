@@ -7,7 +7,7 @@ import numpy as np
 from clifford_qc.measurement.calibrated_readout import (ReadoutGroupMoments,
     optimize_coefficient_split, depolarizing_gate_bias)
 from clifford_qc.measurement.functionals import WordFunctional
-from clifford_qc.subspace import SampledAutoOptions, resolve_auto_sampled, acquire_readout_ritz
+from clifford_qc.subspace import JointRiskPolicy, SampledAutoOptions, resolve_auto_sampled, acquire_readout_ritz
 from tests.test_auto_sampled import fixture, workflow
 
 
@@ -90,19 +90,36 @@ class BiasAwareSplitTests(unittest.TestCase):
         p,sim=fixture(noisy=True)
         cal,_=sim.calibrate(p.reference_identity,5000,101)
         gate=depolarizing_gate_bias(p.plan.settings,.001,.003)
-        run=acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
-                                 gate_bias=gate,bias_weight=1.,validation_bias_weight=0.)
+        options=dict(pilot_seed=11,validation_seed=12,endpoint_seed=13,gate_bias=gate,
+                     bias_weight=1.,joint_risk=JointRiskPolicy(.01,3.))
+        run=acquire_readout_ritz(p,cal,400000,validation_bias_weight=0.,**options)
         self.assertEqual(run.total_shots,400000)
         self.assertEqual(run.endpoint_plan.split.bias_risk.weight,1.)
-        if run.validation_plan is not None:
-            self.assertIsNone(run.validation_plan.split.bias_risk)
-        same=acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
-                                  gate_bias=gate,bias_weight=1.)
-        if same.validation_plan is not None:
-            self.assertEqual(same.validation_plan.split.bias_risk.weight,1.)
+        self.assertIsNotNone(run.validation_plan)
+        self.assertIsNone(run.validation_plan.split.bias_risk)
+        self.assertTrue(any(run.validation_plan.gate_bias))
+        same=acquire_readout_ritz(p,cal,400000,**options)
+        self.assertIsNotNone(same.validation_plan)
+        self.assertEqual(same.validation_plan.split.bias_risk.weight,1.)
         with self.assertRaisesRegex(ValueError,"declared gate bounds"):
             acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
                                  validation_bias_weight=1.)
+
+    def test_tiny_positive_gate_bounds_keep_the_covariance_solution(self):
+        settings = [SimpleNamespace(n=1, key=("a",), assigned_word_codes=(1,)),
+                    SimpleNamespace(n=1, key=("b",), assigned_word_codes=())]
+        groups = tuple(ReadoutGroupMoments(s, 100, (1,), np.zeros(1), np.array([[v]]),
+                                           np.zeros((1, 2)), np.array([2.]), np.zeros(1))
+                       for s, v in zip(settings, (.414, .272), strict=True))
+        targets = (WordFunctional({1: 1.}),)
+        variance = optimize_coefficient_split(groups, targets, (100, 100))
+        for bound in (1e-200, 1e-320):
+            with self.subTest(bound=bound):
+                split = optimize_coefficient_split(groups, targets, (100, 100), bias_weight=1.,
+                                                   gate_bias={s.key: bound for s in settings})
+                np.testing.assert_allclose(split.weights, variance.weights, rtol=1e-12)
+                self.assertLessEqual(split.bias_risk.dual_gap[0],
+                                     1e-4 * split.bias_risk.optimized_risk[0])
 
 
 def _random_split_instance(rng):
@@ -134,6 +151,24 @@ def _random_split_instance(rng):
 
 
 class RobustSolverCertificateTests(unittest.TestCase):
+    def test_ill_conditioned_affine_solve_cannot_falsely_certify(self):
+        from clifford_qc.measurement._bias_split import robust_split
+
+        qs = [np.array([[1e-17]]), np.array([[2e-17]])]
+        js = [np.array([[.09]]), np.array([[.085]])]
+        bounds = np.array([1e-8, .013])
+        baseline = [np.ones((1, 1)), np.zeros((1, 1))]
+        xs, _, _, risk, _, _, _, gap, _ = robust_split(
+            qs, js, np.ones(1), [np.array([0]), np.array([0])], np.ones((1, 1)),
+            [(0, 0)], baseline, baseline, bounds, 1., max_iterations=0)
+
+        self.assertAlmostEqual(sum(x.item() for x in xs), 1.)
+        comparison = np.array([-1.32, 2.32])
+        feasible_risk = (np.dot([1e-17, 2e-17], comparison**2)
+                         + np.dot([.09, .085], comparison)**2
+                         + np.dot(bounds, np.abs(comparison))**2)
+        self.assertLessEqual(risk[0] - gap[0], feasible_risk + 1e-14)
+
     def test_certified_gap_and_weak_duality_on_random_instances(self):
         from clifford_qc.measurement._bias_split import robust_split
         rng=np.random.default_rng(20261208)

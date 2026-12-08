@@ -53,9 +53,14 @@ Fenchel dual bound built from the incumbent. For any `y` with `y_i=0` where
 `b_i=0`, `min_{Ax=c}[x^T P x + 2 y^T x] - max_i(|y_i|/b_i)^2/lambda` is a
 lower bound; the solver takes `y = nu[word] - P x`, chooses `nu` per word on
 the multiplier family that is exact at the optimum (a one-dimensional
-concave search in the envelope multiplier), and evaluates the bound exactly
-with one affine solve. At the optimum it is tight. Each iterate is repaired
-on the word-sum constraints before it is considered.
+concave search in the envelope multiplier). Both quadratic minima use a
+residual correction. At an approximate point `x`, with word multiplier `v`,
+the solver subtracts `(Px+y-A^T v)^T D^-1 (Px+y-A^T v)` and adds
+`2 v^T (c-Ax)`, where `D` is a diagonal lower bound on block curvature.
+This accounts for the stationarity and conservation errors in the affine
+solve. If a multiplier search or correction exceeds finite precision, the
+solver keeps the existing valid lower bound. Each incumbent is repaired on
+the word-sum constraints before it is considered.
 
 A column stops when its incumbent is within a relative tolerance of `1e-4`
 of the certified bound, or after 4,000 ADMM steps (`tolerance` and
@@ -329,7 +334,7 @@ switches away from the biased natural BeH2 joint direction more reliably
 variance-optimal splitting for validation and bias-aware (`lambda=1`)
 splitting for the endpoint (`acquire_readout_ritz(...,
 validation_bias_weight=0, bias_weight=1)`). It also uses the certified
-solver described above for every bias-aware solve. The solver was developed
+solver at the result-free commit identified below. The solver was developed
 on inputs captured with non-declared seeds and judged only by optimization
 diagnostics. Natural LiH (16 families) and natural BeH2 (32 families, the
 primary cell), combined noise, 10,000 shots per setting equivalent including
@@ -353,35 +358,39 @@ from the bank root:
 Every selection failure kept the joint direction. The median selected-span
 bias is 0.46-0.52 mHa in every BeH2 arm (best available candidate 0.464).
 
-- **Solver.** All 133 bias-aware solves (validation and endpoint) are
-  certified within the `1e-4` relative tolerance (largest gap
-  `9.96e-5`); none reaches the 4,000-step cap (median 100 steps,
-  largest 1,175). The declared solver criterion is met.
+- **Solver.** The 133 retained bias-aware validation and endpoint plans
+  reported relative gaps within `1e-4` (largest `9.96e-5`), with a median
+  of 100 steps and a maximum of 1,175 under the solver at the declared
+  commit. Protected allocation evaluates three fits per stage and records
+  the diagnostics for the selected fit. Assessing the declared all-solves
+  criterion requires the intermediate diagnostics. These values describe
+  the historical solver, whose quadratic bound and overflow handling were
+  corrected after review.
 - **Selection.** The hybrid had no BeH2 selection failures against 6/32
-  for assigned coefficients (Fisher p = 0.024), as intended. But the
-  bias-aware arm, now with the certified solver, also had none, so the
-  PR #205 pattern (2/16 bias-aware failures) did not recur; this screen
-  cannot separate hybrid from bias-aware selection (both 0/32), and it
-  does not establish why the earlier failures occurred.
-- **Endpoint objective.** At equal validation design, the hybrid's
-  bias-aware endpoint beats the variance-only endpoint in 23 of 32 BeH2
-  families (sign test p = 0.020); on LiH 9 of 16 (p = 0.80). Overlapping
-  variance-only endpoints remain the least accurate arm under gate noise.
+  for assigned coefficients. The exact two-sided paired McNemar test on
+  the six discordant families gives `p = 0.03125`. This corrects the
+  Fisher comparison specified in the frozen declaration to account for
+  shared calibration and pilots. Bias-aware and variance-only rescue also
+  had 0/32 failures in this screen.
+- **End-to-end comparison.** The hybrid beat variance-only on bank-root
+  error in 23 of 32 BeH2 families (sign test `p = 0.020`) and 9 of 16 LiH
+  families (`p = 0.80`). The two arms use the same validation procedure
+  with independent draws. Their selected directions differ in 4 of 32
+  BeH2 families and their recentering shifts differ in all 32. A comparison
+  of endpoint splits for a fixed target would share each validation
+  observation, direction, and shift across the two arms.
 - **Against assigned and bias-aware.** Hybrid beats assigned in 18 of 32
   BeH2 families (p = 0.60) and 6 of 16 on LiH; it beats bias-aware in 15 of
   32 (p = 0.86). Bias-aware beats assigned in 20 of 32 (p = 0.22) and
   8 of 16 on LiH. All of these unadjusted paired comparisons are
   descriptive.
 
-**Reading.** The certified solver works: every bias-aware split is solved
-to a relative gap of `1e-4`. The hybrid delivers the selection reliability
-it was designed for, but bias-aware splitting at both stages did the same in
-this screen, and neither is distinguishable from the other on bank-root
-error. The clearest effects are that assigned validation still kept the
-50 mHa joint direction in 6 of 32 BeH2 families, and that a bias-aware
-endpoint beats a variance-only endpoint at equal validation design. No arm
-reaches 1.6 mHa in more than 7 of 32 BeH2 families. Defaults are unchanged;
-`validation_bias_weight` stays available as an option. Reproduce with
+The three split arms each selected a direction within 10 mHa of the BeH2
+bank root in all 32 families. Assigned validation kept the approximately
+50 mHa joint direction in six families. The bias-aware arm had the lowest
+median bank-root error and reached 1.6 mHa in 7 of 32 BeH2 families, the
+highest count in this screen. `validation_bias_weight` is an opt-in parameter.
+Reproduce the historical campaign with
 `benchmarks/run_hybrid_rescue_validation.py` at the source commit
 `394757641cfe93f4b5299f01d3153538032bf81d` and audit with
 `benchmarks/check_hybrid_rescue_validation.py`; the record is

@@ -280,9 +280,11 @@ at the results commit (or later), with `--record` if auditing the replay file:
 python benchmarks/check_hybrid_rescue_validation.py
 ```
 
-The audit applies each stage's own bias weight (zero for hybrid validation)
-and checks every bias-aware solve's risk algebra and iteration bound. It does
-not regenerate the sampled histograms.
+The structural audit applies each stage's bias weight (zero for hybrid
+validation) and verifies the recorded risk and iteration diagnostics for
+each retained plan. The producer at the historical source commit regenerates
+the sampled histograms and allocation fits. The report documents the paired
+statistical correction and the scope of the retained-plan diagnostics.
 
 ## Automatic sampled workflow dispatch
 

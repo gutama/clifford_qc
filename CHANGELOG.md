@@ -17,7 +17,7 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 - **Certified robust coefficient splits and a hybrid validation weight.**
   The bias-aware split solver now solves each target separately (relaxed
   ADMM, feature-sign active-set polish) and certifies each split with a
-  Fenchel bound built from the incumbent, stopping at a relative gap of
+  Fenchel bound with a quadratic residual correction, stopping at a relative gap of
   `1e-4` (`robust_split(..., tolerance=, max_iterations=)`, default cap
   4,000). `acquire_readout_ritz(..., validation_bias_weight=)` sets the
   validation split's weight separately; `0` with a positive `bias_weight`

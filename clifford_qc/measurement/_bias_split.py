@@ -12,6 +12,8 @@ the incumbent itself, which is tight at the optimum.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 TOLERANCE = 1e-4
@@ -87,12 +89,14 @@ def _prox_squared_l1(v, b, weight):
 class _Column:
     """One target column: risk, feasibility repair, certificate and polish."""
 
-    def __init__(self, qs, us, indices, sizes, b, word, owners, c, weight, solve):
+    def __init__(self, qs, us, indices, sizes, b, word, owners, c, weight, solve, curvature):
         self.qs, self.us, self.indices, self.sizes = qs, us, indices, sizes
         self.b, self.word, self.c, self.weight, self.solve = b, word, c, weight, solve
         self.offsets = np.concatenate([[0], np.cumsum(sizes)])
         self.owner = owners  # flat variable index of each word's assigned reader
         self.w = len(c)
+        self.sqrt_curvature = np.sqrt(curvature)
+        self.reader_counts = np.bincount(word, minlength=self.w)
         pos = b > 0
         self.pos = pos
         order = np.flatnonzero(pos)[np.argsort(word[pos], kind="stable")]
@@ -107,23 +111,67 @@ class _Column:
     def split(self, x):
         return np.split(x, self.offsets[1:-1])
 
-    def pdot(self, x):
+    def _quadratic_terms(self, x):
         xs = self.split(x)
-        uu = sum((u.T @ a for u, a in zip(self.us, xs, strict=True)),
-                 np.zeros(self.us[0].shape[1]))
-        return np.concatenate([q @ a + u @ uu for q, u, a in zip(self.qs, self.us, xs, strict=True)])
+        shared = sum((u.T @ a for u, a in zip(self.us, xs, strict=True)),
+                     np.zeros(self.us[0].shape[1]))
+        qx = [q @ a for q, a in zip(self.qs, xs, strict=True)]
+        return xs, qx, shared
+
+    def pdot(self, x):
+        _, qx, shared = self._quadratic_terms(x)
+        return np.concatenate([a + u @ shared for a, u in zip(qx, self.us, strict=True)])
 
     def risk(self, x):
-        return float(x @ self.pdot(x) + self.weight * (self.b @ np.abs(x))**2)
+        return self.covariance(x) + self.weight * float(self.b @ np.abs(x))**2
 
     def covariance(self, x):
-        return float(x @ self.pdot(x))
+        xs, qx, shared = self._quadratic_terms(x)
+        return float(sum(a @ v for a, v in zip(xs, qx, strict=True)) + shared @ shared)
 
     def project(self, x):
         err = self.c - np.bincount(self.word, weights=x, minlength=self.w)
         out = x.copy()
         out[self.owner] += err
         return out
+
+    def _quadratic_lower_bound(self, x, y):
+        """Bound min_{Az=c} z^T P z + 2 y^T z from any finite x.
+
+        For any word multiplier nu, expand at x with residual
+        e = P x + y - A^T nu. Minimizing the expansion with the block
+        curvature floor D <= P gives a correction of -e^T D^-1 e.
+        The affine residual term also allows an inexact affine iterate.
+        """
+        if not np.all(np.isfinite(x)) or not np.all(np.isfinite(y)):
+            return -np.inf
+        xs, qx, shared = self._quadratic_terms(x)
+        px = np.concatenate([a + u @ shared for a, u in zip(qx, self.us, strict=True)])
+        gradient = px + y
+        nu = np.bincount(self.word, weights=gradient, minlength=self.w) / self.reader_counts
+        residual = gradient - nu[self.word]
+        if np.any((self.sqrt_curvature == 0) & (residual != 0)):
+            return -np.inf
+        with np.errstate(over="ignore", invalid="ignore"):
+            scaled = np.divide(residual, self.sqrt_curvature, out=np.zeros_like(residual),
+                               where=self.sqrt_curvature > 0)
+            correction = float(scaled @ scaled)
+            covariance = float(sum(a @ v for a, v in zip(xs, qx, strict=True)) + shared @ shared)
+            linear = 2 * float(y @ x)
+            affine = 2 * float(nu @ (self.c - np.bincount(self.word, weights=x, minlength=self.w)))
+        lower = covariance + linear + affine - correction
+        if not math.isfinite(lower):
+            return -np.inf
+        allowance = 32 * np.finfo(float).eps * (abs(covariance) + abs(linear) + abs(affine) + correction)
+        return lower - allowance
+
+    def affine_lower_bound(self, x, y, *, refine=True):
+        lower = self._quadratic_lower_bound(x, y)
+        if refine and self.solve is not None:
+            linear = [-a[:, None] for a in self.split(y)]
+            candidate = np.concatenate(self.solve(self.c[:, None], linear))[:, 0]
+            lower = max(lower, self._quadratic_lower_bound(candidate, y))
+        return lower
 
     def _intervals(self, g, m):
         lo = np.full(self.w, -np.inf)
@@ -141,8 +189,8 @@ class _Column:
         For y_i = 0 wherever b_i = 0, the bound
         min_{Ax=c}[x^T P x + 2 y^T x] - max_i(|y_i|/b_i)^2/lam
         holds for any y. Choose nu per word to maximize it on the
-        multiplier family that is exact at the optimum, then evaluate
-        exactly with one affine solve.
+        multiplier family that is exact at the optimum. Correct the
+        quadratic solve by its residual before using it as a lower bound.
         """
         g = self.pdot(x)
         c = self.c
@@ -162,13 +210,22 @@ class _Column:
                 np.isfinite(lo), lo, 0.))))
             return nu, bool(np.all(ok[need]))
 
+        root_weight = math.sqrt(self.weight)
+
         def dual(m):
             nu, ok = nu_of(m)
-            return c @ nu - m * m / (2 * self.weight) if ok else -np.inf
+            scaled = m / root_weight
+            return float(c @ nu) - 0.5 * scaled * scaled if ok else -np.inf
 
-        hi_m = max(self.weight * float(self.b @ np.abs(x)), 1e-300)
-        while not nu_of(hi_m)[1] and hi_m < 1e300:
-            hi_m *= 2
+        # Above this limit the conjugate penalty cannot improve a finite
+        # certificate. A nearly zero gate envelope can make the minimum
+        # feasible multiplier exceed the limit.
+        limit = min(1e300, 0.5 * math.sqrt(np.finfo(float).max) * root_weight)
+        hi_m = min(limit, max(self.weight * float(self.b @ np.abs(x)), 1e-300))
+        while not nu_of(hi_m)[1] and hi_m < limit:
+            hi_m = min(2 * hi_m, limit)
+        if not nu_of(hi_m)[1]:
+            return -np.inf
         lo_m = 0.
         if not nu_of(lo_m)[1]:
             for _ in range(80):
@@ -177,9 +234,9 @@ class _Column:
                     hi_m = mid
                 else:
                     lo_m = mid
-        a, top = hi_m, 2 * hi_m
-        while dual(top) > dual(a) and top < 1e300:
-            a, top = top, 2 * top
+        a, top = hi_m, min(2 * hi_m, limit)
+        while top < limit and dual(top) > dual(a):
+            a, top = top, min(2 * top, limit)
         a = hi_m
         for _ in range(80):  # golden section on the concave dual over [a, top]
             m1 = a + (top - a) * 0.381966
@@ -193,9 +250,16 @@ class _Column:
         if not ok:
             return -np.inf
         y = np.where(self.pos, nu[self.word] - g, 0.)
-        xy = self.project(np.concatenate(self.solve(self.c[:, None], [-a[:, None] for a in self.split(y)]))[:, 0])
-        norm = float(np.max(np.abs(y[self.pos]) / self.b[self.pos])) if np.any(self.pos) else 0.
-        return float(xy @ self.pdot(xy) + 2 * y @ xy - norm**2 / self.weight)
+        with np.errstate(over="ignore", invalid="ignore"):
+            norm = float(np.max(np.abs(y[self.pos]) / self.b[self.pos]))
+        scaled = norm / root_weight
+        penalty = scaled * scaled
+        if not math.isfinite(penalty):
+            return -np.inf
+        # For strictly positive bounds the multiplier construction makes
+        # the incumbent stationary in exact arithmetic. Its residual-based
+        # bound also avoids cancellation in an unnecessary Woodbury solve.
+        return self.affine_lower_bound(x, y, refine=not self.pos.all()) - penalty
 
     def restricted(self, support, h):
         """Exact minimizer of x^T P x + lam (h^T x)^2 with x off support zero."""
@@ -249,7 +313,10 @@ class _Column:
             missing = (~covered) & (self.c != 0)
             support[self.owner[missing]] = True
             sigma[self.owner[missing]] = np.sign(self.c[missing])
-            x = self.restricted(support, b * sigma)
+            try:
+                x = self.restricted(support, b * sigma)
+            except np.linalg.LinAlgError:
+                break  # ADMM can continue with the existing feasible point.
             if x is None:
                 break
             r = self.risk(x)
@@ -308,9 +375,18 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
     best = np.where((vr < ar)[None, :], np.concatenate(variance, axis=0),
                     np.concatenate(baseline, axis=0))
     best_r = np.minimum(ar, vr)
-    if not np.any(b) or sum(sizes) == shape[0]:
+    if sum(sizes) == shape[0]:
         opt, ob = risk(np.split(best, offsets[1:-1]), qs, us, weight)
         return np.split(best, offsets[1:-1]), ar, vr, opt, ab, vb, ob, np.zeros_like(opt), 0
+
+    has_gate_bias = bool(np.any(b))
+    # P is a block covariance plus a positive semidefinite shared update.
+    # Use a conservative minimum eigenvalue per block for the residual
+    # bound and decline to use an unresolved eigenvalue as curvature.
+    block_curvature = [max(0., float(np.linalg.eigvalsh(q)[0])
+                           - 16 * len(q) * np.finfo(float).eps * float(np.linalg.norm(q, np.inf)))
+                       if len(q) else 0. for q in qs]
+    curvature = np.repeat(block_curvature, sizes)
 
     # Cheapest-reader assignment attains the minimum possible envelope.
     min_b = bounds[[g for g, _ in assigned]].astype(float)
@@ -325,16 +401,14 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
     br, _ = risk(np.split(bias_only, offsets[1:-1]), qs, us, weight)
     best[:, br < best_r] = bias_only[:, br < best_r]
     best_r = np.minimum(best_r, br)
-    # The separate minima bound the joint one. Compute the covariance minimum
-    # here rather than trusting the caller's variance split to be optimal.
-    solve = _affine_solver(qs, us, indices, (shape[0], 1))
-    floor = np.zeros(shape[1])
-    for t in range(shape[1]):
-        v = np.concatenate(solve(rhs[:, [t]], [np.zeros((n, 1)) for n in sizes]))[:, 0]
-        parts = np.split(v[:, None], offsets[1:-1])
-        floor[t] = risk(parts, qs, us, 0.)[0][0]
-    floor += weight * (min_b @ np.abs(rhs))**2
-    lower = np.minimum(best_r, floor)
+    solve = None
+    if has_gate_bias:
+        try:
+            solve = _affine_solver(qs, us, indices, (shape[0], 1))
+        except np.linalg.LinAlgError:
+            pass  # The residual bound can still use the incumbent directly.
+    envelope_floor = weight * (min_b @ np.abs(rhs))**2
+    lower = np.zeros(shape[1])
 
     scale = float(np.median(np.concatenate([np.diag(q) for q in qs])))
     q = [a / scale for a in qs]
@@ -342,18 +416,30 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
     lam = weight / scale
     steps = 0
     for t in range(shape[1]):
-        col = _Column(qs, us, indices, sizes, b, word, owners, rhs[:, t], weight, solve)
+        col = _Column(qs, us, indices, sizes, b, word, owners, rhs[:, t], weight, solve, curvature)
         x0, r0 = best[:, t].copy(), float(best_r[t])
+        # Certify the separate covariance minimum using a residual bound
+        # before combining it with the minimum attainable gate envelope.
+        covariance_floor = col.affine_lower_bound(x0, np.zeros_like(x0))
+        floor = envelope_floor[t] + max(0., covariance_floor)
+        if math.isfinite(floor) and floor <= r0:
+            lower[t] = floor
+        if not has_gate_bias or r0 - lower[t] <= tolerance * r0:
+            continue
 
         def certify(x, r):
-            return max(float(lower[t]), min(r, col.certificate(x)))
+            previous = float(lower[t]) if lower[t] <= r else 0.
+            candidate = col.certificate(x)
+            if math.isfinite(candidate) and candidate <= r:
+                return max(previous, candidate)
+            return previous
 
         lower[t] = certify(x0, r0)
         if r0 - lower[t] > tolerance * r0:
             x0, r0 = col.polish(x0, x0, r0)
             lower[t] = certify(x0, r0)
         step = 0
-        if r0 - lower[t] > tolerance * r0:
+        if max_iterations and r0 - lower[t] > tolerance * r0:
             cut = offsets[1:-1]
             rho = float(np.clip(np.sqrt(1. + lam * (b @ b)), 1., 1e4))
             shifted = _affine_solver([a + rho * np.eye(len(a)) for a in q], u, indices, (shape[0], 1))
@@ -394,4 +480,5 @@ def robust_split(qs, js, pvar, indices, rhs, assigned, baseline, variance, bound
         steps = max(steps, step)
     xs = np.split(best, offsets[1:-1])
     opt, ob = risk(xs, qs, us, weight)
-    return xs, ar, vr, opt, ab, vb, ob, np.maximum(0., opt - lower), steps
+    lower = np.where(lower <= opt, lower, 0.)
+    return xs, ar, vr, opt, ab, vb, ob, opt - lower, steps
