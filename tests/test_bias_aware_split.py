@@ -86,6 +86,93 @@ class BiasAwareSplitTests(unittest.TestCase):
         np.testing.assert_allclose(r["optimized_gate_radius"],details["evaluation"]["gate_radii"])
         self.assertEqual(len(set(plan["prior_seeds"]+[details["evaluation"]["seed"]])),len(plan["prior_seeds"])+1)
 
+    def test_hybrid_validation_is_variance_optimal_and_endpoint_is_bias_aware(self):
+        p,sim=fixture(noisy=True)
+        cal,_=sim.calibrate(p.reference_identity,5000,101)
+        gate=depolarizing_gate_bias(p.plan.settings,.001,.003)
+        run=acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
+                                 gate_bias=gate,bias_weight=1.,validation_bias_weight=0.)
+        self.assertEqual(run.total_shots,400000)
+        self.assertEqual(run.endpoint_plan.split.bias_risk.weight,1.)
+        if run.validation_plan is not None:
+            self.assertIsNone(run.validation_plan.split.bias_risk)
+        same=acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
+                                  gate_bias=gate,bias_weight=1.)
+        if same.validation_plan is not None:
+            self.assertEqual(same.validation_plan.split.bias_risk.weight,1.)
+        with self.assertRaisesRegex(ValueError,"declared gate bounds"):
+            acquire_readout_ritz(p,cal,400000,pilot_seed=11,validation_seed=12,endpoint_seed=13,
+                                 validation_bias_weight=1.)
+
+
+def _random_split_instance(rng):
+    """Readers, owners, covariance blocks, shared update, gate bounds and targets."""
+    groups=int(rng.integers(3,7)); words=int(rng.integers(3,9))
+    readers=[sorted(set(rng.choice(words,size=int(rng.integers(1,words+1)),replace=False).tolist()))
+             for _ in range(groups)]
+    owner={}
+    for w in range(words):
+        gs=[g for g in range(groups) if w in readers[g]]
+        if not gs:
+            readers[0]=sorted(readers[0]+[w]); gs=[0]
+        owner[w]=int(rng.choice(gs))
+    indices=[np.array(r,int) for r in readers]
+    assigned=[(owner[w],readers[owner[w]].index(w)) for w in range(words)]
+    qs=[]
+    for r in readers:
+        a=rng.normal(size=(len(r),len(r))); qs.append(a@a.T/len(r)+.05*np.eye(len(r)))
+    js=[rng.normal(size=(len(r),2))*.3 for r in readers]; pvar=rng.exponential(size=2)*.5
+    rhs=rng.normal(size=(words,2)); rhs[:,1]*=1e-2
+    bounds=rng.exponential(size=groups)*.5; bounds[rng.random(groups)<.25]=0.
+    weight=float(rng.exponential()*3)
+    sizes=[len(i) for i in indices]; offsets=np.concatenate([[0],np.cumsum(sizes)])
+    base=np.zeros((offsets[-1],2))
+    for w,(g,j) in enumerate(assigned):
+        base[offsets[g]+j]=rhs[w]
+    rows=np.split(base,offsets[1:-1])
+    return qs,js,pvar,indices,rhs,assigned,rows,rows,bounds,weight
+
+
+class RobustSolverCertificateTests(unittest.TestCase):
+    def test_certified_gap_and_weak_duality_on_random_instances(self):
+        from clifford_qc.measurement._bias_split import robust_split
+        rng=np.random.default_rng(20261208)
+        for _ in range(25):
+            args=_random_split_instance(rng)
+            qs,js,pvar,indices,rhs,assigned,rows,_,bounds,weight=args
+            xs,ar,vr,opt,ab,vb,ob,gap,steps=robust_split(*args)
+            x=np.concatenate(xs)
+            word=np.concatenate(indices)
+            for t in range(rhs.shape[1]):
+                np.testing.assert_allclose(np.bincount(word,weights=x[:,t],minlength=len(rhs)),
+                                           rhs[:,t],atol=1e-10)
+            np.testing.assert_array_less(opt,np.minimum(ar,vr)+1e-12)
+            self.assertTrue(np.all(gap>=0) and np.all(gap<=1e-4*opt+1e-15))
+            self.assertLess(steps,4000)
+            # The certified lower bound opt-gap cannot exceed the risk of any
+            # feasible split: perturb within the conservation null space.
+            sizes=[len(i) for i in indices]; b=np.repeat(bounds,sizes)
+            us=[j*np.sqrt(pvar) for j in js]
+            def risk(v):
+                parts=np.split(v,np.cumsum(sizes)[:-1])
+                uu=sum(u.T@a for u,a in zip(us,parts,strict=True))
+                return (sum(a@q@a for a,q in zip(parts,qs,strict=True))+uu@uu
+                        +weight*(b@np.abs(v))**2)
+            for t in range(rhs.shape[1]):
+                for _ in range(40):
+                    d=rng.normal(size=len(word))*rng.exponential()*np.abs(rhs[:,t]).max()
+                    d-=np.bincount(word,weights=d,minlength=len(rhs))[word]/np.bincount(word)[word]
+                    self.assertGreaterEqual(risk(x[:,t]+d),opt[t]-gap[t]-1e-12*opt[t])
+
+    def test_iteration_cap_returns_feasible_incumbent_with_honest_gap(self):
+        from clifford_qc.measurement._bias_split import robust_split
+        rng=np.random.default_rng(7)
+        args=_random_split_instance(rng)
+        xs,ar,vr,opt,ab,vb,ob,gap,steps=robust_split(*args,tolerance=0.,max_iterations=0)
+        self.assertEqual(steps,0)
+        np.testing.assert_array_less(opt,np.minimum(ar,vr)+1e-12)
+        self.assertTrue(np.all(gap>=0))
+
 
 if __name__ == '__main__':
     unittest.main()

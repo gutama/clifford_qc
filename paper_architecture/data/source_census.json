@@ -121,8 +121,8 @@
     ],
     "gates": 96,
     "named_in_workflow": 89,
-    "producers": 97,
-    "producers_without_gate": 28,
+    "producers": 98,
+    "producers_without_gate": 29,
     "run_on_every_pull_request": 78,
     "same_stem_pairs": 69
   },
@@ -252,7 +252,7 @@
         "modules": 16
       },
       "measurement": {
-        "lines": 7818,
+        "lines": 8031,
         "modules": 20
       },
       "models": {
@@ -264,7 +264,7 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 24554,
+        "lines": 24561,
         "modules": 62
       },
       "surface": {
@@ -272,9 +272,9 @@
         "modules": 1
       }
     },
-    "package_lines": 48486,
+    "package_lines": 48706,
     "package_modules": 146,
-    "test_lines": 55119,
+    "test_lines": 55206,
     "test_modules": 225
   }
 }
