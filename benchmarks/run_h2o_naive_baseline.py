@@ -331,8 +331,9 @@ def summarize(rows, system, d):
         pts = [x for x in v if x["estimate"] is not None]
         bounded = [x for x in pts if x["interval"] is not None]
         out["arms"][arm] = {
-            "statuses": {s: sum(x["status"] == s for x in v) for s in
-                         ("resolved", "point_only", "denominator_unresolved", None)},
+            "statuses": {**{s: sum(x["status"] == s for x in v) for s in
+                            ("resolved", "point_only", "denominator_unresolved")},
+                         "no_direction": sum(x["status"] is None for x in v)},
             "points": len(pts),
             "endpoint_median_abs_mHa": median([abs(x["endpoint_error"]) for x in pts]),
             "endpoint_p90_abs_mHa": quantile([abs(x["endpoint_error"]) for x in pts], .9),
