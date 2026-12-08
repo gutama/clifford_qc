@@ -297,17 +297,22 @@ covariance-aware frozen endpoint with plain uniform QWC at 1,000,000 shots per
 arm; the record is `docs/restart/h2o_naive_baseline_results.json.gz`.
 
 ```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python benchmarks/run_h2o_naive_baseline.py \
-    --output work/h2o-naive-baseline.json.gz --jobs 2 --execute
+git worktree add --detach ../clifford-qc-h2o-replay f1e66af8
+(
+  cd ../clifford-qc-h2o-replay
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python benchmarks/run_h2o_naive_baseline.py \
+      --output work/h2o-naive-baseline.json.gz --jobs 2 --execute
+)
 ```
 
-Run the producer at the source commit. The structural audit rebuilds the exact
-bank from the frozen record by an independent dense calculation; pass
-`--result` to audit a replay file:
+Run the producer in a separate worktree at the source commit. From the results
+checkout, pass the output path to the checker, which rebuilds the exact bank
+from the frozen record by an independent dense calculation:
 
 ```bash
-python benchmarks/check_h2o_naive_baseline.py
+python benchmarks/check_h2o_naive_baseline.py \
+  --result ../clifford-qc-h2o-replay/work/h2o-naive-baseline.json.gz
 ```
 
 ## Automatic sampled workflow dispatch
@@ -685,7 +690,10 @@ whole-percent implementation must match the ledger, and an explicit rounding
 annotation must agree with the generated summary. Phase 19's completed lever-1
 text cannot retain its obsolete pre-execution status; pending lever-2 work and
 historical percentages elsewhere are outside that check. The gate validates
-both tables and does not regenerate them.
+both tables and does not regenerate them. `PLAN.md` is an index whose sections
+live under `docs/plan/`: the gate also applies the stale-phrase check to those
+files, and requires the section map, their relative links and every
+`PLAN.md §N` citation in the repository to resolve.
 
 The direct documentation command resolves the repository package without a
 user-supplied `PYTHONPATH`, including script-help subprocesses. Each help child
@@ -2043,7 +2051,7 @@ claim.
 The same bank, seed, and budget, with acquisition held at uniform and the two
 *later* stages crossed instead: how a word mean is reconstructed from the
 recorded histograms, and how the retained rank is chosen. See
-`PLAN.md` §5 Phase 4R for the argument.
+[`PLAN.md` §5, Phase 4R](docs/plan/05a-phases-0-14.md#phase-4r--the-acquisition-stage-was-the-wrong-one-to-optimize) for the argument.
 
 ```bash
 python benchmarks/run_finite_shot_rethink.py \
@@ -2691,7 +2699,7 @@ variance-proportional round budget 4096 (growth 2, 7 rounds), operator budgets
 8 (n=4/6 spin) and 12 (chemistry and seeding), optimizer L-BFGS-B (gtol 1e-8;
 maxiter 150 for the n=6 matrix and 200 for chemistry, unlimited-default
 elsewhere). Chemical accuracy is 1.6e-3 Ha against the active-space FCI energy.
-Resource metrics follow PLAN.md section 9.5 (shots, circuits, unique
+Resource metrics follow [PLAN.md section 9.5](docs/plan/09-paper-a.md#95-resource-accounting-and-statistical-protocol) (shots, circuits, unique
 words, operators, optimizer evaluations, peak Pauli support).
 
 The **certification experiments do not share those values** — each predeclares
@@ -3190,7 +3198,7 @@ python benchmarks/check_r3b_preregistration.py
 
 No sampling happens here and none has happened under this config. The commit
 carries `benchmarks/configs/r3b_margin_stop_probe.json` and its checker, nothing
-else, because **preregistration is a property of commit order** (`PLAN.md` §13):
+else, because **preregistration is a property of commit order** ([`PLAN.md` §13](docs/plan/13-execution-order.md)):
 a rule is preregistered with respect to a result only if the commit declaring it
 precedes the commit reporting that result. R3S could not meet that for its margin
 factor and says so in its own record. This config is that rule's first
@@ -3533,7 +3541,7 @@ The point estimates order emphatically — a seventeen-fold mapping effect again
 a two-percent instance effect — and the record declines to report that as the
 answer, because the brackets overlap and a cost here is never a number but the
 interval `(C(confirmed_fail), C(confirmed_pass)]` the geometric grid licenses.
-PLAN §6.7's rule is that an overlap is a finding about resolution rather than a
+[PLAN §6.7](docs/plan/06-resource-accounting.md#67-k-defined)'s rule is that an overlap is a finding about resolution rather than a
 mapping result. So QR3's reason for not answering has moved once more: from
 accuracy, to grid resolution, to the `2+2` probe's confirmation power, and now
 to the width of the brackets the two effects are compared across. What has
@@ -4183,7 +4191,7 @@ The preflight's FULL verdict licenses `SecondMomentBank`
 `H2 = H * H` as one projected observable of a `MatrixElementBank`, so each row
 is the bank's own `A_i.dagger() * (H2 * A_j)`: the row the preflight priced.
 From the block it gives every Ritz root's true residual
-`||(H − E)|Ψ⟩||² / ⟨Ψ|Ψ⟩`, the quantity PLAN.md §4.4 reserves the name
+`||(H − E)|Ψ⟩||² / ⟨Ψ|Ψ⟩`, the quantity [PLAN.md §4.4](docs/plan/04-method.md#44-residual-norms-need-a-second-moment-bank) reserves the name
 "residual norm" for, and the energy variance of any state in the span. The
 variance is reported signed. A root is `resolved` only when its variance
 exceeds `1e-12` times the magnitude it cancels. The values are exact
@@ -4336,7 +4344,7 @@ Every deterministic check holds on every bank. Under the frozen consequence,
 the rule may ship as a diagnostic named for H₄ and H₂O, never as an
 estimator. H₄ clears the bar of 2 by 0.3%, and it is a prefix of converged H₄.
 On three required banks the extrapolated energy lies below the exact ground
-energy. `PLAN.md` §5 Phase 15 gives the bounded reading.
+energy. [`PLAN.md` §5, Phase 15](docs/plan/05b-phases-15-19-g-r.md#phase-15--second-moment-bank-track-c-complete-on-declared-scope) gives the bounded reading.
 
 The checker re-derives the committed record and rebuilds every bank in about
 three minutes, most of it H₂O. It runs in the structural CI matrix:
@@ -4870,7 +4878,7 @@ classification.
 
 ## G1 pre-encoding structural preconditioner (numpy only)
 
-`PLAN.md` §3.5 declares five filters that restrict a candidate pool *before* a
+[`PLAN.md` §3.5](docs/plan/03-algebra.md#35-the-ga-structural-preconditioner-contract-g1-measured-g2g3-retired) declares five filters that restrict a candidate pool *before* a
 fermion-to-qubit encoding is chosen, and §14 records that the section has "no
 quantitative content whatsoever" until this record exists. QG1 is the question
 that decides whether Track G exists: does pre-encoding algebraic restriction
@@ -4987,7 +4995,7 @@ filter C while §3.5B's requirement at filter B still looked satisfied.
 
 Phase 2 made repeated adaptive solves credible by retaining every built pair,
 and the larger molecular records then exposed the other side of that decision:
-two OOM failures whose cause `PLAN.md` §5 records as a calibrated extrapolation
+two OOM failures whose cause [`PLAN.md` §5, Phase 2M](docs/plan/05a-phases-0-14.md#phase-2m--memory-bounded-matrix-element-bank-adjunct-ad-done-disk-backed-storage-deferred) records as a calibrated extrapolation
 rather than a measurement. 2M-B proposes packed CSR/SoA storage and 2M-C
 proposes frontier eviction. Neither can be gated without the baseline it is
 supposed to beat, and the number the plan carries — the byte ratio between the
@@ -5276,10 +5284,10 @@ contributed.
 peak by the Hamiltonian word ratio, `(1086/666) × 10.75 = 17.5` GiB. But H₂O's own
 committed `M = 21` run already carries its larger word count, so multiplying by the
 ratio counts it twice. Scaling that run's own 6.53 GiB linearly in `M` predicts
-9.64 GiB against the 9.69 measured — agreement to 0.5%. `PLAN.md` §5 and the
+9.64 GiB against the 9.69 measured — agreement to 0.5%. [`PLAN.md` §5, Phase 2M](docs/plan/05a-phases-0-14.md#phase-2m--memory-bounded-matrix-element-bank-adjunct-ad-done-disk-backed-storage-deferred) and the
 comment in `molecular/run.py` are both corrected.
 
-**So what did kill it?** `PLAN.md` §5 already records the candidate and it is not
+**So what did kill it?** [`PLAN.md` §5, Phase 2M](docs/plan/05a-phases-0-14.md#phase-2m--memory-bounded-matrix-element-bank-adjunct-ad-done-disk-backed-storage-deferred) already records the candidate and it is not
 the bank's representation: a sequential run held BeH₂'s 11.2 GiB bank as H₂O's
 starting point, and `11.2 + 9.7` does not fit in 15. That is the defect the
 producer's explicit inter-molecule delete and `gc.collect()` already repaired, and
@@ -5739,7 +5747,7 @@ and is not a ledger deliverable.
 
 ### Determinant-reference eligibility fixtures (GA-3)
 
-PLAN §3.6(iv)'s obstruction to exact reference-preserving clique projection
+[PLAN §3.6(iv)](docs/plan/03-algebra.md#36-anticommuting-cliques-are-spin-factors-contract-phase-19)'s obstruction to exact reference-preserving clique projection
 ships as executable tests, not as a transport or projection primitive:
 
 ```bash

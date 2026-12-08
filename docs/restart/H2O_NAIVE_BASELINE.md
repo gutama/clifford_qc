@@ -117,20 +117,28 @@ selection error.
 
 ## Reproduce
 
+From the results checkout, run the producer in a separate worktree at source
+commit `f1e66af8`, using Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1 and one
+thread. Run the checker from the results checkout with the replay file.
+
 ```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python benchmarks/run_h2o_naive_baseline.py \
-    --output work/h2o-naive-baseline.json.gz --jobs 2 --execute
-python benchmarks/check_h2o_naive_baseline.py
+git worktree add --detach ../clifford-qc-h2o-replay f1e66af8
+(
+  cd ../clifford-qc-h2o-replay
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python benchmarks/run_h2o_naive_baseline.py \
+      --output work/h2o-naive-baseline.json.gz --jobs 2 --execute
+)
+python benchmarks/check_h2o_naive_baseline.py \
+  --result ../clifford-qc-h2o-replay/work/h2o-naive-baseline.json.gz
 ```
 
-Run the producer at the source commit `f1e66af8` (Python 3.13.18, NumPy 2.5.3,
-SciPy 1.18.1, one thread). The checker rebuilds the exact bank from the frozen
+The checker rebuilds the exact bank from the frozen
 record without the package's multivector algebra: it uses the packets'
 determinant vectors and a dense Pauli Hamiltonian. It then recomputes every
 frozen candidate's exact quotient and checks:
 
-- the source binding, seeds and shot ledgers;
+- the source binding, seeds, shot ledgers and raw pilot ranks;
 - the uniform QWC counts;
 - interval centring, the quotient rule and each endpoint's status;
 - coverage, the summary and the declared decision.

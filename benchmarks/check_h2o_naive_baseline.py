@@ -162,6 +162,8 @@ def check(path=RESULT, verbose=True):
         for c in row["candidates"]:
             coefficients, frame = decode(c["coefficients"]), decode(c["frame"])
             assert frame.shape == (7, c["rank"]) and np.linalg.matrix_rank(frame) == c["rank"]
+            if c["label"] == "raw":
+                assert pilot["rank"] == c["rank"], f"replica {row['replica']}: raw pilot rank"
             q = campaign.quotient(S, H, coefficients)
             assert math.isclose(c["exact_fixed_quotient"], q, rel_tol=0, abs_tol=1e-9)
             assert c["exact_fixed_quotient"] >= root-1e-9
