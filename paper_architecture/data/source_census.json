@@ -32,6 +32,7 @@
       "check_frozen_direction_validation",
       "check_g1_structural_preconditioner",
       "check_h2o_residual_comparison",
+      "check_hybrid_rescue_validation",
       "check_interval_coverage",
       "check_joint_span_validation",
       "check_krylov_width",
@@ -100,7 +101,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 19,
+      "Sampled inference accounting": 20,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -119,12 +120,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 96,
-    "named_in_workflow": 89,
-    "producers": 97,
+    "gates": 97,
+    "named_in_workflow": 90,
+    "producers": 98,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 78,
-    "same_stem_pairs": 69
+    "run_on_every_pull_request": 79,
+    "same_stem_pairs": 70
   },
   "records": {
     "annotated_records": [
@@ -252,7 +253,7 @@
         "modules": 16
       },
       "measurement": {
-        "lines": 7818,
+        "lines": 8118,
         "modules": 20
       },
       "models": {
@@ -264,7 +265,7 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 24554,
+        "lines": 24561,
         "modules": 62
       },
       "surface": {
@@ -272,9 +273,9 @@
         "modules": 1
       }
     },
-    "package_lines": 48486,
+    "package_lines": 48793,
     "package_modules": 146,
-    "test_lines": 55119,
+    "test_lines": 55241,
     "test_modules": 225
   }
 }

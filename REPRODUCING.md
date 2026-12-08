@@ -258,6 +258,34 @@ The audit reconciles optimized/assigned risk with the original covariance
 proxies and gate radii and checks matched candidates up to phase and frame
 gauge. It does not regenerate the sampled histograms.
 
+## Hybrid splitting with direction rescue
+
+See [BIAS_AWARE_SPLITTING](docs/restart/BIAS_AWARE_SPLITTING.md#hybrid-validation-and-endpoint-splits).
+Result-free source `394757641cfe93f4b5299f01d3153538032bf81d`, Python 3.13.18,
+NumPy 2.5.3, SciPy 1.18.1. The 48-family screen (16 natural LiH, 32 natural
+BeH2) compares assigned, variance-only, bias-aware and hybrid splitting on the
+full calibrated rescue pipeline with the certified robust solver; the record
+is `docs/restart/hybrid_rescue_results.json.gz`.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_hybrid_rescue_validation.py \
+    --output work/hybrid-rescue.json.gz --jobs 2 --execute
+```
+
+Run the producer at the result-free source commit and the structural audit
+at the results commit (or later), with `--record` if auditing the replay file:
+
+```bash
+python benchmarks/check_hybrid_rescue_validation.py
+```
+
+The structural audit applies each stage's bias weight (zero for hybrid
+validation) and verifies the recorded risk and iteration diagnostics for
+each retained plan. The producer at the historical source commit regenerates
+the sampled histograms and allocation fits. The report documents the paired
+statistical correction and the scope of the retained-plan diagnostics.
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source

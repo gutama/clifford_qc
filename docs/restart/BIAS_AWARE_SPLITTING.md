@@ -33,30 +33,50 @@ not an exact quotient MSE: fitted shot/delta calibration covariance is an
 estimate, the gate envelope can be conservative, and ratio/selection bias
 is separate. Finite-calibration bias remains in the confidence bound.
 
-The fixed-count problem is convex. A NumPy ADMM solver alternates an affine
-quadratic solve (block/word-dual Woodbury) with the exact proximal map of the
-squared weighted L1 norm. The latter uses a sorted weighted threshold.
-The refined solver starts from the best per-target feasible candidate among
-assigned coefficients, variance-optimal coefficients, and the minimum-gate-
-envelope assignment. The minimum possible envelope equals
-`sum_w |c_w| min_{g reads w} epsilon_g`; its square plus the variance-only
-minimum is a lower bound on the robust objective. A second lower bound
-comes from the Fenchel dual of the affine quadratic plus squared L1 term.
-The ADMM penalty is initialized from relative curvature and balanced at
-deterministic residual checks. Each iterate is repaired on the word-sum
-constraints before considering it.
+The fixed-count problem is convex, and each target column is an
+independent problem: minimize `x^T P x + lambda (b^T|x|)^2` subject to the
+word-sum constraints. Since PR #206 the NumPy solver treats each column on
+its own. Relaxed ADMM (relaxation 1.6, per-column penalty balancing on
+normalized residuals) alternates an affine quadratic solve (block/word-dual
+Woodbury) with the exact proximal map of the squared weighted L1 norm, a
+sorted weighted threshold. Every 100 steps a feature-sign active-set polish
+starts from the sparse ADMM iterate: it solves the quadratic exactly on a
+fixed support and sign pattern (the envelope is then linear, a rank-one
+Woodbury term), drops coordinates whose sign flips and adds readers that
+violate the optimality conditions, for up to 12 rounds. Each column starts
+from the best feasible candidate among assigned coefficients,
+variance-optimal coefficients and the minimum-gate-envelope assignment.
 
-The finite 400-iteration cap is explicit. The returned feasible incumbent
-never exceeds the assigned or variance-only robust objective **at the same
-counts**, per target. `dual_gap` is a numerical upper-minus-lower diagnostic
-(not an interval or a rigorous floating-point certificate); a large gap
-means no global optimum claim. `optimal_proxy` still describes covariance
-only and can exceed the assigned covariance in robust mode. The added
-`BiasSplitRisk` receipt records all three risk and envelope values, the
-per-target gap, requested weight, and iteration count. Zero gate envelopes
-recover the legacy covariance split and allocation; the robust receipt
-still commits the requested weight. With unknown gate bias the robust
-request is invalid.
+Lower bounds: the variance-only minimum (computed inside the solver) plus
+the squared minimum envelope `sum_w |c_w| min_{g reads w} epsilon_g`, and a
+Fenchel dual bound built from the incumbent. For any `y` with `y_i=0` where
+`b_i=0`, `min_{Ax=c}[x^T P x + 2 y^T x] - max_i(|y_i|/b_i)^2/lambda` is a
+lower bound; the solver takes `y = nu[word] - P x`, chooses `nu` per word on
+the multiplier family that is exact at the optimum (a one-dimensional
+concave search in the envelope multiplier). Both quadratic minima use a
+residual correction. At an approximate point `x`, with word multiplier `v`,
+the solver subtracts `(Px+y-A^T v)^T D^-1 (Px+y-A^T v)` and adds
+`2 v^T (c-Ax)`, where `D` is a diagonal lower bound on block curvature.
+This accounts for the stationarity and conservation errors in the affine
+solve. If a multiplier search or correction exceeds finite precision, the
+solver keeps the existing valid lower bound. Each incumbent is repaired on
+the word-sum constraints before it is considered.
+
+A column stops when its incumbent is within a relative tolerance of `1e-4`
+of the certified bound, or after 4,000 ADMM steps (`tolerance` and
+`max_iterations` are keyword parameters of `robust_split`); the receipt's
+`iterations` is the largest step count over columns. The returned feasible
+incumbent never exceeds the assigned or variance-only robust objective **at
+the same counts**, per target. `dual_gap` is upper minus certified lower
+bound in floating point (not a rigorous floating-point certificate).
+`optimal_proxy` still describes covariance only and can exceed the assigned
+covariance in robust mode. The `BiasSplitRisk` receipt records all three
+risk and envelope values, the per-target gap, requested weight and
+iteration count. Zero gate envelopes recover the legacy covariance split
+and allocation; the robust receipt still commits the requested weight.
+With unknown gate bias the robust request is invalid. The records of
+PR #204 and PR #205 were produced by the earlier 400-step ADMM with an
+ADMM-dual bound; their gaps describe that solver.
 
 For joint planning, alternate fixed-count robust fitting with the existing
 variance/range-protected Neyman allocation. The bias term does not directly
@@ -303,3 +323,76 @@ audit with `benchmarks/check_bias_aware_rescue_validation.py`; the record is
 [bias_aware_rescue_results.json.gz](bias_aware_rescue_results.json.gz)
 (compressed SHA-256
 `99141618a0e78062ae51d3e5ffe8300458d872c0521ffbd1eed0aa176847a44b`).
+
+## Hybrid validation and endpoint splits
+
+The PR #205 screen suggested, post hoc, that variance-only validation
+switches away from the biased natural BeH2 joint direction more reliably
+(0/16 failures against 2/16 bias-aware and 4/16 assigned). A fresh
+[declaration](hybrid_rescue_declaration.json), committed and pushed at
+`39475764` before any declared seed was run, tests a hybrid policy:
+variance-optimal splitting for validation and bias-aware (`lambda=1`)
+splitting for the endpoint (`acquire_readout_ritz(...,
+validation_bias_weight=0, bias_weight=1)`). It also uses the certified
+solver at the result-free commit identified below. The solver was developed
+on inputs captured with non-declared seeds and judged only by optimization
+diagnostics. Natural LiH (16 families) and natural BeH2 (32 families, the
+primary cell), combined noise, 10,000 shots per setting equivalent including
+calibration; four arms on the full rescue pipeline with a common calibration
+and pilot and independent validation and endpoint streams. The record holds
+48 families, 192 arms and 144,008,000 distinct simulated shots; all 192
+endpoints are bounded and cover the selected direction's exact frozen
+quotient.
+
+Median absolute error against the exact bank root (mHa), with families
+within 1.6 mHa; a selection failure is a selected direction more than 10 mHa
+from the bank root:
+
+| Arm | Natural LiH (16) | Natural BeH2 (32) | BeH2 p90 | BeH2 selection failures | BeH2 measurement error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Assigned + rescue | 3.079 (3) | 4.885 (6) | 50.55 | 6/32 | 3.002 |
+| Variance-only + rescue | 5.457 (0) | 6.599 (1) | 10.46 | 0/32 | 6.278 |
+| Bias-aware + rescue | 3.266 (4) | 3.733 (7) | 6.93 | 0/32 | 3.452 |
+| Hybrid + rescue | 3.788 (2) | 4.160 (4) | 7.46 | 0/32 | 3.558 |
+
+Every selection failure kept the joint direction. The median selected-span
+bias is 0.46-0.52 mHa in every BeH2 arm (best available candidate 0.464).
+
+- **Solver.** The 133 retained bias-aware validation and endpoint plans
+  reported relative gaps within `1e-4` (largest `9.96e-5`), with a median
+  of 100 steps and a maximum of 1,175 under the solver at the declared
+  commit. Protected allocation evaluates three fits per stage and records
+  the diagnostics for the selected fit. Assessing the declared all-solves
+  criterion requires the intermediate diagnostics. These values describe
+  the historical solver, whose quadratic bound and overflow handling were
+  corrected after review.
+- **Selection.** The hybrid had no BeH2 selection failures against 6/32
+  for assigned coefficients. The exact two-sided paired McNemar test on
+  the six discordant families gives `p = 0.03125`. This corrects the
+  Fisher comparison specified in the frozen declaration to account for
+  shared calibration and pilots. Bias-aware and variance-only rescue also
+  had 0/32 failures in this screen.
+- **End-to-end comparison.** The hybrid beat variance-only on bank-root
+  error in 23 of 32 BeH2 families (sign test `p = 0.020`) and 9 of 16 LiH
+  families (`p = 0.80`). The two arms use the same validation procedure
+  with independent draws. Their selected directions differ in 4 of 32
+  BeH2 families and their recentering shifts differ in all 32. A comparison
+  of endpoint splits for a fixed target would share each validation
+  observation, direction, and shift across the two arms.
+- **Against assigned and bias-aware.** Hybrid beats assigned in 18 of 32
+  BeH2 families (p = 0.60) and 6 of 16 on LiH; it beats bias-aware in 15 of
+  32 (p = 0.86). Bias-aware beats assigned in 20 of 32 (p = 0.22) and
+  8 of 16 on LiH. All of these unadjusted paired comparisons are
+  descriptive.
+
+The three split arms each selected a direction within 10 mHa of the BeH2
+bank root in all 32 families. Assigned validation kept the approximately
+50 mHa joint direction in six families. The bias-aware arm had the lowest
+median bank-root error and reached 1.6 mHa in 7 of 32 BeH2 families, the
+highest count in this screen. `validation_bias_weight` is an opt-in parameter.
+Reproduce the historical campaign with
+`benchmarks/run_hybrid_rescue_validation.py` at the source commit
+`394757641cfe93f4b5299f01d3153538032bf81d` and audit with
+`benchmarks/check_hybrid_rescue_validation.py`; the record is
+[hybrid_rescue_results.json.gz](hybrid_rescue_results.json.gz) (compressed
+SHA-256 `41745735c3c77164b6732b3ddb820298e93a6c2c4207535a4a2142446ed3ead8`).

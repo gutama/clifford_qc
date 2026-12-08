@@ -1,0 +1,32 @@
+{
+  "schema": "clifford_qc.hybrid_rescue_validation.v1",
+  "date": "2026-12-08",
+  "parent_main": "289ce3bcc6c60e2c484661298817c8b42f9958d6",
+  "question": "PR #205 found that validation kept the 50 mHa joint direction on natural BeH2 in 4/16 assigned and 2/16 bias-aware families but 0/16 with variance-only splits (post hoc). Does a hybrid policy, variance-optimal splitting for validation and bias-aware splitting for the endpoint, keep variance-only selection reliability while retaining the bias-aware endpoint? The tightened robust solver (per-target relaxed ADMM, feature-sign active-set polish, primal-derived Fenchel certificate, tolerance 1e-4, cap 4000) is used for every bias-aware solve.",
+  "seed_root": 2026120807,
+  "seed_rule": "SeedSequence([root,cell,replica,stream]); common calibration 0, common pilot 1, arm i validation 10+2i and endpoint 11+2i.",
+  "virtual_amplitude_scale": 0.6,
+  "noise": {
+    "combined": {"alpha": [0.01, 0.015, 0.02], "beta": [0.025, 0.03, 0.035], "p1": 0.001, "p2": 0.003, "routing": 2, "correlated": 0}
+  },
+  "campaign": [
+    {"case": 2, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 16},
+    {"case": 3, "preparation": "under_correlated", "noise": "combined", "shots_per_setting_equivalent": 10000, "replicas": 32}
+  ],
+  "arms": [
+    {"name": "assigned_rescue", "split": false, "bias_weight": 0, "validation_bias_weight": 0, "validation_fraction": 0.1},
+    {"name": "variance_rescue", "split": true, "bias_weight": 0, "validation_bias_weight": 0, "validation_fraction": 0.1},
+    {"name": "robust_rescue", "split": true, "bias_weight": 1, "validation_bias_weight": 1, "validation_fraction": 0.1},
+    {"name": "hybrid_rescue", "split": true, "bias_weight": 1, "validation_bias_weight": 0, "validation_fraction": 0.1}
+  ],
+  "delta": 0.05,
+  "calibration_delta": 0.025,
+  "denominator_floor": 0.05,
+  "failure_bias_mHa": 10,
+  "method": "As the PR #205 screen: each family draws one finite product calibration (two patterns of max(2000,total//20) shots) and one complete-bank pilot (half the remaining budget) shared by all arms. Every arm runs acquire_readout_ritz with JointRiskPolicy(0.1,3.0), the declared frozen-direction solver options, declared depolarizing gate envelopes, protected validation and endpoint allocation, recentering and Hoeffding bounds; 10% of the post-calibration budget goes to an independent validation stage that may switch from the pilot joint direction. Arms differ only in the validation and endpoint split objectives: assigned coefficients; variance-only splits; bias-aware (lambda=1) splits at both stages; and the hybrid, variance-only validation with a bias-aware endpoint. Validation and endpoint streams are independent per arm. Exact quotients and the exact bank root are evaluated only after each run.",
+  "budget": "Total per arm = settings times 10,000 including calibration: 1,030,000 for natural LiH and 1,400,000 for natural BeH2. The common calibration and pilot count once in the physical ledger.",
+  "metrics": "Per cell and arm: attempts, resolved points, bounded intervals and coverage of the selected direction's exact frozen quotient; median and 90th-percentile absolute error against the exact bank root and the count within 1.6 mHa; median selected-span bias |q_selected - root|; selection failures, families whose selected direction is more than 10 mHa from the bank root; median measurement error; best available candidate bias (oracle, assessment only); switches away from the joint direction; validation shots; and for every bias-aware solve the certified relative gap, iterations, the number certified within 1e-4 and the number at the 4000-iteration cap.",
+  "decision": "Descriptive screen; report every attempt; no default change. Natural BeH2 is the primary cell. (1) Selection: report hybrid selection failures against robust_rescue and assigned_rescue with exact Fisher p-values, and against variance_rescue, whose validation design the hybrid shares. (2) Endpoint: hybrid against variance_rescue by paired family sign counts on bank-root error isolates the endpoint objective at equal validation design; hybrid against assigned_rescue likewise. (3) Solver: the tightening counts as achieved only if every bias-aware solve is certified within 1e-4 without reaching the cap. Lambda, budgets, tolerance and policies are fixed here and not tuned on outcomes.",
+  "pre_declaration_work": "The tightened solver was developed on robust-split inputs captured from one natural LiH and one natural BeH2 run with non-declared seeds 777-780, judged only by optimization diagnostics (certified gaps, iterations and runtime), not by endpoint outcomes. No run with this seed root preceded this declaration; a producer smoke test, if any, uses a different seed root.",
+  "environment": {"python": "3.13.18", "numpy": "2.5.3", "scipy": "1.18.1", "threads": 1}
+}

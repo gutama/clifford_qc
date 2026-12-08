@@ -296,7 +296,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
                          endpoint_allocation="protected",validation_allocation="protected",
                          split=True,gate_bias=None,delta=.05,denominator_floor=.05,z=1.645,
                          direct=None,recenter=True,range_fraction=.25,max_variables=16384,
-                         confidence_bound="hoeffding",bias_weight=0.):
+                         confidence_bound="hoeffding",bias_weight=0.,validation_bias_weight=None):
     """Budgeted calibrated rescue and fresh final inference on one reference.
 
     Calibration is charged once. Use half the remaining budget for the
@@ -306,6 +306,10 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
     never refit its coefficients. `direct="raw"/"joint"` skips validation.
     Positive bias_weight optimizes both validation and endpoint splits using
     declared gate bounds; the legacy variance-only path uses zero.
+    `validation_bias_weight` overrides the weight for the validation split
+    only (None keeps bias_weight). The hybrid policy uses 0 there, so
+    direction selection sees variance-optimal contrasts, and a positive
+    bias_weight at the endpoint.
     """
     provider._check_identity()
     total_budget=nonnegative_integer(total_budget,"total budget")
@@ -322,6 +326,9 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
     cost=calibration.shots if calibration else 0
     available=total_budget-cost; settings=provider.plan.settings
     _bias_parameters(bias_weight,gate_bias,settings,split)
+    if validation_bias_weight is None:
+        validation_bias_weight=bias_weight
+    _bias_parameters(validation_bias_weight,gate_bias,settings,split)
     if not settings or available<0:
         raise ValueError("nonempty measured bank and sufficient budget required")
     ps=int(available*pilot_fraction)//len(settings)
@@ -359,7 +366,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
             vp=plan_readout_measurement(pm,targets,vb,split=split,allocation=validation_allocation,
                   minimum=minimum,range_fraction=range_fraction,delta=delta,gate_bias=gate_bias,
                   target_weights=weights,max_variables=max_variables,confidence_bound=confidence_bound,
-                  bias_weight=bias_weight)
+                  bias_weight=validation_bias_weight)
             obs=provider.reference.sample(vp.settings,vp.counts,seed=seeds[1])
             val=evaluate_readout_plan(vp,obs)
             vm=ReadoutPrior(provider.reference_identity,val.observation_identity,val.seed,
