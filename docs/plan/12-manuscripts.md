@@ -2,14 +2,13 @@
 
 ## 12. Manuscript positioning
 
-**Publication state (8 December 2026).** Three manuscripts are out (§1.2): P1
+**Publication state (8 December 2026).** The public preprints include P1
 (A-CASE, 2608.00560), P2 (DA-CASE, 2608.08739) and P3 (the software paper,
-2609.23059, with v2 prepared as a replacement). Paper A (§9, `paper/`) is written,
-drift-checked, and unsubmitted. Two further manuscripts exist in the tree but are
-not posted: the residual-packet compactness draft (`paper_compactness/`) and the
-weighted measurement and rank-aware precision methods paper
-(`paper_weighted_precision/`), which has an arXiv build script but no identifier.
-Everything else in this section describes work that has not been written up.
+2609.23059, with v2 prepared as a replacement), discussed in §1.2, and the
+weighted measurement and rank-aware precision paper
+([arXiv:2611.39733](https://arxiv.org/abs/2611.39733), `paper_weighted_precision/`).
+Paper A (§9, `paper/`) is written, drift-checked, and unsubmitted. The
+residual-packet compactness manuscript (`paper_compactness/`) is a draft.
 
 **The rule that now governs every positioning statement below.** A new manuscript
 must state what it adds *on top of P1, P2 and P3*, and on top of any other

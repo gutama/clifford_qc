@@ -7,8 +7,8 @@ Both documents are checked for stale status phrases.  The detailed PLAN rows for
 the ledger, including exact or whole-percent progress and Phase 19's completed
 lever-1 scope; unrelated historical prose is not treated as a status row.
 ``PLAN.md`` is an index page whose sections live under ``docs/plan/``: the
-section files are checked for the same stale phrases, and the section map, the
-files' relative links and every ``PLAN.md §N`` citation in the repository must
+section files are checked for the same stale phrases. The section map, the
+files' relative links and every ``PLAN.md §N`` citation in tracked files must
 resolve.
 
     python benchmarks/check_phase_status.py
@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -340,7 +342,7 @@ CITATION = re.compile(r"PLAN(?:\.md)?`{0,2},?\s+(?:§|section\s+)(\d+(?:\.\d+)*)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 ANCHORED = re.compile(r"PLAN\.md#([\w-]+)")
 SCAN_SUFFIXES = {".md", ".py", ".tex", ".json", ".txt"}
-SCAN_SKIP = {".git", "provenance", "__pycache__", "node_modules"}
+SCAN_SKIP = {"provenance"}
 
 
 def github_slug(heading: str) -> str:
@@ -389,7 +391,7 @@ def check_links(path: Path) -> list[str]:
 
 def check_plan(plan: Path | None = None, plan_dir: Path | None = None,
                scan_root: Path | None = None) -> list[str]:
-    """Section map, plan files, their links, and every ``PLAN.md §N`` citation."""
+    """Section map, plan files, their links, and citations in tracked files."""
     plan = plan or ROOT / "PLAN.md"
     plan_dir = plan_dir or PLAN_DIR
     scan_root = scan_root or ROOT
@@ -430,18 +432,23 @@ def check_plan(plan: Path | None = None, plan_dir: Path | None = None,
             continue
 
     plan_slugs = heading_slugs("\n".join(lines))
-    for path in sorted(scan_root.rglob("*")):
-        if path.suffix not in SCAN_SUFFIXES or SCAN_SKIP & set(path.parts) or not path.is_file():
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=scan_root)
+    for entry in sorted(set(tracked.split(b"\0")) - {b""}):
+        relative = Path(os.fsdecode(entry))
+        path = scan_root / relative
+        if relative.suffix not in SCAN_SUFFIXES or SCAN_SKIP & set(relative.parts):
+            continue
+        if not path.is_file() or path.is_symlink():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for anchor in ANCHORED.findall(text):
             if anchor not in plan_slugs:
                 problems.append(
-                    f"{path.relative_to(scan_root)}: link PLAN.md#{anchor} names a missing heading")
+                    f"{relative}: link PLAN.md#{anchor} names a missing heading")
         for match in CITATION.finditer(text):
             number = match.group(1)
             top = number.split(".")[0]
-            owner = f"{path.relative_to(scan_root)}: citation {match.group(0)!r}"
+            owner = f"{relative}: citation {match.group(0)!r}"
             if top not in sections:
                 problems.append(f"{owner} names no mapped section")
             elif "." in number and not any(

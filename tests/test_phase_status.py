@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 
 import pytest
 
@@ -281,8 +282,8 @@ def test_plan_section_map_rejects_missing_unlisted_and_unmarked_files(tmp_path):
     plan = tmp_path / "PLAN.md"
     plan.write_text((status.ROOT / "PLAN.md").read_text().replace(
         "](docs/plan/08-observables.md)", "](docs/plan/08-missing.md)"))
-    (tmp_path / "empty").mkdir()
-    problems = status.check_plan(plan, plan_dir, scan_root=tmp_path / "empty")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    problems = status.check_plan(plan, plan_dir, scan_root=tmp_path)
     assert "PLAN.md: section map names a missing file 08-missing.md" in problems
     assert "PLAN.md: section map lists 08-observables.md 0 times" in problems
     assert "PLAN.md: section map lists 99-extra.md 0 times" in problems
@@ -290,13 +291,18 @@ def test_plan_section_map_rejects_missing_unlisted_and_unmarked_files(tmp_path):
     assert "PLAN.md: section map has no §8" in problems
 
 
-def test_unresolved_plan_citations_and_anchors_are_rejected(tmp_path):
+def test_only_tracked_plan_citations_and_anchors_are_checked(tmp_path):
     # Built by concatenation so this file is not itself a broken citation.
     plan, old_anchor = "PLAN", "phase-prd--preconditioned-residual-davidson-and-wise-split--done"
     (tmp_path / "note.md").write_text(
         f"{plan}.md §4.4 and ``{plan}.md`` §5 resolve; `{plan}.md` §4.9 and {plan} §15 do not.\n"
         f"[gone]({plan}.md#{old_anchor})\n"
         f"[kept]({plan}.md#section-map)\n")
+    local = tmp_path / ".venv" / "metadata.txt"
+    local.parent.mkdir()
+    local.write_text(f"{plan}.md section 30\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "note.md"], cwd=tmp_path, check=True)
     assert status.check_plan(scan_root=tmp_path) == [
         f"note.md: link {plan}.md#{old_anchor} names a missing heading",
         f"note.md: citation '{plan}.md` §4.9' names no heading in §4's files",

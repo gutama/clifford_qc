@@ -73,7 +73,7 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
 | P3 | clifford_qc: A Python Toolkit for Quantum Simulation, [arXiv:2609.23059](https://arxiv.org/abs/2609.23059) | public; v2 prepared as a replacement | [`paper_architecture/`](paper_architecture/README.md) | §1.2 |
 | Paper A | Confidence-certified, measurement-efficient operator selection for ADAPT-VQE | written and drift-checked; not submitted | [`paper/`](paper/README.md) | §9 |
 | — | How compact is a compact subspace? (residual packets) | draft | [`paper_compactness/`](paper_compactness/README.md) | §12 |
-| — | Variance-weighted measurement planning and rank-aware adaptive precision | arXiv build ready; not posted | [`paper_weighted_precision/`](paper_weighted_precision/README.md) | §12 |
+| — | Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, [arXiv:2611.39733](https://arxiv.org/abs/2611.39733) | public | [`paper_weighted_precision/`](paper_weighted_precision/README.md) | §12 |
 | Paper B | Certified finite-shot confrontation with QSCI and classical selected CI | planned | — | §12, item 1 |
 
 What the public preprints report is prior art for the project's own later

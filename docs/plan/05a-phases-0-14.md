@@ -593,26 +593,28 @@ endpoints are what the empirical-Bernstein validity argument needs.
 
 ### Phase 4R — the acquisition stage was the wrong one to optimize
 
-Producer `benchmarks/run_finite_shot_rethink.py`; record
-`reference_results/finite_shot_rethink.json`; regenerated and compared by
-`benchmarks/check_finite_shot_rethink.py`. It runs on the *same* bank, seed, and
-budget as the published study, and its `assigned`/`fixed` and
-`assigned`/`calibrated` arms reproduce that study's rows to the digit, so the new
-arms are directly comparable to what is in the manuscript.
+Producer `benchmarks/run_finite_shot_rethink.py`; the checker
+`benchmarks/check_finite_shot_rethink.py` regenerates the
+[committed record](../../benchmarks/reference_results/finite_shot_rethink.json).
+The experiment uses the
+same bank, seed, and published budget. The full-budget numbers below come from
+that record. Its assigned fixed and per-mode calibrated rows agree with the
+corresponding [DA-CASE table](../../paper_dacase/tables/finite_shot.tex) at the
+table's displayed precision.
 
 Phase 4 left the finite-shot projected eigensolver with one good property and two
 bad ones. Good: everything the subspace needs is a linear functional of Pauli-word
 means, measured once through shared QWC groups. Bad: (1) **the tail, not the
 median, is the error** — at 104 000 setting-shots the median absolute error is
-`4.48 mHa` and the RMSE is `1786 mHa`, because four replicas in two hundred land
+`4.49 mHa` and the RMSE is `1786 mHa`, because four replicas in two hundred land
 whole Hartrees away when a near-null overlap mode is resolved the wrong way; and
 (2) **every fix cost accuracy** — thresholding overlap modes at their own shot
-noise removed the tail (`RMSE 13.31 mHa`) but doubled the median to `10.64 mHa`,
-carried a `+10 mHa` truncation bias, and recovered the exact rank in only `71/200`
+noise removed the tail (`RMSE 13.19 mHa`) but raised the median to `10.45 mHa`,
+carried a `+10.21 mHa` truncation bias, and recovered the exact rank in `72/200`
 replicas.
 
 Covariance-aware allocation cut the summed projected-matrix variance by 68.9% and
-moved the median error from `4.48` to `4.44 mHa`. That is the finding that
+moved the median error from `4.49` to `4.44 mHa`. That is the finding that
 reframes the problem: a near-null overlap mode is dangerous through its variance
 *relative to its eigenvalue*, and no reallocation of a fixed budget changes that
 ratio by the orders of magnitude needed. There are three stages between shots and
@@ -660,7 +662,7 @@ never on outcomes, so a fixed-endpoint empirical-Bernstein argument survives.
   `1/(λ_k + δ_k)` to the inverse metric and the whitening identity still holds
   exactly in the ridged metric. **Worse than truncation at every scale tried, by
   orders of magnitude:** at the calibrated radii it gives `50 mHa` median and
-  `6166 mHa` RMSE where truncation gives `2.56` and `4.86`, and sweeping the ridge
+  `5743 mHa` RMSE where truncation gives `2.56` and `5.06`, and sweeping the ridge
   up by factors of 3 to 300 trades the tail for a uniform positive bias reaching
   `3.4 Ha` without ever passing truncation. The reason says something about the
   problem rather than the knob: the ridge bounds the *metric*, and the damage is
@@ -681,14 +683,14 @@ mHa against the exact projected energy.
 
 | reconstruction | rank rule | median | p95 | max | RMSE | bias | >0.1 Ha | rank 8 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| assigned | fixed | 4.48 | 37.01 | 22760.20 | 1786.21 | −178.08 | 4/200 | 200/200 |
-| assigned | calibrated | 10.64 | 23.96 | 34.84 | 13.31 | +10.33 | 0/200 | 71/200 |
-| assigned | selected | 4.56 | 16.27 | 21.80 | 7.82 | +1.73 | 0/200 | 162/200 |
-| assigned | ridge | 97.42 | 2754.89 | 21589.19 | 2095.93 | −406.15 | 73/200 | 1/200 |
-| pooled | fixed | 2.56 | 10.15 | 152.64 | 11.70 | −2.46 | 1/200 | 200/200 |
-| **pooled** | **calibrated** | **2.56** | **10.12** | **21.29** | **4.86** | **−1.13** | **0/200** | **195/200** |
-| pooled | selected | 2.56 | 10.19 | 21.29 | 4.90 | −1.45 | 0/200 | 198/200 |
-| pooled | ridge | 50.02 | 11637.25 | 46061.65 | 6166.13 | −2125.76 | 65/200 | 0/200 |
+| assigned | fixed | 4.49 | 37.01 | 22760.20 | 1786.21 | −178.06 | 4/200 | 200/200 |
+| assigned | calibrated | 10.45 | 23.96 | 34.84 | 13.19 | +10.21 | 0/200 | 72/200 |
+| assigned | selected | 4.62 | 16.27 | 21.80 | 7.78 | +1.71 | 0/200 | 162/200 |
+| assigned | ridge | 97.26 | 2754.89 | 21589.19 | 2150.64 | −427.55 | 74/200 | 1/200 |
+| pooled | fixed | 2.56 | 10.19 | 152.64 | 11.79 | −2.53 | 1/200 | 200/200 |
+| **pooled** | **calibrated** | **2.56** | **10.59** | **21.59** | **5.06** | **−1.19** | **0/200** | **195/200** |
+| pooled | selected | 2.56 | 10.36 | 21.29 | 4.93 | −1.35 | 0/200 | 197/200 |
+| pooled | ridge | 50.08 | 11637.25 | 46061.65 | 5743.15 | −1961.28 | 65/200 | 0/200 |
 
 **13 000 setting-shots per replica** (eight times smaller):
 
