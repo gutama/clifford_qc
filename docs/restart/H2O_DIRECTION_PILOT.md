@@ -34,6 +34,11 @@ diagnostic consumes no extra shots. This experiment ends after the pilot
 and does not evaluate a held-out energy endpoint.
 
 Use the [producer](../../benchmarks/run_h2o_direction_pilot.py) at the
-result-free declaration commit and the
+result-free execution commit and the
 [auditor](../../benchmarks/check_h2o_direction_pilot.py) for the retained
 record.
+
+The initial declaration was published as `3143562`. A result-free follow-up
+corrects the Pauli-word code conversion found during off-seed setup and adds
+an optional off-seed plumbing check. The declaration and evaluation seeds
+remain byte-identical.

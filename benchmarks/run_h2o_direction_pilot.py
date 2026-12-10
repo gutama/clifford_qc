@@ -60,7 +60,7 @@ def build(d):
     settings = provider.plan.settings
     if len(settings) != d["system"]["settings"]:
         raise ValueError("the frozen measurement settings changed")
-    words = sorted(provider.session.words)
+    words = sorted(word.code for word in provider.session.words)
     index = {word: k for k, word in enumerate(words)}
     entries = provider.session.entry_functionals()
     row, col, value = [], [], []
@@ -238,6 +238,8 @@ def main():
     parser.add_argument("--registered-commit")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--preflight", action="store_true",
+                        help="check one reduced-budget off-seed family before evaluation")
     args = parser.parse_args()
     d = declaration()
     if not args.execute:
@@ -251,6 +253,10 @@ def main():
     source = source_identity(d, args.registered_commit)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     SYSTEM.update(build(d))
+    if args.preflight:
+        check = {**d, "seed_root": 8127301, "shots_per_stage": 64 * len(SYSTEM["settings"])}
+        run_family((check, 0))
+        print("Reduced-budget off-seed preflight passed", flush=True)
     tasks = [(d, replica) for replica in range(d["replicas"])]
     rows = []
     with multiprocessing.get_context("fork").Pool(args.jobs) as pool:
