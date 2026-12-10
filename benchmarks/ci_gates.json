@@ -59,6 +59,22 @@
                 "clifford_qc/measurement/calibrated_readout.py", "clifford_qc/subspace/readout_ritz.py"]
     },
     {
+      "commands": [["benchmarks/check_h2o_direction_pilot.py",
+                    "docs/restart/h2o_direction_pilot_results.json.gz",
+                    "--registered-commit", "7d4b68b63d310c182b8408c3af6b614bf882141a"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_h2o_direction_pilot",
+      "inputs": ["docs/restart/h2o_direction_pilot_declaration.json",
+                 "docs/restart/h2o_direction_pilot_results.json.gz",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "max_output_bytes": 16777216,
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*h2o_direction_pilot*", "docs/restart/*h2o_direction_pilot*",
+                "benchmarks/configs/prd_case_finite_shot_bases.json",
+                "clifford_qc/measurement/calibrated_readout.py", "clifford_qc/subspace/linalg.py"]
+    },
+    {
       "commands": [["benchmarks/check_auto_sampled_validation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_auto_sampled_validation",

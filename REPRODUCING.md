@@ -315,6 +315,30 @@ python benchmarks/check_h2o_naive_baseline.py \
   --result ../clifford-qc-h2o-replay/work/h2o-naive-baseline.json.gz
 ```
 
+## Stretched-H2O two-stage direction pilot
+
+See [H2O_DIRECTION_PILOT](docs/restart/H2O_DIRECTION_PILOT.md). Replay in
+a worktree at execution commit `7d4b68b63d310c182b8408c3af6b614bf882141a`
+with Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, and one numerical thread:
+
+```bash
+git worktree add --detach ../h2o-direction-pilot-replay 7d4b68b63d310c182b8408c3af6b614bf882141a
+(
+  cd ../h2o-direction-pilot-replay
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python benchmarks/run_h2o_direction_pilot.py --execute \
+      --registered-commit 7d4b68b63d310c182b8408c3af6b614bf882141a \
+      --output work/h2o_direction_pilot_results.json.gz --jobs 6
+)
+python benchmarks/check_h2o_direction_pilot.py \
+  ../h2o-direction-pilot-replay/work/h2o_direction_pilot_results.json.gz \
+  --registered-commit 7d4b68b63d310c182b8408c3af6b614bf882141a
+```
+
+The structural audit rebuilds the exact bank from the frozen determinant data,
+resolves the retained measured pencils, and checks the seeds, allocation counts,
+direction errors, and reported decision against the record.
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source

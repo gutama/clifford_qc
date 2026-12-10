@@ -63,6 +63,10 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   found a 96.98 mHa median error in raw pilot direction selection. The current
   endpoint reduced median error on those fixed directions from 114.03 mHa
   with uniform QWC to 16.53 mHa. Each pilot produced a single candidate.
+  A [two-stage pilot follow-up](docs/restart/H2O_DIRECTION_PILOT.md) reduced
+  median selection error from 92.38 mHa under uniform allocation to 69.87 mHa
+  with direction targeting. The half-pilot candidate portfolio met the
+  declared criterion for a fresh independent-contrast screen.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

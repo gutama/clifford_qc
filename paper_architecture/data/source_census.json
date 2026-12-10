@@ -1,7 +1,6 @@
 {
   "gates": {
     "absent_from_workflow": [
-      "check_h2o_direction_pilot",
       "check_phase16b_feasibility",
       "check_phase16b_preregistration",
       "check_phase16b_v2_feasibility",
@@ -32,6 +31,7 @@
       "check_frame_coordinate_projection",
       "check_frozen_direction_validation",
       "check_g1_structural_preconditioner",
+      "check_h2o_direction_pilot",
       "check_h2o_naive_baseline",
       "check_h2o_residual_comparison",
       "check_hybrid_rescue_validation",
@@ -123,10 +123,10 @@
       "check_r3d_qr3_refinement"
     ],
     "gates": 99,
-    "named_in_workflow": 91,
+    "named_in_workflow": 92,
     "producers": 100,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 80,
+    "run_on_every_pull_request": 81,
     "same_stem_pairs": 72
   },
   "records": {

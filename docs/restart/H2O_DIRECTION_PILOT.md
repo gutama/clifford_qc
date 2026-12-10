@@ -42,3 +42,37 @@ The initial declaration was published as `3143562`. A result-free follow-up
 corrects the Pauli-word code conversion found during off-seed setup and adds
 an optional off-seed plumbing check. The declaration and evaluation seeds
 remain byte-identical.
+
+## Results
+
+All 32 declared families completed at `7d4b68b` after the reduced-budget
+off-seed check. Every arm retained rank seven and used its declared settings
+without a fallback. The [compressed record](h2o_direction_pilot_results.json.gz)
+has SHA-256 `fa43fce7a79d044b5eb8b1c8444797cbee6ddf35cbd5363dd915210ba6b13754`.
+
+| Second-stage allocation | Median error (mHa) | 90th percentile (mHa) | Within 1.6 mHa |
+| --- | ---: | ---: | ---: |
+| Uniform | 92.38 | 198.73 | 0/32 |
+| Endpoint-targeted | 71.67 | 168.28 | 0/32 |
+| Direction-targeted | 69.87 | 159.45 | 0/32 |
+
+The primary direction-targeted arm improved on uniform in 22 of 32
+families, with an 18.32 mHa median paired gain (two-sided exact sign
+test, $p=0.0501$). The endpoint-targeted arm improved on uniform in
+21 of 32, with an 11.24 mHa median paired gain. Direction targeting beat
+endpoint targeting in 19 of 32, with a 4.51 mHa median paired gain.
+The single-bank screen leaves the incremental benefit of direction
+targeting over endpoint allocation uncertain.
+
+The best exact-scored member of the uniform half-pilot portfolio gained
+at least 10 mHa over the pooled uniform direction in **12 of 32 families**,
+passing the declared 8-family threshold. The median paired oracle gain
+was zero. This qualifies the candidate portfolio for a fresh independent
+contrast screen. The oracle only identifies available improvement. The
+contrast screen would have to recover it from independent shot data at a
+matched budget.
+
+The structural audit independently rebuilds the exact bank from the frozen
+determinants and verifies recorded seeds, counts, normalized directions,
+exact-quotient errors, and summary results. Full shot replay uses the producer
+at the execution commit.
