@@ -1,6 +1,7 @@
 {
   "gates": {
     "absent_from_workflow": [
+      "check_h2o_direction_pilot",
       "check_phase16b_feasibility",
       "check_phase16b_preregistration",
       "check_phase16b_v2_feasibility",
@@ -102,7 +103,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 21,
+      "Sampled inference accounting": 22,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -121,12 +122,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 98,
+    "gates": 99,
     "named_in_workflow": 91,
-    "producers": 99,
+    "producers": 100,
     "producers_without_gate": 28,
     "run_on_every_pull_request": 80,
-    "same_stem_pairs": 71
+    "same_stem_pairs": 72
   },
   "records": {
     "annotated_records": [

@@ -1,0 +1,37 @@
+{
+  "schema": "clifford_qc.h2o_direction_pilot.declaration.v1",
+  "date": "2026-12-10",
+  "parent_main": "beb3f28c23f70e55ef3ec517392547ae53184b9d",
+  "question": "At the same pilot shot cost on the frozen stretched-H2O PRD bank, does protected allocation to off-diagonal Ritz residuals improve exact frozen-direction error? Does the existing endpoint allocation transfer to the upstream pilot solve?",
+  "system": {
+    "id": "h2o_qsci_stretched",
+    "source": "benchmarks/configs/prd_case_finite_shot_bases.json",
+    "exact_bank_root": -74.76424125480018,
+    "settings": 1344,
+    "reference": "Ideal joint multinomial shots from the frozen Hartree-Fock determinant, through the same compiled graph-state settings as the naive baseline."
+  },
+  "providers": {
+    "current": {"block_size": 2, "grouping": "sorted_insertion", "method": "graph_state"}
+  },
+  "replicas": 32,
+  "seed_root": 2026121001,
+  "seed_rule": "SeedSequence([seed_root, replica, stream]).generate_state(1, uint64)",
+  "streams": {"shared": 1, "uniform": 2, "endpoint": 3, "direction": 4},
+  "shots_per_stage": 249984,
+  "solver": {"tau_s": 1e-10, "max_condition": 1000000000000.0, "norm_floor": 1e-14},
+  "allocation": {"minimum": 2, "range_fraction": 0.25, "gap_floor_Ha": 0.05},
+  "arms": {
+    "uniform": "Uniform second-stage counts.",
+    "endpoint": "Protected allocation with assigned readings to c0*(H-E0 S)c0 and c0*S*c0, with target amplitude weights [1, 0.1] as in the existing frozen endpoint.",
+    "direction": "Protected allocation with assigned readings to real and imaginary components of cj*(H-E0 S)c0 for all retained excited j, with amplitude weights 1/sqrt(max(Ej-E0, 0.05 Ha))."
+  },
+  "fit": "Both stages measure every setting. Inactive settings receive the declared minimum in protected arms. Allocation sees only stage one. If the first solve is unavailable or a target family is deterministic, fall back to uniform counts and record the reason. Combine independent stage entry means with equal fixed weights and use the same raw lowest-Ritz solve in each arm. Exact matrices are used only to score directions or verify simulator alignment.",
+  "primary": "Paired decrease in q_exact(c)-E_exact_bank from uniform to direction; report the median paired decrease, wins, losses, ties, and a two-sided exact sign-test p-value. Direction versus uniform is primary; endpoint versus uniform and direction versus endpoint are descriptive. Paired median uses both available points; an unavailable arm loses to an available arm in sign counts, and two unavailable arms tie.",
+  "secondary": "For each arm report median, 90th percentile, all-attempt fraction within 1.6 mHa, solver ranks, fallbacks, and physical shot cost. Report the first and second uniform half-pilots' exact errors and the exact-oracle minimum of those two and the combined direction. A half-pilot portfolio qualifies for a fresh contrast screen if the oracle improves the pooled direction by at least 10 mHa in at least 8 of 32 families; a pooled failure with an available half-direction also counts. The oracle is a diagnostic only.",
+  "tolerance_mHa": 1.6,
+  "contrast": {"material_gain_mHa": 10.0, "families_required": 8},
+  "failure_policy": "Report all families. A solver abstention is retained and misses the accuracy threshold. Unexpected acquisition or software failures abort the campaign; no adaptive retries, threshold tuning or seed replacement.",
+  "scope": "Pilot-only diagnostic. No held-out quotient endpoint, device noise, readout mitigation, certificate, or claim of full-pipeline chemical accuracy. Stage one counts once in the physical ledger and once per arm in the matched-cost comparison.",
+  "development": "Structural verification and one plumbing family at a non-evaluation seed root and reduced shot count. Evaluation seeds are drawn only after publication of this declaration and executable producer.",
+  "environment": {"python": "3.12.16", "numpy": "2.5.5", "scipy": "1.18.1", "threads": 1}
+}
