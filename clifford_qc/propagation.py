@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Mapping, Sequence, Union
+from typing import Mapping, Sequence, Union
 
 import numpy as np
 
@@ -44,12 +44,10 @@ from .soa_kernel import (
     _sort_reduce_multiword,
     _sort_reduce_single,
     _xor_reduce_last_axis,
-    code_dtype_for_n,
     int_codes_to_array,
     lane_mask_for_width,
     multiword_lane_masks,
     popcount_array,
-    word_width_for_n,
 )
 
 ObservableLike = Union[PauliSoA, PauliSum, MV, PauliWord]
@@ -523,7 +521,7 @@ def _as_soa(obs: ObservableLike) -> PauliSoA:
     if isinstance(obs, PauliWord):
         return PauliSoA(obs.n, int_codes_to_array(obs.n, [obs.code]), np.array([1.0 + 0j]))
     if isinstance(obs, PauliSum):
-        return PauliSoA.from_pauli_sum(obs)
+        return PauliSoA.from_terms(obs.n, obs.terms)
     if isinstance(obs, MV):
         return PauliSoA.from_mv(obs)
     raise TypeError(f"unsupported observable type {type(obs).__name__}")
@@ -643,7 +641,7 @@ def absorb_cliffords(
                 else:
                     # Forward conjugation U P U^dag = R_Q(ang) P R_Q(ang)^dag = R_Q(-ang)^dag P R_Q(-ang)
                     word_soa = conjugate_rotor_soa(
-                        word_soa, c_op.word.code, -float(c_op.angle), tol=0.0
+                        word_soa, c_op.word.code, -c_op.resolved_angle({}), tol=0.0
                     )
             if word_soa.codes.shape[0] != 1:
                 raise AssertionError("Clifford frame conjugation did not preserve single Pauli word")

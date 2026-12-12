@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from importlib.util import find_spec
 
 import numpy as np
 
@@ -15,7 +16,9 @@ from clifford_qc.algorithms.compression import (
     majorana_probes,
 )
 from clifford_qc.dense_reference import to_matrix
-from clifford_qc.ir import CLIFFORD_GATES, NamedClifford, Parameter, PauliWord, Program, Rotor
+from clifford_qc.ir import (
+    CLIFFORD_GATES, NamedClifford, Parameter, PauliSum, PauliWord, Program, Rotor,
+)
 from clifford_qc.multivector import MV, blade_mask
 from clifford_qc.pauli_kernel import label_to_code
 from clifford_qc.propagation import (
@@ -26,7 +29,6 @@ from clifford_qc.propagation import (
     conjugate_rotor_soa,
     pauli_weights_soa,
     propagate_operator,
-    truncate_soa,
 )
 from clifford_qc.soa_kernel import PauliSoA, int_codes_to_array
 
@@ -95,6 +97,27 @@ class TestPropagationPrimitives(unittest.TestCase):
             expected = U.dagger() * op_mv * U
             self.assertTrue(got.is_close(expected, 1e-12), f"theta={theta} mismatch")
 
+    def test_propagate_accepts_every_observable_type(self) -> None:
+        n = 4
+        prog = Program(n)
+        prog.clifford("H", 0)
+        prog.rotor("XXII", 0.35)
+        prog.rotor("IYZI", -0.6)
+        terms = {"ZIII": 0.8, "IXXI": -0.3}
+        op_mv = 0.8 * MV.word(n, "ZIII") - 0.3 * MV.word(n, "IXXI")
+        U = prog.unitary()
+        expected = U.dagger() * op_mv * U
+        for obs in (
+            op_mv,
+            PauliSum.from_labels(terms),
+            PauliSoA.from_labels(n, terms),
+        ):
+            got, _ = propagate_operator(prog, obs)
+            self.assertTrue(got.to_mv().is_close(expected, 1e-12), type(obs).__name__)
+        word_got, _ = propagate_operator(prog, PauliWord.from_label("ZIII", n))
+        word_mv = MV.word(n, "ZIII")
+        self.assertTrue(word_got.to_mv().is_close(U.dagger() * word_mv * U, 1e-12))
+
     def test_absorb_cliffords_preserves_unitary(self) -> None:
         n = 4
         prog = Program(n)
@@ -119,12 +142,22 @@ class TestPropagationPrimitives(unittest.TestCase):
 
     def test_truncation_policies_and_bounds(self) -> None:
         n = 6
+        # Two brickwork layers of XX/YY/ZZ plus X fields: the probe spreads to
+        # about 2,000 Pauli words, so every policy below has to drop terms.
         prog = Program(n)
-        for lbl, ang in [("XXIIII", 0.3), ("IYYIII", -0.25), ("IIZZII", 0.4), ("IIIXXI", 0.2), ("IIIIYY", -0.35)]:
-            prog.rotor(lbl, ang)
+        rng = np.random.default_rng(7)
+        for _ in range(2):
+            for i in range(n - 1):
+                for letter in "XYZ":
+                    lbl = ["I"] * n
+                    lbl[i] = lbl[i + 1] = letter
+                    prog.rotor("".join(lbl), float(rng.uniform(-0.6, 0.6)))
+            for i in range(n):
+                prog.rotor("I" * i + "X" + "I" * (n - i - 1), float(rng.uniform(-0.6, 0.6)))
         probe = PauliWord.from_label("XZZZZX", n)  # weight 6, grade 2
         exact_soa, exact_rep = propagate_operator(prog, probe)
         self.assertEqual(exact_rep.cum_hs_drop, 0.0)
+        self.assertGreater(exact_rep.final_terms, 1000)
 
         for pol in (
             TruncationPolicy(threshold=1e-2),
@@ -133,8 +166,14 @@ class TestPropagationPrimitives(unittest.TestCase):
             TruncationPolicy(l2_drop_budget=1e-2),
         ):
             approx_soa, rep = propagate_operator(prog, probe, policy=pol)
+            self.assertGreater(rep.cum_hs_drop, 0.0, pol)
+            self.assertLess(rep.final_terms, exact_rep.final_terms, pol)
             actual_hs_err = (exact_soa - approx_soa).norm_hs() / math.sqrt(2 ** n)
             self.assertLessEqual(actual_hs_err, rep.cum_hs_drop + 1e-12)
+            # Conjugation preserves the operator norm, so the summed Pauli-L1
+            # drops bound the operator-norm (expectation-value) error.
+            diff = to_matrix((exact_soa - approx_soa).to_mv())
+            self.assertLessEqual(float(np.linalg.norm(diff, 2)), rep.cum_l1_drop + 1e-12)
 
 
 class TestVariationalCompression(unittest.TestCase):
@@ -172,6 +211,7 @@ class TestVariationalCompression(unittest.TestCase):
         for p in probes:
             self.assertEqual(int(clifford_grades_soa(p)[0]), 1)
 
+    @unittest.skipUnless(find_spec("scipy") is not None, "needs the research extra (scipy)")
     def test_end_to_end_tfim_compression_beats_trotter(self) -> None:
         n = 4
         J, h, T = 1.0, 1.5, 0.4

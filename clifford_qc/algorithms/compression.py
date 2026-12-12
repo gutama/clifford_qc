@@ -21,10 +21,9 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
 import numpy as np
-from scipy.optimize import minimize
 
 from ..clifford import gamma
-from ..ir import NamedClifford, Parameter, PauliSum, PauliWord, Program, Rotor
+from ..ir import NamedClifford, Parameter, Program, Rotor
 from ..pauli_kernel import label_to_code
 from ..propagation import (
     ObservableLike,
@@ -296,7 +295,7 @@ def compression_loss_and_grad(
 # ---------------------------------------------------------------------------
 
 
-def _bind_program(ansatz: Program, theta: Sequence[float]) -> Program:
+def _bind_program(ansatz: Program, theta: Sequence[float] | np.ndarray) -> Program:
     bindings = ansatz.parameters.bind(list(theta))
     bound = Program(ansatz.n)
     for op in ansatz.ops:
@@ -323,6 +322,11 @@ def compress_program(
     ``ansatz`` under the stage's policy and optimizing via L-BFGS-B with exact
     reverse-mode gradients.
     """
+    from ..capabilities import require
+
+    require("sparse_linalg", feature="clifford_qc.algorithms.compression.compress_program")
+    from scipy.optimize import minimize
+
     if target.n != ansatz.n:
         raise ValueError(f"target has {target.n} qubits, ansatz has {ansatz.n}")
     cfg = config if config is not None else CompressionConfig()
