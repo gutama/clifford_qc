@@ -125,7 +125,10 @@ strictly unbiased and still beats the declared rule about threefold.
 
 These numbers come after the fact, from the declared seeds. They motivate a
 fresh preregistered screen with these combination rules and a held-out
-endpoint. They are not evidence on their own.
+endpoint. They are not evidence on their own. The fresh-seed test is the
+[pooled pilot screen](H2O_POOLED_PILOT.md). It replicated the gain (13.43 mHa
+median selection error against 92.65 mHa uniform, 32/32) and carried it
+through to the held-out endpoint energy (23.34 against 92.46 mHa, 32/32).
 
 ## Contrast screen
 

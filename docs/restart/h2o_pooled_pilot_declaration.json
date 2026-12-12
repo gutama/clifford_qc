@@ -1,0 +1,127 @@
+{
+ "schema": "clifford_qc.h2o_pooled_pilot.declaration.v1",
+ "date": "2026-12-12",
+ "parent": "6e2d0b0e (head of PR #209 after review fixes)",
+ "question": "On the frozen stretched-H2O bank, at 1,000,000 shots per arm, does a two-stage pilot with direction-targeted second-stage allocation and shot-weighted pooling select a better Ritz direction than a uniform pilot, and does the gain carry through to a held-out covariance-aware endpoint energy?",
+ "motivation": "Exploratory, not preregistered re-analysis of the H2O direction pilot on its own seeds (docs/restart/H2O_DIRECTION_PILOT.md): shot-weighted pooling gave median exact direction errors of 12.68 mHa (direction-targeted) and 15.28 mHa (endpoint-targeted) against 92.38 mHa uniform; the second stage alone gave 22.31 and 30.46 mHa. This screen tests those combination rules on fresh seeds and adds the held-out endpoint.",
+ "system": {
+  "id": "h2o_qsci_stretched",
+  "source": "benchmarks/configs/prd_case_finite_shot_bases.json",
+  "exact_bank_root": -74.76424125480018,
+  "settings": 1344,
+  "reference": "Ideal joint multinomial shots from the frozen Hartree-Fock determinant through the compiled graph-state settings of the naive baseline; no readout or gate noise and no calibration stage."
+ },
+ "providers": {
+  "current": {
+   "block_size": 2,
+   "grouping": "sorted_insertion",
+   "method": "graph_state"
+  }
+ },
+ "replicas": 32,
+ "seed_root": 2026121201,
+ "seed_rule": "SeedSequence([seed_root, replica, stream]).generate_state(1, uint64)",
+ "streams": {
+  "stage1": 1,
+  "stage2_uniform": 2,
+  "stage2_endpoint": 3,
+  "stage2_direction": 4,
+  "endpoint_uniform": 5,
+  "endpoint_endpoint_pooled": 6,
+  "endpoint_direction_pooled": 7,
+  "endpoint_direction_stage2": 8
+ },
+ "shots_per_stage": 249984,
+ "endpoint_shots": 500032,
+ "budget": "Every arm spends 1,000,000 shots: the shared first stage (249,984 shots, 186 on each setting), its second stage (249,984) and its endpoint (500,032). The first stage counts once in the physical ledger, so each family draws 3,000,064 physical shots.",
+ "solver": {
+  "tau_s": 1e-10,
+  "max_condition": 1000000000000.0,
+  "norm_floor": 1e-14
+ },
+ "allocation": {
+  "minimum": 2,
+  "range_fraction": 0.25,
+  "gap_floor_Ha": 0.05
+ },
+ "second_stage": {
+  "uniform": "Uniform counts over all 1,344 settings.",
+  "endpoint": "Protected allocation (assigned readings, 25% range protection, 2-shot minimum) to c0*(H-E0 S)c0 and c0*S c0 of the stage-one Ritz solve, amplitude weights [1, 0.1]; settings that touch neither target get the minimum.",
+  "direction": "Protected allocation to the real and imaginary parts of cj*(H-E0 S)c0 for every retained excited stage-one Ritz mode j, amplitude weights 1/sqrt(max(Ej-E0, 0.05 Ha)); settings that touch no target get the minimum."
+ },
+ "arms": {
+  "uniform": {
+   "allocation": "uniform",
+   "combination": "shot_weighted",
+   "role": "Control. Equal stage counts make shot-weighted and equal-weight pooling identical."
+  },
+  "endpoint_pooled": {
+   "allocation": "endpoint",
+   "combination": "shot_weighted",
+   "role": "Descriptive."
+  },
+  "direction_pooled": {
+   "allocation": "direction",
+   "combination": "shot_weighted",
+   "role": "Primary."
+  },
+  "direction_stage2": {
+   "allocation": "direction",
+   "combination": "stage2_only",
+   "role": "Strictly unbiased control: stage one only plans the allocation."
+  }
+ },
+ "combination": "shot_weighted: each Pauli word's +1 counts and shots are summed over both stages and its mean is (2 plus - shots)/shots, where each word is read from its assigned setting, so its shots are that setting's count. stage2_only: the second stage alone. Entries are constants + transform x word means; the pencil gets the raw lowest-Ritz solve (solve_projected with the solver options). The frozen direction is the ground Ritz vector scaled so its pilot denominator c*S c is one; the shift is the pilot ground Ritz value.",
+ "endpoint": "plan_readout_measurement(stage-one moments, (c*(H - a S)c, c*S c), 500,032, split=False, allocation='protected', minimum 2, range_fraction 0.25, delta 0.05, target weights [1, 0.1]); fresh shots on the planned settings; evaluate_readout_plan; the quotient rule of evaluate_readout_endpoint (denominator floor 0.05, z 1.645). This is the current covariance-aware endpoint with assigned coefficients; the overlap split cannot run on this bank (16,811 active words over its 2,048-word cap).",
+ "endpoint_target_weights": [
+  1.0,
+  0.1
+ ],
+ "delta": 0.05,
+ "denominator_floor": 0.05,
+ "z": 1.645,
+ "tolerance_mHa": 1.6,
+ "comparisons": {
+  "primary": [
+   "uniform",
+   "direction_pooled"
+  ],
+  "unbiased_vs_uniform": [
+   "uniform",
+   "direction_stage2"
+  ],
+  "endpoint_vs_uniform": [
+   "uniform",
+   "endpoint_pooled"
+  ],
+  "direction_vs_endpoint": [
+   "endpoint_pooled",
+   "direction_pooled"
+  ],
+  "pooled_vs_stage2": [
+   "direction_stage2",
+   "direction_pooled"
+  ]
+ },
+ "metrics": "Exact values are assessment only. Selection error = exact quotient of the frozen direction minus the exact bank root. Endpoint error = endpoint estimate minus the exact quotient of the same direction. Bank error = endpoint estimate minus the exact bank root. Per arm: directions available, median and 90th-percentile selection error, selections within 1.6 mHa, endpoint statuses, median and 90th-percentile absolute endpoint and bank error, bank errors within 1.6 mHa, estimates below the exact ground energy, coverage of the exact frozen quotient by bounded intervals, median interval width and median delta-method standard error. Every comparison reports wins, losses, ties, the median paired decrease in absolute selection error and in absolute bank error, and a two-sided exact sign test.",
+ "decision": {
+  "alpha": 0.05,
+  "rule": "Two primary tests compare direction_pooled with uniform family by family, each by a two-sided exact sign test in which a missing value loses to an available one: (P1) exact selection error; (P2) absolute held-out bank error, with an unresolved endpoint counted as missing. A test passes only if wins exceed losses and p < 0.05. The outcome is 'adopt' if both pass, 'endpoint_limited' if only P1 passes, and 'not_improved' otherwise. Other comparisons are descriptive.",
+  "next": {
+   "adopt": "Use the direction-targeted, shot-weighted two-stage pilot for H2O in later screens; next, scale toward the extrapolated shots-to-1.6 mHa and add a declared noise model.",
+   "endpoint_limited": "The direction improves but the held-out energy does not; work on endpoint variance before scaling the pilot.",
+   "not_improved": "The exploratory gain does not replicate on fresh seeds; return to the pilot design."
+  }
+ },
+ "extrapolation": "Descriptive only. Pilot shots for a median selection error of 1.6 mHa, assuming selection error falls as 1/pilot shots: 499,968 x median/1.6. Endpoint shots for a median absolute endpoint error of 1.6 mHa, assuming it falls as 1/sqrt(shots): 500,032 x (median/1.6)^2. The stage-one-only and stage-two-uniform-only directions (249,984 shots each) check the 1/N law against the pooled uniform direction.",
+ "audit": "The record keeps each pilot stage's per-word +1 counts, the word list, the word-to-entry transform and constants and each word's assigned setting, so the checker can rebuild every pilot pencil, direction and selection error without a replay. Endpoint histograms are not kept; endpoint means, intervals and covariances are.",
+ "failure_policy": "Report every family. A solver abstention or unresolved endpoint is retained as a miss with its spent shots. Unexpected software failures abort the campaign without a record; no retries, threshold tuning or seed replacement.",
+ "scope": "One geometry and one frozen bank, ideal shots, Hoeffding fixed-direction intervals. No device noise, readout mitigation, ground-state certificate or claim of chemical accuracy.",
+ "pre_declaration_work": "Motivated by the exploratory re-analysis above, which used the H2O direction pilot's seeds. Before this declaration, one plumbing family at the non-declared seed root 777, with 64 shots per setting per stage and 128 per setting at the endpoint, checked the word-to-setting map, runtime and record serialization. No family at the declared seed root or budget was run.",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "threads": 1
+ }
+}

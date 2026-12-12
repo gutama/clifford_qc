@@ -75,6 +75,21 @@
                 "clifford_qc/measurement/calibrated_readout.py", "clifford_qc/subspace/linalg.py"]
     },
     {
+      "commands": [["benchmarks/check_h2o_pooled_pilot.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_h2o_pooled_pilot",
+      "inputs": ["docs/restart/h2o_pooled_pilot_declaration.json",
+                 "docs/restart/h2o_pooled_pilot_results.json.gz",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "max_output_bytes": 16777216,
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*h2o_pooled_pilot*", "docs/restart/*h2o_pooled_pilot*",
+                "benchmarks/configs/prd_case_finite_shot_bases.json",
+                "clifford_qc/measurement/calibrated_readout.py", "clifford_qc/subspace/linalg.py",
+                "clifford_qc/subspace/pencil.py"]
+    },
+    {
       "commands": [["benchmarks/check_auto_sampled_validation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_auto_sampled_validation",
