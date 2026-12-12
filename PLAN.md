@@ -74,7 +74,7 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   fresh seeds at 1,000,000 shots per arm. Shot-weighted, direction-targeted
   pooling lowered median selection error from 92.65 to 13.43 mHa and median
   held-out bank error from 92.46 to 23.34 mHa (32/32 each). Endpoint error
-  (14.32 mHa) is now as large as selection error, and no arm reaches 1.6 mHa.
+  (14.32 mHa) is comparable to selection error. All median bank errors exceed 1.6 mHa.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

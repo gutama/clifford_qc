@@ -30,7 +30,7 @@ pilot direction.
   | `uniform` (control) | uniform | both stages pooled |
   | `endpoint_pooled` | endpoint-targeted | shot-weighted: each word's +1 counts and shots summed over both stages |
   | `direction_pooled` (primary) | direction-targeted | shot-weighted |
-  | `direction_stage2` | direction-targeted | stage two alone: strictly unbiased, stage one only plans |
+  | `direction_stage2` | direction-targeted | stage two alone, with allocation planned in stage one |
 
 - **Endpoint.** Every direction is then measured by the current
   covariance-aware endpoint on 500,032 fresh shots: protected allocation from
@@ -72,22 +72,23 @@ p = 4.7 × 10⁻¹⁰. The declared outcome is **adopt**.
   matches both earlier screens (92.65 mHa here, against 92.38 and 96.98 mHa).
   Shot-weighted targeting gives about 13–14 mHa, close to the exploratory
   12.68–15.28 mHa.
-- **Direction targeting adds nothing over endpoint targeting.** Direction
-  beat endpoint targeting in only 15 of 32 families on selection and 17 of 32
-  on bank error (p = 0.86 for each).
-- **Pooling beats stage two alone on selection, not on the held-out energy.**
+- **We detected no advantage for either targeting rule.** Direction targeting
+  beat endpoint targeting in 15 of 32 families on selection and 17 of 32
+  on bank error (p = 0.86 for each). These descriptive tests do not establish
+  equivalence.
+- **Pooling showed a selection gain in a descriptive comparison.**
   On selection, pooling won in 23 of 32 families (p = 0.020, median gain
   6.08 mHa). On held-out bank error the split was 17 to 15 (p = 0.86).
-  Stage two alone, which is strictly unbiased, still beat uniform in 32/32
+  Stage two alone beat uniform in 32/32
   on selection and 30/32 on bank error.
-- **The endpoint is now the larger error.** For `direction_pooled`, the
+- **The two error components are comparable.** For `direction_pooled`, the
   median endpoint error (14.32 mHa) roughly equals the selection error
   (13.43 mHa). Some estimates fall below the exact ground energy again: 8 of
   32, at most 24.5 mHa below and within 1.1 of their own standard errors.
   The endpoint's own error has a median of +5.1 mHa, signed.
-- **No arm comes close to 1.6 mHa.** The best single selection error is
-  3.09 mHa, and only 2 of 32 held-out energies fall within 1.6 mHa of the
-  bank root.
+- **Every arm's median bank error exceeds 1.6 mHa.** The best single
+  selection error is 3.09 mHa. For `direction_pooled`, 2 of 32 held-out
+  energies fall within 1.6 mHa of the bank root.
 
 ## Scaling
 
@@ -104,9 +105,9 @@ error falls as 1/N and endpoint error as 1/√N, so they are approximate:
 | `direction_pooled` | 4.2 M | 40.0 M |
 | `direction_stage2` | 5.6 M | 76.3 M |
 
-With the pooled targeted pilot, about 4 M pilot shots would bring direction
-selection to the tolerance. The endpoint would then need about 40 M shots
-under the current assigned-coefficient allocation.
+These projections treat each error component separately. A budget of
+4.2 M pilot shots and 40 M endpoint shots offers no guarantee that the
+combined median bank error will reach 1.6 mHa.
 
 ## What follows
 
@@ -114,10 +115,10 @@ The declared next step is to use the direction-targeted, shot-weighted
 two-stage pilot for H2O, scale toward the extrapolated budgets and add a
 declared noise model. Two points from the record sharpen that:
 
-- **Targeting choice.** Endpoint and direction targeting are
-  indistinguishable here. Endpoint targeting is simpler: two targets and no
-  eigengap weights.
-- **Endpoint variance.** The endpoint is now the bottleneck. The overlap
+- **Targeting choice.** The comparison leaves the relative benefit uncertain.
+  Endpoint targeting uses just two targets and requires no eigengap weights.
+- **Endpoint variance.** The projected endpoint budget dominates the
+  pilot budget. The overlap
   coefficient split cannot run on this bank, because 16,811 active words
   exceed its 2,048-word cap. A split that scales to the full bank, or another
   lower-variance endpoint, is the most direct lever before buying tens of
@@ -130,9 +131,12 @@ declared noise model. Two points from the record sharpen that:
 - Ideal unbiased shots.
 - Endpoint intervals are conservative Hoeffding fixed-direction intervals,
   about 0.5 Ha wide, not ground-state certificates.
-- The shot-weighted pilot pools stage one with a stage whose counts depend on
-  stage one. That is harmless for a direction scored by its exact quotient,
-  and the endpoint uses fresh shots.
+- The declaration's “strictly unbiased” description applies to the stage-two
+  word means and the resulting linear pencil entries conditional on stage
+  one. The nonlinear Ritz solve and endpoint ratio can still be biased.
+  Shot-weighted pooling can also bias the entries because stage-two counts
+  depend on stage one. We score each frozen direction by its exact quotient
+  and use fresh shots to estimate that quotient.
 - The extrapolations assume error-scaling laws; they are not measurements.
 
 ## Reproduce
@@ -142,18 +146,26 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   python benchmarks/run_h2o_pooled_pilot.py --execute \
     --registered-commit 4321f48dca1f0e2ac3c8b3de02aa0013790e09ba \
     --output work/h2o-pooled-pilot.json.gz --jobs 2
-python benchmarks/check_h2o_pooled_pilot.py
 ```
 
 Run the producer at `4321f48d` (Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1,
-one thread). The checker:
+one thread). Return to the current checkout to audit the committed record
+or the replay, respectively.
 
-- rebuilds the exact bank from the frozen record and checks the recorded
-  word-to-entry map against exact Hartree–Fock word means;
-- rebuilds every pilot pencil from the tallies, re-solves it, and checks each
-  direction, its scaling and its exact selection error;
-- checks the endpoint ledgers, interval centring, the quotient rule,
-  coverage, the summary, and both primary sign tests independently.
+```bash
+python benchmarks/check_h2o_pooled_pilot.py
+python benchmarks/check_h2o_pooled_pilot.py --result work/h2o-pooled-pilot.json.gz
+```
+
+The checker verifies the declaration digest against the registered commit,
+checks global seed and observation uniqueness and requires integer counts.
+It rebuilds the exact bank and checks the recorded word-to-entry map against
+exact Hartree–Fock word means. It then solves each pilot pencil from the
+tallies and checks the direction, its scaling and its exact selection error.
+
+The audit also checks the endpoint ledgers, interval centring, quotient rule,
+coverage and summary. It independently recounts both primary sign tests and
+checks the resulting decision.
 
 Replaying the registered commit is what regenerates the second-stage
 allocations and the endpoint histograms.

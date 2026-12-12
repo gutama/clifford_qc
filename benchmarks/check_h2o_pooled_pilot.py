@@ -13,6 +13,8 @@ recomputed; replay the registered commit for those.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import math
 from pathlib import Path
 import sys
@@ -67,10 +69,15 @@ def check_direction(recorded, entries, labels, d, S, H, root, layout):
 
 def check(path=RESULT, verbose=True):
     record = campaign.baseline.framework.load_record(path)
-    d = campaign.declaration()
+    raw = (ROOT / campaign.DECL).read_bytes()
+    d = json.loads(raw)
     assert record["schema"] == campaign.SCHEMA and record["declaration"] == d
     source = record["source"]
     assert source["commit"] == SOURCE and source["environment"] == d["environment"]
+    # verify_source checks the recorded digest against Git. Bind the bytes
+    # used for this audit to that same digest, even for a replay file.
+    assert hashlib.sha256(raw).hexdigest() == source["sha256"].get(campaign.DECL), (
+        "declaration differs from registered source")
     verify_source(source)
     S, H, root, ground, hf = exact_bank(d)
     system = record["system"]
@@ -86,6 +93,7 @@ def check(path=RESULT, verbose=True):
     assert T.shape == (len(exact_entries), len(words)) and len(set(words)) == len(words) == 16811
     exact_from_words = constants+T@hf_word_means(words, system["n_qubits"], hf)
     assert np.allclose(exact_from_words, exact_entries, rtol=0, atol=1e-8)
+    assert all(type(i) is int for i in audit["assigned_setting"])
     assigned = np.asarray(audit["assigned_setting"])
     n_settings = d["system"]["settings"]
     assert assigned.shape == (len(words),) and assigned.min() >= 0 and assigned.max() < n_settings
@@ -97,6 +105,7 @@ def check(path=RESULT, verbose=True):
     uniform = [quotient+(i < remainder) for i in range(n_settings)]
 
     def entries(plus, counts):
+        assert all(type(x) is int for x in plus), "non-integer pilot tally"
         shots = np.asarray(counts)[assigned]
         plus = np.asarray(plus)
         assert plus.shape == shots.shape and np.all((plus >= 0) & (plus <= shots))
@@ -104,23 +113,32 @@ def check(path=RESULT, verbose=True):
 
     rows = record["rows"]
     assert [r["replica"] for r in rows] == list(range(d["replicas"]))
-    observations = set()
+    observations, seen_seeds = set(), set()
+
+    def register_observation(identity):
+        assert isinstance(identity, str) and identity and identity not in observations, (
+            "invalid or reused observation")
+        observations.add(identity)
+
     for row in rows:
         seeds = {name: campaign.baseline.seed(d, row["replica"], s) for name, s in d["streams"].items()}
         assert row["seeds"] == seeds and len(set(seeds.values())) == len(seeds)
+        assert seen_seeds.isdisjoint(seeds.values()), "reused seed across families"
+        seen_seeds.update(seeds.values())
+        assert set(row["arms"]) == set(d["arms"])
+        register_observation(row["stage1"]["observation"])
         plus1, shots1 = entries(row["stage1"]["plus"], uniform)
         e1 = constants+T@((2.*plus1-shots1)/shots1)
         check_direction(row["stage1"]["direction"], e1, labels, d, S, H, root, layout)
-        observations.add(row["stage1"]["observation"])
         tallies = {}
         for allocation, stage2 in row["stage2"].items():
             counts = stage2["counts"]
+            assert all(type(x) is int for x in counts), "non-integer stage-two count"
             assert len(counts) == n_settings and sum(counts) == stage and min(counts) >= minimum
             if allocation == "uniform" or stage2["fallback"] is not None:
                 assert counts == uniform
             tallies[allocation] = entries(stage2["plus"], counts)
-            assert stage2["observation"] not in observations
-            observations.add(stage2["observation"])
+            register_observation(stage2["observation"])
         assert set(tallies) == set(d["second_stage"])
         p2, s2 = tallies["uniform"]
         check_direction(row["stage2"]["uniform"]["direction"], constants+T@((2.*p2-s2)/s2),
@@ -133,6 +151,7 @@ def check(path=RESULT, verbose=True):
             found = check_direction(a["direction"], constants+T@((2.*plus-shots)/shots),
                                     labels, d, S, H, root, layout)
             if found is None:
+                assert a["plan"] is None and a["evaluation"] is None
                 assert a["endpoint"] is None and a["total_shots"] == 2*stage
                 continue
             _, q = found
@@ -140,14 +159,14 @@ def check(path=RESULT, verbose=True):
             assert plan["allocation"] == "protected" and plan["prior_seeds"] == [seeds["stage1"]]
             assert plan["prior_observations"] == [row["stage1"]["observation"]] and plan["prior_shots"] == stage
             assert plan["delta"] == d["delta"] and plan["confidence_bound"] == "hoeffding"
+            assert all(type(x) is int for x in plan["counts"]), "non-integer endpoint count"
             assert sum(plan["counts"]) == endpoint_shots and min(plan["counts"]) >= minimum
             assert len(plan["counts"]) <= n_settings and ev["plan_identity"] == plan["identity"]
             check_evaluation(ev, plan["counts"], seeds[f"endpoint_{arm}"], stage)
             check_endpoint(a["endpoint"], ev, a["direction"]["sampled_root"], d)
             assert math.isclose(a["endpoint"]["exact_quotient"], q, rel_tol=0, abs_tol=1e-9)
             assert a["total_shots"] == 2*stage+endpoint_shots == 1_000_000
-            assert ev["observation_identity"] not in observations
-            observations.add(ev["observation_identity"])
+            register_observation(ev["observation_identity"])
             spent += endpoint_shots
         assert row["physical_shots"] == spent
     summary = campaign.summarize(rows, system, d)
@@ -173,6 +192,9 @@ def check(path=RESULT, verbose=True):
     decision = summary["decision"]
     assert decision["selection_passes"] == passed["selection"]
     assert decision["bank_error_passes"] == passed["bank_error"]
+    outcome = ("adopt" if all(passed.values()) else
+               "endpoint_limited" if passed["selection"] else "not_improved")
+    assert decision["outcome"] == outcome and decision["next"] == d["decision"]["next"][outcome]
     if verbose:
         report(summary)
     return summary
@@ -180,7 +202,7 @@ def check(path=RESULT, verbose=True):
 
 def report(s):
     fmt = (lambda x: "—" if x is None else f"{x:.2f}")
-    print("| Arm | Median selection (mHa) | p90 | Median endpoint |error| | Median bank |error| | p90 bank | "
+    print("| Arm | Median selection (mHa) | p90 | Median absolute endpoint error | Median absolute bank error | p90 bank | "
           "Bank within 1.6 | Below ground | Covered | Median width | Median SE |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for arm, a in s["arms"].items():
