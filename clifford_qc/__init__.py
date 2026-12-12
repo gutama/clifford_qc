@@ -32,6 +32,11 @@ from .ir import (
     MeasurementTask, Program, conjugate_pauli_word, clifford_angle_index,
     expectation_value, parameter_shift_gradient, adjoint_gradient,
 )
+from .propagation import (
+    TruncationPolicy, PropagationReport, pauli_weights_soa, clifford_grades_soa,
+    conjugate_named_clifford_soa, conjugate_rotor_soa, truncate_soa,
+    propagate_operator, absorb_cliffords,
+)
 from .qasm3 import to_qasm3
 from .fermion_mapping import FermionEncoding, fermion_encoding
 

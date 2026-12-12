@@ -232,12 +232,12 @@
   "source": {
     "layers": {
       "algorithms": {
-        "lines": 1974,
-        "modules": 10
+        "lines": 2410,
+        "modules": 11
       },
       "backends": {
-        "lines": 2047,
-        "modules": 10
+        "lines": 2723,
+        "modules": 11
       },
       "bridges": {
         "lines": 693,
@@ -272,13 +272,13 @@
         "modules": 62
       },
       "surface": {
-        "lines": 39,
+        "lines": 44,
         "modules": 1
       }
     },
-    "package_lines": 48793,
-    "package_modules": 146,
-    "test_lines": 55373,
-    "test_modules": 226
+    "package_lines": 49910,
+    "package_modules": 148,
+    "test_lines": 55752,
+    "test_modules": 227
   }
 }
