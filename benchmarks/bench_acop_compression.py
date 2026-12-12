@@ -28,7 +28,7 @@ from clifford_qc.propagation import (
     pauli_weights_soa,
     propagate_operator,
 )
-from clifford_qc.soa_kernel import PauliSoA, int_codes_to_array
+from clifford_qc.soa_kernel import PauliSoA, int_codes_to_array, soa_add
 
 
 def exact_statevector_evolve(program: Program, psi0: np.ndarray) -> np.ndarray:
@@ -152,7 +152,8 @@ def bench_tfim(rows: int, cols: int, T: float, L_U: int, L_V: int, schedule: tup
     )
 
 
-def bench_hubbard_12q():
+def bench_hubbard_12q(*, reference_threshold: float = 1e-4):
+    """Compare truncations against a reference with a reported HS error bound."""
     hub = hubbard(6, t=1.0, U=4.0)  # 6-site chain -> 12 qubits
     n = hub.n
     T, steps = 0.25, 3
@@ -174,12 +175,12 @@ def bench_hubbard_12q():
         f"Clifford grade={int(clifford_grades_soa(probe_soa)[0])}"
     )
 
-    ref_pol = TruncationPolicy(threshold=1e-4)
+    ref_pol = TruncationPolicy(threshold=reference_threshold)
     t0 = time.perf_counter()
     ref_soa, ref_rep = propagate_operator(prog, probe_soa, policy=ref_pol)
     t_ref = time.perf_counter() - t0
     print(
-        f"  Reference (tau=1e-4): final={ref_rep.final_terms}, peak={ref_rep.peak_terms}, "
+        f"  Reference (tau={reference_threshold:g}): final={ref_rep.final_terms}, peak={ref_rep.peak_terms}, "
         f"cum_hs_drop={ref_rep.cum_hs_drop:.4e}, time={t_ref:.2f}s"
     )
 
@@ -193,7 +194,7 @@ def bench_hubbard_12q():
         t0 = time.perf_counter()
         got, rep = propagate_operator(prog, probe_soa, policy=pol)
         dt_s = time.perf_counter() - t0
-        err = (ref_soa - got).norm_hs() / math.sqrt(2 ** n)
+        err = soa_add(ref_soa, -got, tol=0.0).norm_hs() / math.sqrt(2 ** n)
         print(
             f"  {name:24s} | peak={rep.peak_terms:5d} | final={rep.final_terms:5d} | "
             f"HS err vs ref={err:.4e} | cum_drop={rep.cum_hs_drop:.4e} | time={dt_s:.2f}s"

@@ -232,11 +232,11 @@
   "source": {
     "layers": {
       "algorithms": {
-        "lines": 2404,
+        "lines": 2410,
         "modules": 11
       },
       "backends": {
-        "lines": 2710,
+        "lines": 2723,
         "modules": 11
       },
       "bridges": {
@@ -276,9 +276,9 @@
         "modules": 1
       }
     },
-    "package_lines": 49891,
+    "package_lines": 49910,
     "package_modules": 148,
-    "test_lines": 55643,
+    "test_lines": 55752,
     "test_modules": 227
   }
 }

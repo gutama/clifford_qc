@@ -17,16 +17,21 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 - **Truncated Heisenberg operator propagation and variational circuit
   compression.** `propagate_operator(program, observable, policy=)` carries a
   `PauliSoA`, `PauliSum`, `MV` or `PauliWord` backward through a `Program`;
-  named Cliffords and Clifford-angle rotors map Pauli words one to one.
+  named Cliffords and exact quarter turns map Pauli words one to one.
+  By default propagation retains every nonzero coefficient. An explicit
+  `tol` applies after merging terms and contributes to both error bounds.
   `TruncationPolicy` composes a coefficient threshold, Pauli weight,
   Jordan-Wigner Clifford grade, a per-step L2 drop budget and a top-K cap;
   `PropagationReport.cum_hs_drop` bounds the normalized Hilbert-Schmidt error
   of the truncated operator and `cum_l1_drop` its operator-norm error.
   `absorb_cliffords` splits a program into a Clifford prefix and a
-  non-Clifford rotor suffix with the same unitary. `compress_program` fits a
+  non-Clifford rotor suffix with the same unitary by default. A positive
+  `snap_tol` opts into approximate angle rounding. `compress_program` fits a
   parameterized ansatz to a deeper target by matching propagated probes
   (`local_pauli_probes`, `majorana_probes`) with reverse-mode gradients and a
-  coarse-to-fine truncation schedule; `benchmarks/bench_acop_compression.py`
+  coarse-to-fine truncation schedule. Gradients hold projection decisions
+  fixed and retain the full tangent at Clifford angles, including zero.
+  `benchmarks/bench_acop_compression.py`
   runs 12- and 16-qubit 2D TFIM and a 12-qubit Hubbard probe.
 
 - **Certified robust coefficient splits and a hybrid validation weight.**

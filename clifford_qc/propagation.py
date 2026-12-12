@@ -32,11 +32,9 @@ from .ir import (
     PauliWord,
     Program,
     Rotor,
-    clifford_angle_index,
 )
 from .multivector import MV
 from .soa_kernel import (
-    TOL,
     PauliSoA,
     _PHASE4_C,
     _canonical_complex,
@@ -164,6 +162,9 @@ def clifford_grades_soa(soa: PauliSoA) -> np.ndarray:
 class TruncationPolicy:
     """Adaptive truncation rules applied after each non-Clifford rotor step.
 
+    The default retains every nonzero coefficient. An explicit ``tol`` drops
+    magnitudes at or below the cutoff after merging, with both norms charged
+    to the report. ``threshold`` drops magnitudes strictly below the cutoff.
     All active criteria are composed: structural filters (``threshold``,
     ``max_weight``, ``max_grade``) run first, followed by adaptive
     ``l2_drop_budget`` (per-step HS norm drop cap, smallest terms first) and
@@ -175,7 +176,7 @@ class TruncationPolicy:
     max_grade: int | None = None
     max_terms: int | None = None
     l2_drop_budget: float | None = None
-    tol: float = TOL
+    tol: float = 0.0
 
     def __post_init__(self) -> None:
         if self.threshold < 0.0:
@@ -194,7 +195,8 @@ class TruncationPolicy:
     @property
     def is_exact(self) -> bool:
         return (
-            self.threshold == 0.0
+            self.tol == 0.0
+            and self.threshold == 0.0
             and self.max_weight is None
             and self.max_grade is None
             and self.max_terms is None
@@ -370,12 +372,31 @@ def _commute_and_product_multiword(
     return anti_mask, prod, i_phase
 
 
+def _quarter_turns(theta: float, snap_tol: float = 0.0) -> int | None:
+    """Recognize k*pi/2 by reconstructing the angle, even if division rounds.
+
+    Only explicit frame snapping may approximate a nearby rotation. Keep k
+    unreduced so absorption can distinguish I from the global phase -I.
+    """
+    unit = math.pi / 2
+    k = round(theta / unit)
+    return k if abs(theta - k * unit) <= snap_tol * unit else None
+
+
+def _rotor_trig(theta: float) -> tuple[float, float]:
+    """Cosine and sine with exact signed permutations at quarter turns."""
+    k = _quarter_turns(theta)
+    if k is None:
+        return math.cos(theta), math.sin(theta)
+    return ((1., 0.), (0., 1.), (-1., 0.), (0., -1.))[k % 4]
+
+
 def conjugate_rotor_soa(
     soa: PauliSoA,
     q_code: int,
     theta: float,
     *,
-    tol: float = TOL,
+    tol: float = 0.0,
 ) -> PauliSoA:
     """Compute ``R_Q(theta)^dag O R_Q(theta)`` directly on ``PauliSoA``.
 
@@ -385,9 +406,8 @@ def conjugate_rotor_soa(
     """
     if soa.codes.shape[0] == 0:
         return soa
-    c = math.cos(theta)
-    s = math.sin(theta)
-    if abs(s) <= 1e-14 and c > 0.0:
+    c, s = _rotor_trig(theta)
+    if s == 0.0 and c > 0.0:
         return soa
 
     if soa.is_multiword:
@@ -403,7 +423,7 @@ def conjugate_rotor_soa(
         return soa
 
     # Zero-branching Clifford fast paths
-    if abs(s) <= 1e-14:
+    if s == 0.0:
         # theta = pi (mod 2*pi): flip sign on anticommuting terms
         new_coeffs = soa.coeffs.copy()
         new_coeffs[anti_mask] *= -1.0
@@ -411,7 +431,7 @@ def conjugate_rotor_soa(
             soa.n, soa.codes.copy(), _canonical_complex(new_coeffs), tol=0.0, is_sorted_unique=True
         )
 
-    if abs(c) <= 1e-14:
+    if c == 0.0:
         # theta = +/- pi/2: bijection, replace anticommuting codes with Q*P
         new_codes = soa.codes.copy()
         new_coeffs = soa.coeffs.copy()
@@ -460,7 +480,7 @@ def truncate_soa(
         return soa, 0.0, 0.0
 
     mags = np.abs(soa.coeffs)
-    keep = np.ones(t, dtype=np.bool_)
+    keep = mags > policy.tol
 
     if policy.threshold > 0.0:
         keep &= mags >= policy.threshold
@@ -469,13 +489,10 @@ def truncate_soa(
     if policy.max_grade is not None:
         keep &= clifford_grades_soa(soa) <= policy.max_grade
 
-    dropped_mask = ~keep
-    dropped_sq = float(np.sum(mags[dropped_mask] ** 2))
-    dropped_l1 = float(np.sum(mags[dropped_mask]))
-
     surv_idx = np.flatnonzero(keep)
 
     if policy.l2_drop_budget is not None and surv_idx.size > 0:
+        dropped_sq = float(np.sum(mags[~keep] ** 2))
         budget_sq = policy.l2_drop_budget * policy.l2_drop_budget
         if dropped_sq < budget_sq:
             order = np.argsort(mags[surv_idx], kind="quicksort")
@@ -484,17 +501,11 @@ def truncate_soa(
             cum_sq = dropped_sq + np.cumsum(sorted_sq)
             n_extra_drop = int(np.searchsorted(cum_sq, budget_sq, side="right"))
             if n_extra_drop > 0:
-                extra_drop_idx = sorted_idx[:n_extra_drop]
-                dropped_sq += float(np.sum(sorted_sq[:n_extra_drop]))
-                dropped_l1 += float(np.sum(mags[extra_drop_idx]))
                 surv_idx = np.sort(sorted_idx[n_extra_drop:])
 
     if policy.max_terms is not None and surv_idx.size > policy.max_terms:
         order_desc = np.argsort(mags[surv_idx], kind="quicksort")[::-1]
         sorted_idx = surv_idx[order_desc]
-        drop_tail = sorted_idx[policy.max_terms:]
-        dropped_sq += float(np.sum(mags[drop_tail] ** 2))
-        dropped_l1 += float(np.sum(mags[drop_tail]))
         surv_idx = np.sort(sorted_idx[:policy.max_terms])
 
     if surv_idx.size == t:
@@ -507,7 +518,12 @@ def truncate_soa(
         tol=0.0,
         is_sorted_unique=True,
     )
-    return truncated, math.sqrt(dropped_sq), dropped_l1
+    # Account once for the union of all cuts. hypot avoids squaring away
+    # a very small but nonzero discarded coefficient.
+    keep.fill(False)
+    keep[surv_idx] = True
+    dropped = mags[~keep]
+    return truncated, np.hypot.reduce(dropped, keepdims=True).item(), float(np.sum(dropped))
 
 
 # ---------------------------------------------------------------------------
@@ -521,10 +537,29 @@ def _as_soa(obs: ObservableLike) -> PauliSoA:
     if isinstance(obs, PauliWord):
         return PauliSoA(obs.n, int_codes_to_array(obs.n, [obs.code]), np.array([1.0 + 0j]))
     if isinstance(obs, PauliSum):
-        return PauliSoA.from_terms(obs.n, obs.terms)
+        return PauliSoA.from_terms(obs.n, obs.terms, tol=0.0)
     if isinstance(obs, MV):
-        return PauliSoA.from_mv(obs)
+        return PauliSoA.from_mv(obs, tol=0.0)
     raise TypeError(f"unsupported observable type {type(obs).__name__}")
+
+
+def _propagate_step(
+    cur: PauliSoA,
+    op: NamedClifford | Rotor,
+    bindings: Mapping[str, float],
+    policy: TruncationPolicy,
+) -> tuple[PauliSoA, bool, float, float]:
+    """One shared Heisenberg step, returning operator, Clifford flag and drops."""
+    if isinstance(op, NamedClifford):
+        return conjugate_named_clifford_soa(cur, op), True, 0.0, 0.0
+    theta = op.resolved_angle(bindings)
+    # Reduce duplicate codes before cutting any term. Otherwise the report
+    # misses loss introduced by the lower-level coefficient tolerance.
+    rotated = conjugate_rotor_soa(cur, op.word.code, theta, tol=0.0)
+    if _quarter_turns(theta) is not None:
+        return rotated, True, 0.0, 0.0
+    result, hs, l1 = truncate_soa(rotated, policy)
+    return result, False, hs, l1
 
 
 def propagate_operator(
@@ -553,20 +588,13 @@ def propagate_operator(
     cum_l1_drop = 0.0
 
     for op in reversed(program.ops):
-        if isinstance(op, NamedClifford):
-            cur = conjugate_named_clifford_soa(cur, op, adjoint=True)
+        cur, is_clif, d_hs, d_l1 = _propagate_step(cur, op, bindings, pol)
+        if is_clif:
             clifford_steps += 1
         else:
-            theta = op.resolved_angle(bindings)
-            is_clif = clifford_angle_index(theta) is not None
-            cur = conjugate_rotor_soa(cur, op.word.code, theta, tol=pol.tol)
-            if is_clif:
-                clifford_steps += 1
-            else:
-                non_clifford_steps += 1
-                cur, d_hs, d_l1 = truncate_soa(cur, pol)
-                cum_hs_drop += d_hs
-                cum_l1_drop += d_l1
+            non_clifford_steps += 1
+        cum_hs_drop += d_hs
+        cum_l1_drop += d_l1
         if cur.codes.shape[0] > peak_terms:
             peak_terms = cur.codes.shape[0]
 
@@ -584,36 +612,22 @@ def absorb_cliffords(
     program: Program,
     values: Sequence[float] | Mapping[str, float] | None = None,
     *,
-    snap_tol: float = 1e-9,
+    snap_tol: float = 0.0,
 ) -> tuple[Program, Program]:
     """Push all Clifford operations to the front of ``program`` with zero branching.
 
-    Splits ``U = op_L ... op_1`` into ``U = U_rotors @ U_clifford`` by
-    accumulating every :class:`NamedClifford` gate and every Clifford-angle
-    :class:`Rotor` (``theta = k * pi / 2`` within ``snap_tol``) into
-    ``clifford_prefix`` and conjugating each later non-Clifford rotor
-    generator ``P -> C P C^dag`` (equivalently ``R_P(t) C = C R_{C^dag P C}(t)``,
-    here pushing Cliffords to the *start* of execution so
-    ``combined = Program(n, clifford_prefix.ops + rotor_suffix.ops)`` has the
-    exact same unitary as ``program``).
-
-    Returns ``(clifford_prefix, rotor_suffix)``.
+    Returns ``(prefix, suffix)`` with ``U = U_suffix @ U_prefix``. By default
+    only exact quarter turns are absorbed. A positive ``snap_tol`` explicitly
+    permits rounding angles within that many quarter turns of an integer,
+    so the factorization then represents the snapped program.
     """
+    if not math.isfinite(snap_tol) or snap_tol < 0:
+        raise ValueError("snap_tol must be finite and non-negative")
     n = program.n
     bindings = program.parameters.bind(values) if len(program.parameters) else {}
 
-    # Walk from end (leftmost in unitary product) to start (rightmost) so that
-    # when pushing Cliffords to the start (rightmost):
-    #   R_P(theta) * C = C * R_{C^dag P C}(theta)  ->Wait: in list order [C, R'],
-    #   unitary is R' * C. We want [C_all, R_1', ..., R_m'], whose unitary is
-    #   R_m' ... R_1' C_all!
-    # Therefore, if we push Cliffords to the START (rightmost in matrix product):
-    #   C * R_P(theta) = R_{C P C^dag}(theta) * C
-    # In list order: [R_P(theta), C] -> unitary C R_P(theta) = R_{C P C^dag}(theta) C
-    # -> list order [C, R_{C P C^dag}(theta)]!
-    # So walking from the END of program.ops backward, accumulate C_after (all
-    # Cliffords that appear AFTER the current op in list order) and conjugate
-    # each non-Clifford rotor generator by C_after: P -> C_after P C_after^dag!
+    # In reverse list order, C is the frame after each rotor. Moving it
+    # earlier in execution uses C R_P(theta) = R_{C P C^dag}(theta) C.
     clifford_ops_rev: list[NamedClifford | Rotor] = []
     rotor_ops_rev: list[Rotor] = []
 
@@ -622,11 +636,10 @@ def absorb_cliffords(
             clifford_ops_rev.append(op)
         else:
             theta = op.resolved_angle(bindings)
-            k_idx = clifford_angle_index(theta, tol=snap_tol)
-            if k_idx is not None:
-                k_exact = round(theta / (math.pi / 2.0))
+            k_exact = _quarter_turns(theta, snap_tol)
+            if k_exact is not None:
                 if k_exact % 8 != 0:
-                    clifford_ops_rev.append(Rotor(op.word, k_exact * (math.pi / 2.0)))
+                    clifford_ops_rev.append(Rotor(op.word, (k_exact % 8) * (math.pi / 2.0)))
                 continue
             # Conjugate P by C_after: C_after P C_after^dag.
             # C_after in list order is reversed(clifford_ops_rev), so in unitary

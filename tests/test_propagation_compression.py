@@ -175,8 +175,117 @@ class TestPropagationPrimitives(unittest.TestCase):
             diff = to_matrix((exact_soa - approx_soa).to_mv())
             self.assertLessEqual(float(np.linalg.norm(diff, 2)), rep.cum_l1_drop + 1e-12)
 
+    def test_tolerance_pruning_is_charged_after_reduction(self) -> None:
+        for n in (1, 33):
+            prefix = "I" * (n - 1)
+            prog = Program(n).rotor(prefix + "Z", 0.4)
+            probe = PauliWord.from_label(prefix + "X", n)
+            policy = TruncationPolicy(tol=0.5)
+            self.assertFalse(policy.is_exact)
+            result, report = propagate_operator(prog, probe, policy=policy)
+            self.assertEqual(result.to_labels(), {prefix + "X": math.cos(0.4)})
+            # X -> cos(theta) X - sin(theta) Y.  Both norms of discarded Y
+            # equal |sin(theta)|, independently of the number of qubits.
+            self.assertAlmostEqual(report.cum_hs_drop, math.sin(0.4))
+            self.assertAlmostEqual(report.cum_l1_drop, math.sin(0.4))
+
+        # Two distinct contributions to X each fall below tol individually.
+        # They add to one, so cutting before merging would erase the signal.
+        pair = PauliSum.from_labels({"X": math.cos(0.7), "Y": math.sin(0.7)})
+        merged, _ = propagate_operator(Program(1).rotor("Z", 0.7), pair,
+                                       policy=TruncationPolicy(tol=0.6))
+        self.assertAlmostEqual(merged.to_labels()["X"].real, 1.0)
+
+    def test_exact_default_retains_small_coefficients(self) -> None:
+        tiny = 2e-13
+        pair = PauliSum.from_labels({"Z": tiny, "X": 1.0})
+        exact, report = propagate_operator(Program(1).rotor("Z", tiny), pair)
+        self.assertEqual(report.final_terms, 3)
+        self.assertEqual(report.cum_hs_drop, 0.)
+        np.testing.assert_allclose(exact.coeffs, [1., -tiny, tiny], rtol=1e-14, atol=0.)
+
+    def test_large_quarter_turns_and_global_phase(self) -> None:
+        probe = PauliWord.from_label("X", 1)
+        for k in (60, 61, 62, 63, -61, -62):
+            angle = k * (math.pi / 2)
+            rotor = Program(1).rotor("Z", angle)
+            got, report = propagate_operator(rotor, probe)
+            self.assertEqual(report.clifford_steps, 1)
+            self.assertEqual(got.to_labels(), ({"X": 1}, {"Y": -1}, {"X": -1}, {"Y": 1})[k % 4])
+            prog = Program(1).rotor("X", 0.3).rotor("Z", angle)
+            prefix, suffix = absorb_cliffords(prog)
+            combined = Program(1, prefix.ops + suffix.ops)
+            np.testing.assert_allclose(to_matrix(combined.unitary()), to_matrix(prog.unitary()),
+                                       rtol=0, atol=1e-13)
+
+    def test_near_clifford_angles_obey_policy_and_require_opt_in_snapping(self) -> None:
+        for theta in (1e-10, 1e-15, 1e-200, math.pi / 2 + 1e-10):
+            prog = Program(1).rotor("Z", theta)
+            probe = PauliWord.from_label("X", 1)
+            _, exact = propagate_operator(prog, probe)
+            self.assertEqual(exact.final_terms, 2)
+            _, limited = propagate_operator(prog, probe, policy=TruncationPolicy(max_terms=1))
+            self.assertEqual(limited.non_clifford_steps, 1)
+            self.assertEqual(limited.final_terms, 1)
+            self.assertEqual(limited.cum_hs_drop, min(abs(math.sin(theta)), abs(math.cos(theta))))
+            self.assertEqual(len(absorb_cliffords(prog)[1].ops), 1)
+            self.assertEqual(len(absorb_cliffords(prog, snap_tol=1e-9)[1].ops), 0)
+
 
 class TestVariationalCompression(unittest.TestCase):
+    def test_zero_and_quarter_turn_tangents(self) -> None:
+        ansatz = Program(1).rotor("Z", Parameter("a"))
+        target = Program(1).rotor("Z", 0.4)
+        probes = local_pauli_probes(1)
+        targets = [propagate_operator(target, p)[0] for p in probes]
+        for theta in (0., math.pi / 2, -math.pi, 60 * (math.pi / 2)):
+            _, grad, _ = compression_loss_and_grad(ansatz, [theta], probes, targets)
+            self.assertAlmostEqual(grad[0], 2 * math.sin(theta - 0.4) / 3, places=12)
+            h = 1e-6
+            high, low = (compression_loss_and_grad(ansatz, [t], probes, targets)[0]
+                         for t in (theta + h, theta - h))
+            self.assertAlmostEqual(grad[0], (high - low) / (2 * h), places=7)
+
+    def test_tolerance_does_not_cut_reverse_pass_coefficients(self) -> None:
+        # Both forward branches exceed tol. Each cotangent carries a 1/3
+        # probe weight, so applying tol a second time would erase the gradient.
+        ansatz = Program(1).rotor("Z", 0.35).rotor("Z", Parameter("a"))
+        probes = local_pauli_probes(1)
+        _, grad, _ = compression_loss_and_grad(
+            ansatz, [0.4], probes, probes, policy=TruncationPolicy(tol=0.36))
+        self.assertAlmostEqual(grad[0], 2 * math.sin(0.75) / 3, places=12)
+
+    def test_cancellation_preserves_derivative_through_non_clifford_steps(self) -> None:
+        # Coefficients cancel exactly at theta=0.3. The Y tangent survives.
+        ansatz = Program(1).rotor("Z", -0.3).rotor("Z", Parameter("a"))
+        probes = [PauliWord.from_label("X", 1)]
+        targets = [PauliWord.from_label("Y", 1)]
+        for policy in (TruncationPolicy(), TruncationPolicy(max_weight=1),
+                       TruncationPolicy(max_terms=2)):
+            _, grad, _ = compression_loss_and_grad(ansatz, [0.3], probes, targets, policy=policy)
+            self.assertAlmostEqual(grad[0], 1., places=12)
+
+    @unittest.skipUnless(find_spec("scipy") is not None, "needs the research extra (scipy)")
+    def test_default_zero_initialization_learns_single_rotation(self) -> None:
+        target = Program(1).rotor("Z", 0.4)
+        ansatz = Program(1).rotor("Z", Parameter("a"))
+        result = compress_program(target, ansatz)
+        self.assertLess(result.loss, 1e-10)
+        self.assertAlmostEqual(result.parameters[0], 0.4, places=6)
+
+    def test_clifford_rotor_uses_same_policy_for_target_and_ansatz(self) -> None:
+        policy = TruncationPolicy(max_weight=1)
+        target = Program(2).rotor("ZZ", math.pi / 2)
+        ansatz = Program(2).rotor("ZZ", Parameter("a"))
+        probe = PauliWord.from_label("XI", 2)
+        transformed, report = propagate_operator(target, probe, policy=policy)
+        self.assertEqual(transformed.to_labels(), {"YZ": -1})
+        loss, grad, peak = compression_loss_and_grad(
+            ansatz, [math.pi / 2], [probe], [transformed], policy=policy)
+        self.assertEqual(loss, 0.)
+        self.assertEqual(grad[0], 0.)
+        self.assertEqual(peak, report.peak_terms)
+
     def test_backprop_gradient_matches_finite_differences(self) -> None:
         n = 4
         ansatz = Program(n)

@@ -31,6 +31,8 @@ from ..propagation import (
     _as_soa,
     _commute_and_product_multiword,
     _commute_and_product_single,
+    _propagate_step,
+    _rotor_trig,
     conjugate_named_clifford_soa,
     conjugate_rotor_soa,
     propagate_operator,
@@ -174,21 +176,20 @@ def _rotor_grad_dot(
     if not bool(np.any(anti_mask)):
         return 0.0
 
-    c = math.cos(theta)
-    s = math.sin(theta)
+    c, s = _rotor_trig(theta)
     anti_codes = prev_soa.codes[anti_mask]
     anti_coeffs = prev_soa.coeffs[anti_mask]
 
     # Term 1: -sin(theta) * prev_anti (already sorted unique!)
     term1 = 0.0
-    if abs(s) > 1e-15:
+    if s != 0.0:
         vc, vp = _intersect_sorted(cot_soa.codes, cot_soa.coeffs, anti_codes, anti_coeffs)
         if vc.size:
             term1 = float((-s) * np.vdot(vc, vp).real)
 
     # Term 2: cos(theta) * (i * Q * prev_anti)
     term2 = 0.0
-    if abs(c) > 1e-15:
+    if c != 0.0:
         if prev_soa.is_multiword:
             order = np.argsort(_multiword_sort_key(prod_codes), kind="quicksort")
         else:
@@ -213,8 +214,9 @@ def compression_loss_and_grad(
     """Evaluate operator-matching loss and exact reverse-mode gradient.
 
     Returns ``(loss, grad, peak_terms)`` where ``grad`` has length
-    ``len(ansatz.parameters)`` and matches the finite-difference derivative of
-    the truncated forward pass.
+    ``len(ansatz.parameters)``. The derivative holds truncation decisions
+    fixed. A Clifford step uses the full rotor tangent even when a coefficient
+    vanishes. Hard cutoffs can make the loss nonsmooth at policy changes.
     """
     n_params = len(ansatz.parameters)
     th = np.asarray(theta, dtype=float)
@@ -225,6 +227,7 @@ def compression_loss_and_grad(
 
     pol = policy if policy is not None else TruncationPolicy()
     param_index = {name: i for i, name in enumerate(ansatz.parameters.names)}
+    bindings = ansatz.parameters.bind(th.tolist())
     ops = ansatz.ops
     L = len(ops)
     m = len(probes)
@@ -239,22 +242,15 @@ def compression_loss_and_grad(
 
         # Forward pass (Heisenberg backward through ansatz.ops): record trajectory
         traj: list[PauliSoA] = [B_init]
-        cur = B_init
-        for step_idx in range(L - 1, -1, -1):
-            op = ops[step_idx]
-            if isinstance(op, NamedClifford):
-                cur = conjugate_named_clifford_soa(cur, op, adjoint=True)
-            else:
-                ang = (
-                    float(th[param_index[op.angle.name]])
-                    if isinstance(op.angle, Parameter)
-                    else float(op.angle)
-                )
-                cur = conjugate_rotor_soa(cur, op.word.code, ang, tol=pol.tol)
-                cur, _, _ = truncate_soa(cur, pol)
+        if B_init.n != ansatz.n or B_target.n != ansatz.n:
+            raise ValueError("probe and target widths must match the ansatz")
+        clifford_steps: list[bool] = []
+        peak_terms = max(peak_terms, len(B_init.coeffs))
+        for op in reversed(ops):
+            cur, is_clifford, _, _ = _propagate_step(traj[-1], op, bindings, pol)
             traj.append(cur)
-            if cur.codes.shape[0] > peak_terms:
-                peak_terms = int(cur.codes.shape[0])
+            clifford_steps.append(is_clifford)
+            peak_terms = max(peak_terms, len(cur.coeffs))
 
         O_final = traj[-1]
         overlap = float(soa_hs_product(O_final, B_target).real)
@@ -277,7 +273,17 @@ def compression_loss_and_grad(
             if isinstance(op, NamedClifford):
                 cot = conjugate_named_clifford_soa(cot, op, adjoint=False)
             else:
-                cot = _mask_soa_to_support(cot, post_soa.codes)
+                # A zero primal coefficient can have a nonzero derivative.
+                # Project only when the forward policy actually imposes a
+                # projection. Structural masks act on the cotangent itself.
+                if not clifford_steps[rev_pos] and not pol.is_exact:
+                    if (pol.threshold > 0 or pol.tol > 0 or
+                            (pol.max_terms is not None and len(post_soa.coeffs) >= pol.max_terms) or
+                            (pol.l2_drop_budget is not None and pol.l2_drop_budget > 0)):
+                        cot = _mask_soa_to_support(cot, post_soa.codes)
+                    elif pol.max_weight is not None or pol.max_grade is not None:
+                        cot, _, _ = truncate_soa(cot, TruncationPolicy(
+                            max_weight=pol.max_weight, max_grade=pol.max_grade))
                 if isinstance(op.angle, Parameter):
                     p_idx = param_index[op.angle.name]
                     ang = float(th[p_idx])
@@ -285,7 +291,7 @@ def compression_loss_and_grad(
                 else:
                     ang = float(op.angle)
                 # Transpose of R_Q(ang)^dag (.) R_Q(ang) is R_Q(-ang)^dag (.) R_Q(-ang)
-                cot = conjugate_rotor_soa(cot, op.word.code, -ang, tol=pol.tol)
+                cot = conjugate_rotor_soa(cot, op.word.code, -ang, tol=0.0)
 
     return total_loss, total_grad, peak_terms
 
