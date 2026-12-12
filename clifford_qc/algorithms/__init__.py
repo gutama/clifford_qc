@@ -1,4 +1,4 @@
-"""Algorithm layer: optimizers, pools, fixed-depth VQE, and ADAPT-VQE."""
+"""Algorithm layer: optimizers, pools, fixed-depth VQE, ADAPT-VQE, and circuit compression."""
 
 from .optimize import OptimizeResult, minimize_energy
 from .exchange import ExchangeOperator, exchange_pools, exchange_energy_gradient, run_exchange_adapt
@@ -20,6 +20,10 @@ from .adapt_selectors import (
     AdaptSelectorProtocol, ConfidenceSelectionProtocol,
     PopulationSelectionProtocol, RandomSelectionProtocol,
 )
+from .compression import (
+    CompressionConfig, CompressionResult, local_pauli_probes, majorana_probes,
+    compression_loss_and_grad, compress_program,
+)
 
 __all__ = [
     "OptimizeResult", "minimize_energy",
@@ -36,4 +40,6 @@ __all__ = [
     "RandomSelector", "FastInspiredSelector", "AdaptSelectorProtocol",
     "ConfidenceSelectionProtocol", "PopulationSelectionProtocol",
     "RandomSelectionProtocol", "ansatz_program", "run_adapt",
+    "CompressionConfig", "CompressionResult", "local_pauli_probes",
+    "majorana_probes", "compression_loss_and_grad", "compress_program",
 ]
