@@ -120,7 +120,7 @@ KERNEL_MODULES = (
     "matrix.py", "selection.py",
 )
 IR_MODULES = ("ir.py", "qasm3.py", "fermion_mapping.py", "pool_operator.py")
-REFERENCE_MODULES = ("reference_states.py", "sampled_reference.py")
+REFERENCE_MODULES = ("reference_states.py", "sampled_reference.py", "propagation.py")
 EVIDENCE_MODULES = ("verify.py", "reproducibility.py", "record_environment.py",
                     "capabilities.py", "evidence.py")
 ORCHESTRATION_MODULES = ("workflows.py", "prepared.py", "pipeline.py")

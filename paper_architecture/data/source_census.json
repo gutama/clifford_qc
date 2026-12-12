@@ -231,12 +231,12 @@
   "source": {
     "layers": {
       "algorithms": {
-        "lines": 1974,
-        "modules": 10
+        "lines": 2404,
+        "modules": 11
       },
       "backends": {
-        "lines": 2047,
-        "modules": 10
+        "lines": 2710,
+        "modules": 11
       },
       "bridges": {
         "lines": 693,
@@ -271,13 +271,13 @@
         "modules": 62
       },
       "surface": {
-        "lines": 39,
+        "lines": 44,
         "modules": 1
       }
     },
-    "package_lines": 48793,
-    "package_modules": 146,
-    "test_lines": 55297,
-    "test_modules": 225
+    "package_lines": 49891,
+    "package_modules": 148,
+    "test_lines": 55567,
+    "test_modules": 226
   }
 }

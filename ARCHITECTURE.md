@@ -69,9 +69,9 @@ providing another runtime implementation.
 | Algebra | `multivector.py`, `pauli_kernel.py`, `pauli.py`, `clifford.py`, `fermion.py`, `gates.py`, `states.py`, `channels.py` | Sparse operators, products, states, evolution, and fermionic conventions |
 | Program representation | `ir.py`, `qasm3.py`, `fermion_mapping.py`, `pool_operator.py` | Pauli sums, shared named candidates, rotor programs, parameters, serialization, export, and encodings |
 | Models | `models/` | Hamiltonians, reference programs, sector metadata, orbital bases, and observables |
-| Execution | `backends/`, `dense_reference.py`, `sparse.py`, `pauli_action.py` | Exact, sampled, stabilizer, dense, sparse, and sector calculations |
+| Execution | `backends/`, `dense_reference.py`, `sparse.py`, `pauli_action.py`, `propagation.py` | Exact, sampled, stabilizer, dense, sparse, and sector calculations; truncated Heisenberg operator propagation |
 | Measurement | `measurement/` | Grouping, readout compilation, caches, functionals, covariance, allocation, confidence, and device cost |
-| Algorithms | `algorithms/` | VQE, ADAPT-VQE, optimizers, candidate pools, and initialization |
+| Algorithms | `algorithms/` | VQE, ADAPT-VQE, optimizers, candidate pools, initialization, and variational circuit compression |
 | Subspaces | `subspace/` | Projection, adaptive growth, sampled determinants, classical controls, hybrids, response, restrictions, second moments for true Ritz residuals and folded-spectrum roots, and the fragment-solver callback an external embedding loop calls |
 | Orchestration | `workflows.py`, `prepared.py`, `pipeline.py` | Opt-in provider workflow, scoped costs and evidence export; reusable preparation/solve/validation |
 | Interoperability | `bridges/` | Explicit optional adapters for external quantum software |
