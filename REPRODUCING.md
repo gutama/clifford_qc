@@ -339,6 +339,16 @@ The structural audit rebuilds the exact bank from the frozen determinant data,
 resolves the retained measured pencils, and checks the seeds, allocation counts,
 direction errors, and reported decision against the record.
 
+The exploratory combination re-analysis is not preregistered. It re-draws the
+same families, checks every stage entry vector and allocation against the
+record, and writes `docs/restart/h2o_direction_pilot_pooling_exploratory.json`:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/explore_h2o_direction_pilot_pooling.py --jobs 2 \
+    --output docs/restart/h2o_direction_pilot_pooling_exploratory.json
+```
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source

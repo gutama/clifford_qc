@@ -76,3 +76,63 @@ The structural audit independently rebuilds the exact bank from the frozen
 determinants and verifies recorded seeds, counts, normalized directions,
 exact-quotient errors, and summary results. Full shot replay uses the producer
 at the execution commit.
+
+## Limitation of the declared combination
+
+The protected arms concentrate the second stage. In the median family,
+647 (endpoint) and 639 (direction) of the 1,344 settings received the 2-shot
+minimum in stage two, and about 1,000 received fewer than the 186 shots each
+setting had in stage one. The busiest setting received 44,025 and 27,852
+shots. With the declared fixed weights of ½ and ½, a word read only from a
+2-shot setting has variance ¼(σ²/186 + σ²/2), about 46 times the pooled
+uniform value, and no setting can do better than half the pooled uniform
+variance. The preregistered comparison therefore measures each allocation
+together with this combination rule, which discards most of what the
+allocation gains.
+
+The declaration chose equal weights so that stage one's weight would not
+depend on its own outcomes. That property matters for an unbiased energy
+estimate. This pilot's output is a direction scored by its exact quotient,
+so any bias from outcome-dependent pooling would already appear in the
+score.
+
+## Exploratory re-analysis (not preregistered)
+
+[`explore_h2o_direction_pilot_pooling.py`](../../benchmarks/explore_h2o_direction_pilot_pooling.py)
+re-draws every family from its recorded seeds. It confirms that each stage's
+entry vector and each second-stage allocation match the record exactly, then
+rebuilds each arm's pilot pencil two further ways on the same draws. The
+*shot-weighted* rule pools each word over both stages (total +1 counts over
+total shots). The *stage-two-only* rule uses the second stage alone, so stage
+one serves only for planning. Each pencil gets the same raw lowest-Ritz solve
+and exact scoring. Per-family values are in
+[`h2o_direction_pilot_pooling_exploratory.json`](h2o_direction_pilot_pooling_exploratory.json).
+
+| Second-stage allocation | Combination | Median (mHa) | 90th percentile (mHa) | Better than pooled uniform | Sign-test p |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Endpoint-targeted | equal ½/½ (declared) | 71.67 | 168.28 | 21/32 | 0.110 |
+| Endpoint-targeted | shot-weighted | 15.28 | 21.39 | 32/32 | 4.7 × 10⁻¹⁰ |
+| Endpoint-targeted | stage two only | 30.46 | 61.53 | 27/32 | 1.1 × 10⁻⁴ |
+| Direction-targeted | equal ½/½ (declared) | 69.87 | 159.45 | 22/32 | 0.050 |
+| Direction-targeted | shot-weighted | 12.68 | 47.28 | 32/32 | 4.7 × 10⁻¹⁰ |
+| Direction-targeted | stage two only | 22.31 | 59.12 | 30/32 | 2.5 × 10⁻⁷ |
+
+Pooled uniform is 92.38 mHa under every rule, because its two stages have
+equal counts. No rebuilt direction reaches 1.6 mHa; the best is 4.93 mHa. Under
+shot-weighting, direction targeting beats endpoint targeting in 17 of 32
+families (p = 0.86), so the two remain unresolved. Stage two alone is
+strictly unbiased and still beats the declared rule about threefold.
+
+These numbers come after the fact, from the declared seeds. They motivate a
+fresh preregistered screen with these combination rules and a held-out
+endpoint. They are not evidence on their own.
+
+## Contrast screen
+
+The half-pilot portfolio meets the declared contrast criterion (12 of 32
+families). Its exact-oracle median, the best of three candidates chosen with
+the exact answer and no validation cost, is 67.77 mHa. That is no better than
+direction targeting under the declared rule (69.87 mHa), and the oracle beats
+that arm in only 13 of 32 families. It is far worse than either targeted
+allocation with shot-weighted pooling. A contrast screen among uniform
+half-pilots is therefore not the next priority.

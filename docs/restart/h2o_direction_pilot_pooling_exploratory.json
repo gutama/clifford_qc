@@ -1,0 +1,675 @@
+{
+ "preregistered": false,
+ "record": "docs/restart/h2o_direction_pilot_results.json.gz",
+ "rows": [
+  {
+   "direction": {
+    "equal": 40.22107180658452,
+    "shot_weighted": 19.91742185215628,
+    "stage2_only": 18.23842676057552
+   },
+   "endpoint": {
+    "equal": 23.77975663767984,
+    "shot_weighted": 7.800611907740063,
+    "stage2_only": 28.559921422328216
+   },
+   "replica": 0,
+   "uniform": {
+    "equal": 53.83868957515858,
+    "shot_weighted": 53.83868957514437,
+    "stage2_only": 119.55275765740225
+   }
+  },
+  {
+   "direction": {
+    "equal": 219.1430240028467,
+    "shot_weighted": 8.624415396539575,
+    "stage2_only": 9.198435883831735
+   },
+   "endpoint": {
+    "equal": 244.45231316727245,
+    "shot_weighted": 17.871674326059406,
+    "stage2_only": 61.91938303437894
+   },
+   "replica": 1,
+   "uniform": {
+    "equal": 337.5415118206746,
+    "shot_weighted": 337.54151182063197,
+    "stage2_only": 287.00200301472023
+   }
+  },
+  {
+   "direction": {
+    "equal": 111.18985800361258,
+    "shot_weighted": 16.243966020468292,
+    "stage2_only": 54.85689395318616
+   },
+   "endpoint": {
+    "equal": 115.41551990146104,
+    "shot_weighted": 7.205819187063867,
+    "stage2_only": 24.157121034008355
+   },
+   "replica": 2,
+   "uniform": {
+    "equal": 121.79146937633334,
+    "shot_weighted": 121.79146937626228,
+    "stage2_only": 131.9872176991339
+   }
+  },
+  {
+   "direction": {
+    "equal": 50.08697375858162,
+    "shot_weighted": 11.466465515496793,
+    "stage2_only": 26.753824931745385
+   },
+   "endpoint": {
+    "equal": 55.500229033057735,
+    "shot_weighted": 19.468250270378462,
+    "stage2_only": 81.15280691018256
+   },
+   "replica": 3,
+   "uniform": {
+    "equal": 80.3817354484977,
+    "shot_weighted": 80.38173544848348,
+    "stage2_only": 64.84708318131993
+   }
+  },
+  {
+   "direction": {
+    "equal": 55.664218503636675,
+    "shot_weighted": 6.82310614527637,
+    "stage2_only": 10.479565164217775
+   },
+   "endpoint": {
+    "equal": 74.04381860824572,
+    "shot_weighted": 18.98629569855359,
+    "stage2_only": 35.24540346384697
+   },
+   "replica": 4,
+   "uniform": {
+    "equal": 42.24729645780201,
+    "shot_weighted": 42.2472964577878,
+    "stage2_only": 160.14821334651685
+   }
+  },
+  {
+   "direction": {
+    "equal": 123.62151844321545,
+    "shot_weighted": 16.786498224817592,
+    "stage2_only": 29.930888476954465
+   },
+   "endpoint": {
+    "equal": 134.0864762403413,
+    "shot_weighted": 13.78483130129382,
+    "stage2_only": 28.9797883223315
+   },
+   "replica": 5,
+   "uniform": {
+    "equal": 145.91612986463076,
+    "shot_weighted": 145.91612986463076,
+    "stage2_only": 144.79626023369008
+   }
+  },
+  {
+   "direction": {
+    "equal": 152.00280291352897,
+    "shot_weighted": 47.9628139511874,
+    "stage2_only": 37.27929544382391
+   },
+   "endpoint": {
+    "equal": 163.0353966249345,
+    "shot_weighted": 17.16218577878692,
+    "stage2_only": 50.866170582025916
+   },
+   "replica": 6,
+   "uniform": {
+    "equal": 158.65009514094197,
+    "shot_weighted": 158.65009514094197,
+    "stage2_only": 343.8553563510425
+   }
+  },
+  {
+   "direction": {
+    "equal": 42.54165997916459,
+    "shot_weighted": 6.768471024969358,
+    "stage2_only": 12.945484479345737
+   },
+   "endpoint": {
+    "equal": 37.86732981357943,
+    "shot_weighted": 11.999170914251067,
+    "stage2_only": 34.70811975984134
+   },
+   "replica": 7,
+   "uniform": {
+    "equal": 68.6449019920019,
+    "shot_weighted": 68.6449019920019,
+    "stage2_only": 242.35328727817773
+   }
+  },
+  {
+   "direction": {
+    "equal": 70.50047641142498,
+    "shot_weighted": 40.47495563547443,
+    "stage2_only": 57.03375992254678
+   },
+   "endpoint": {
+    "equal": 109.35168889550084,
+    "shot_weighted": 11.841779857746815,
+    "stage2_only": 23.43147051608696
+   },
+   "replica": 8,
+   "uniform": {
+    "equal": 99.85025478866305,
+    "shot_weighted": 99.85025478869147,
+    "stage2_only": 137.84393389722993
+   }
+  },
+  {
+   "direction": {
+    "equal": 120.28591239923969,
+    "shot_weighted": 40.26139041029353,
+    "stage2_only": 46.350232125220714
+   },
+   "endpoint": {
+    "equal": 70.07737293189109,
+    "shot_weighted": 16.16399124523582,
+    "stage2_only": 95.99792907015114
+   },
+   "replica": 9,
+   "uniform": {
+    "equal": 62.03252041952112,
+    "shot_weighted": 62.03252041954954,
+    "stage2_only": 31.49030766820715
+   }
+  },
+  {
+   "direction": {
+    "equal": 40.80131990936309,
+    "shot_weighted": 4.934933462493518,
+    "stage2_only": 12.394480613153291
+   },
+   "endpoint": {
+    "equal": 73.26110457863422,
+    "shot_weighted": 24.564496921499313,
+    "stage2_only": 36.38969289985994
+   },
+   "replica": 10,
+   "uniform": {
+    "equal": 63.569116959683925,
+    "shot_weighted": 63.569116959669714,
+    "stage2_only": 85.43691363355777
+   }
+  },
+  {
+   "direction": {
+    "equal": 56.47624399814788,
+    "shot_weighted": 39.439296705594984,
+    "stage2_only": 59.34963539621663
+   },
+   "endpoint": {
+    "equal": 61.65740238888873,
+    "shot_weighted": 19.81699133609993,
+    "stage2_only": 58.051354633178676
+   },
+   "replica": 11,
+   "uniform": {
+    "equal": 49.45264737561672,
+    "shot_weighted": 49.45264737563093,
+    "stage2_only": 294.664666143305
+   }
+  },
+  {
+   "direction": {
+    "equal": 108.95513596227602,
+    "shot_weighted": 41.11956398230632,
+    "stage2_only": 42.72404531231189
+   },
+   "endpoint": {
+    "equal": 97.74834559304679,
+    "shot_weighted": 17.506924333190454,
+    "stage2_only": 31.357198623211957
+   },
+   "replica": 12,
+   "uniform": {
+    "equal": 149.83466962294756,
+    "shot_weighted": 149.83466962294756,
+    "stage2_only": 313.47086192660356
+   }
+  },
+  {
+   "direction": {
+    "equal": 127.76638427264686,
+    "shot_weighted": 88.30249540072543,
+    "stage2_only": 89.46813709100354
+   },
+   "endpoint": {
+    "equal": 111.0661112898157,
+    "shot_weighted": 15.802612785705605,
+    "stage2_only": 23.64404032674372
+   },
+   "replica": 13,
+   "uniform": {
+    "equal": 118.8708824704463,
+    "shot_weighted": 118.87088247040367,
+    "stage2_only": 180.15896829571432
+   }
+  },
+  {
+   "direction": {
+    "equal": 54.119797882123066,
+    "shot_weighted": 9.283163790314575,
+    "stage2_only": 20.574607820677215
+   },
+   "endpoint": {
+    "equal": 66.30472561694489,
+    "shot_weighted": 11.06647704799002,
+    "stage2_only": 34.65317249637678
+   },
+   "replica": 14,
+   "uniform": {
+    "equal": 101.9112119256107,
+    "shot_weighted": 101.91121192565333,
+    "stage2_only": 108.51558802549732
+   }
+  },
+  {
+   "direction": {
+    "equal": 160.27197633131607,
+    "shot_weighted": 22.161327055925995,
+    "stage2_only": 33.61377489595441
+   },
+   "endpoint": {
+    "equal": 168.86574906749274,
+    "shot_weighted": 8.700950032206833,
+    "stage2_only": 12.287217844871634
+   },
+   "replica": 15,
+   "uniform": {
+    "equal": 173.7010036183051,
+    "shot_weighted": 173.7010036183051,
+    "stage2_only": 140.8926917906399
+   }
+  },
+  {
+   "direction": {
+    "equal": 39.030989837243624,
+    "shot_weighted": 39.521960512288956,
+    "stage2_only": 45.0609660570791
+   },
+   "endpoint": {
+    "equal": 21.43288798693277,
+    "shot_weighted": 15.811946196137683,
+    "stage2_only": 25.67754095926489
+   },
+   "replica": 16,
+   "uniform": {
+    "equal": 216.59803187336024,
+    "shot_weighted": 216.59803187337445,
+    "stage2_only": 365.86605713600306
+   }
+  },
+  {
+   "direction": {
+    "equal": 69.24744822936191,
+    "shot_weighted": 6.678708217307872,
+    "stage2_only": 13.351801256803242
+   },
+   "endpoint": {
+    "equal": 54.0012822890219,
+    "shot_weighted": 25.261477121617304,
+    "stage2_only": 44.77310650251809
+   },
+   "replica": 17,
+   "uniform": {
+    "equal": 122.9247087577221,
+    "shot_weighted": 122.92470875775052,
+    "stage2_only": 160.0053915770019
+   }
+  },
+  {
+   "direction": {
+    "equal": 17.371234252024692,
+    "shot_weighted": 6.36928203751097,
+    "stage2_only": 12.798316086161776
+   },
+   "endpoint": {
+    "equal": 24.44403683328744,
+    "shot_weighted": 9.0370203731851,
+    "stage2_only": 20.910947093511822
+   },
+   "replica": 18,
+   "uniform": {
+    "equal": 66.90237600277271,
+    "shot_weighted": 66.90237600277271,
+    "stage2_only": 125.07098662614169
+   }
+  },
+  {
+   "direction": {
+    "equal": 40.26124508543205,
+    "shot_weighted": 8.744944148304512,
+    "stage2_only": 12.283249832137244
+   },
+   "endpoint": {
+    "equal": 45.059325766828806,
+    "shot_weighted": 9.736407982558148,
+    "stage2_only": 35.38508469534918
+   },
+   "replica": 19,
+   "uniform": {
+    "equal": 84.9114090994334,
+    "shot_weighted": 84.91140909947603,
+    "stage2_only": 57.00213079167327
+   }
+  },
+  {
+   "direction": {
+    "equal": 102.65981859024009,
+    "shot_weighted": 13.046672979569962,
+    "stage2_only": 31.486971712865852
+   },
+   "endpoint": {
+    "equal": 103.02287461213666,
+    "shot_weighted": 16.29184827079655,
+    "stage2_only": 44.70070733866294
+   },
+   "replica": 20,
+   "uniform": {
+    "equal": 135.06535610002857,
+    "shot_weighted": 135.06535610001436,
+    "stage2_only": 280.7466346813783
+   }
+  },
+  {
+   "direction": {
+    "equal": 33.991962833368916,
+    "shot_weighted": 13.149136403669104,
+    "stage2_only": 16.90038982761166
+   },
+   "endpoint": {
+    "equal": 22.691051109248406,
+    "shot_weighted": 12.064022300094734,
+    "stage2_only": 21.867738593087438
+   },
+   "replica": 21,
+   "uniform": {
+    "equal": 48.33415694841392,
+    "shot_weighted": 48.33415694841392,
+    "stage2_only": 68.17027504438045
+   }
+  },
+  {
+   "direction": {
+    "equal": 53.33485239361835,
+    "shot_weighted": 6.5136768074722795,
+    "stage2_only": 4.321150170355281
+   },
+   "endpoint": {
+    "equal": 46.09729308813826,
+    "shot_weighted": 14.41854180004043,
+    "stage2_only": 14.09412185950032
+   },
+   "replica": 22,
+   "uniform": {
+    "equal": 49.629974348789574,
+    "shot_weighted": 49.629974348803785,
+    "stage2_only": 150.30124673829448
+   }
+  },
+  {
+   "direction": {
+    "equal": 73.50239314337159,
+    "shot_weighted": 12.289868970228213,
+    "stage2_only": 24.047786940471383
+   },
+   "endpoint": {
+    "equal": 60.02390284000114,
+    "shot_weighted": 21.560603475720086,
+    "stage2_only": 78.73659028805946
+   },
+   "replica": 23,
+   "uniform": {
+    "equal": 58.55169312467012,
+    "shot_weighted": 58.55169312465591,
+    "stage2_only": 176.73564585888357
+   }
+  },
+  {
+   "direction": {
+    "equal": 84.73868125368256,
+    "shot_weighted": 12.31237848055855,
+    "stage2_only": 8.061400771822491
+   },
+   "endpoint": {
+    "equal": 94.41160609610222,
+    "shot_weighted": 18.59241718426574,
+    "stage2_only": 28.773068285659065
+   },
+   "replica": 24,
+   "uniform": {
+    "equal": 136.2251802142822,
+    "shot_weighted": 136.22518021425378,
+    "stage2_only": 96.19406571732725
+   }
+  },
+  {
+   "direction": {
+    "equal": 47.51037242861855,
+    "shot_weighted": 9.422630810391297,
+    "stage2_only": 15.771217469904286
+   },
+   "endpoint": {
+    "equal": 58.03484716278717,
+    "shot_weighted": 16.050140538155233,
+    "stage2_only": 57.66869110927075
+   },
+   "replica": 25,
+   "uniform": {
+    "equal": 244.30188390958563,
+    "shot_weighted": 244.30188390937246,
+    "stage2_only": 203.3138298509698
+   }
+  },
+  {
+   "direction": {
+    "equal": 109.9438358142919,
+    "shot_weighted": 10.79583965847064,
+    "stage2_only": 11.338648339602742
+   },
+   "endpoint": {
+    "equal": 98.5050977201638,
+    "shot_weighted": 8.161553873605953,
+    "stage2_only": 29.562437626651672
+   },
+   "replica": 26,
+   "uniform": {
+    "equal": 83.81768102410092,
+    "shot_weighted": 83.81768102410092,
+    "stage2_only": 29.650101295615627
+   }
+  },
+  {
+   "direction": {
+    "equal": 190.17873800510188,
+    "shot_weighted": 83.37465162053093,
+    "stage2_only": 86.7495346474243
+   },
+   "endpoint": {
+    "equal": 203.04927528530925,
+    "shot_weighted": 10.5968357785855,
+    "stage2_only": 16.63556528636434
+   },
+   "replica": 27,
+   "uniform": {
+    "equal": 160.89780137960474,
+    "shot_weighted": 160.89780137959053,
+    "stage2_only": 66.60432554690487
+   }
+  },
+  {
+   "direction": {
+    "equal": 48.78932481736342,
+    "shot_weighted": 20.70226205671588,
+    "stage2_only": 56.75108961811759
+   },
+   "endpoint": {
+    "equal": 62.9942154068317,
+    "shot_weighted": 30.96624813291271,
+    "stage2_only": 45.63625367507029
+   },
+   "replica": 28,
+   "uniform": {
+    "equal": 32.6880072706075,
+    "shot_weighted": 32.6880072706075,
+    "stage2_only": 194.40137827227488
+   }
+  },
+  {
+   "direction": {
+    "equal": 84.27868546770867,
+    "shot_weighted": 12.101740677877615,
+    "stage2_only": 10.757531080088256
+   },
+   "endpoint": {
+    "equal": 83.0489547609119,
+    "shot_weighted": 14.75184361902393,
+    "stage2_only": 15.145500781827081
+   },
+   "replica": 29,
+   "uniform": {
+    "equal": 50.85529935365685,
+    "shot_weighted": 50.85529935367106,
+    "stage2_only": 62.71489064332059
+   }
+  },
+  {
+   "direction": {
+    "equal": 41.255444604985314,
+    "shot_weighted": 5.347043039208188,
+    "stage2_only": 12.535553928842091
+   },
+   "endpoint": {
+    "equal": 31.811507955410434,
+    "shot_weighted": 6.837437158395687,
+    "stage2_only": 6.380427876010231
+   },
+   "replica": 30,
+   "uniform": {
+    "equal": 42.469437142571564,
+    "shot_weighted": 42.469437142557354,
+    "stage2_only": 23.391981126977157
+   }
+  },
+  {
+   "direction": {
+    "equal": 168.58646641256314,
+    "shot_weighted": 112.6806492438277,
+    "stage2_only": 116.00443582413789
+   },
+   "endpoint": {
+    "equal": 169.14318031510334,
+    "shot_weighted": 6.7469610921193635,
+    "stage2_only": 16.618029709036364
+   },
+   "replica": 31,
+   "uniform": {
+    "equal": 201.50887855503186,
+    "shot_weighted": 201.50887855506028,
+    "stage2_only": 165.31612742451784
+   }
+  }
+ ],
+ "schema": "clifford_qc.h2o_direction_pilot_pooling.exploratory.v1",
+ "summary": [
+  {
+   "arm": "uniform",
+   "losses": 0,
+   "median_mHa": 92.38083194404823,
+   "p90_mHa": 198.72809106135924,
+   "rule": "equal",
+   "sign_test_p": null,
+   "wins_vs_pooled_uniform": 0,
+   "within_1p6": 0
+  },
+  {
+   "arm": "uniform",
+   "losses": 10,
+   "median_mHa": 92.38083194408375,
+   "p90_mHa": 198.72809106138482,
+   "rule": "shot_weighted",
+   "sign_test_p": 0.6776394844055176,
+   "wins_vs_pooled_uniform": 13,
+   "within_1p6": 0
+  },
+  {
+   "arm": "uniform",
+   "losses": 20,
+   "median_mHa": 142.844476012165,
+   "p90_mHa": 293.8983998304465,
+   "rule": "stage2_only",
+   "sign_test_p": 0.21532714972272515,
+   "wins_vs_pooled_uniform": 12,
+   "within_1p6": 0
+  },
+  {
+   "arm": "endpoint",
+   "losses": 11,
+   "median_mHa": 71.66923875526265,
+   "p90_mHa": 168.28271382323692,
+   "rule": "equal",
+   "sign_test_p": 0.11018416518345475,
+   "wins_vs_pooled_uniform": 21,
+   "within_1p6": 0
+  },
+  {
+   "arm": "endpoint",
+   "losses": 0,
+   "median_mHa": 15.277228202364768,
+   "p90_mHa": 21.386242261758074,
+   "rule": "shot_weighted",
+   "sign_test_p": 4.656612873077393e-10,
+   "wins_vs_pooled_uniform": 32,
+   "within_1p6": 0
+  },
+  {
+   "arm": "endpoint",
+   "losses": 5,
+   "median_mHa": 30.459818124931815,
+   "p90_mHa": 61.53258019425892,
+   "rule": "stage2_only",
+   "sign_test_p": 0.00011307420209050179,
+   "wins_vs_pooled_uniform": 27,
+   "within_1p6": 0
+  },
+  {
+   "arm": "direction",
+   "losses": 10,
+   "median_mHa": 69.87396232039345,
+   "p90_mHa": 159.4450589895374,
+   "rule": "equal",
+   "sign_test_p": 0.050102459732443094,
+   "wins_vs_pooled_uniform": 22,
+   "within_1p6": 0
+  },
+  {
+   "arm": "direction",
+   "losses": 0,
+   "median_mHa": 12.679525730064256,
+   "p90_mHa": 47.278488954299306,
+   "rule": "shot_weighted",
+   "sign_test_p": 4.656612873077393e-10,
+   "wins_vs_pooled_uniform": 32,
+   "within_1p6": 0
+  },
+  {
+   "arm": "direction",
+   "losses": 2,
+   "median_mHa": 22.3111973805743,
+   "p90_mHa": 59.11804784884965,
+   "rule": "stage2_only",
+   "sign_test_p": 2.4633482098579407e-07,
+   "wins_vs_pooled_uniform": 30,
+   "within_1p6": 0
+  }
+ ]
+}
