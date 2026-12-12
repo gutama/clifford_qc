@@ -349,6 +349,31 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     --output docs/restart/h2o_direction_pilot_pooling_exploratory.json
 ```
 
+## Stretched-H2O pooled two-stage pilot
+
+See [H2O_POOLED_PILOT](docs/restart/H2O_POOLED_PILOT.md). Registered,
+result-free source `4321f48dca1f0e2ac3c8b3de02aa0013790e09ba`, Python 3.13.18,
+NumPy 2.5.3, SciPy 1.18.1, one numerical thread. Thirty-two families compare a
+uniform pilot with endpoint- and direction-targeted two-stage pilots (pooled
+or stage two alone), each followed by the covariance-aware endpoint at
+1,000,000 shots per arm; the record is
+`docs/restart/h2o_pooled_pilot_results.json.gz`.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_h2o_pooled_pilot.py --execute \
+    --registered-commit 4321f48dca1f0e2ac3c8b3de02aa0013790e09ba \
+    --output work/h2o-pooled-pilot.json.gz --jobs 2
+```
+
+Run the producer at the registered commit. The structural audit rebuilds
+every pilot direction from the recorded per-word tallies; pass `--result`
+to audit a replay file:
+
+```bash
+python benchmarks/check_h2o_pooled_pilot.py
+```
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source
