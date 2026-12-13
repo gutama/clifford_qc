@@ -394,7 +394,8 @@ checker and packager are in the results revision.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
-python -m benchmarks.run_h2o_pooled_contrast --execute --dest work/pooled/run
+export PYTHONPATH=.
+python benchmarks/run_h2o_pooled_contrast.py --execute --dest work/pooled/run
 python benchmarks/check_h2o_pooled_contrast.py --assemble work/pooled/run --record work/pooled/replay.json.gz
 python benchmarks/check_h2o_pooled_contrast.py --record work/pooled/replay.json.gz
 ```
