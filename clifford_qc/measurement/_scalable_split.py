@@ -305,72 +305,124 @@ def solve_scalable_covariance_split(
             offset += size
 
         def matvec(vec: np.ndarray) -> np.ndarray:
-            for (qi, oi), (a, b) in zip(active_blocks, slices, strict=True):
-                buf[a:b] = qi @ vec[oi]
-            out = np.bincount(flat_oi, weights=buf, minlength=n_ov).astype(float, copy=False)
+            if vec.ndim == 1:
+                for (qi, oi), (a, b) in zip(active_blocks, slices, strict=True):
+                    buf[a:b] = qi @ vec[oi]
+                out = np.bincount(flat_oi, weights=buf, minlength=n_ov).astype(float, copy=False)
+                if has_shared:
+                    out -= t_mat @ (k_inv_t_t @ vec)
+                return out
+            ncols = vec.shape[1]
+            out2 = np.zeros((n_ov, ncols), dtype=float)
+            for (qi, oi) in active_blocks:
+                out2[oi, :] += qi @ vec[oi, :]
             if has_shared:
-                out -= t_mat @ (k_inv_t_t @ vec)
-            return out
+                out2 -= t_mat @ (k_inv_t_t @ vec)
+            return out2
 
     lam = np.zeros((n_ov, n_targets), dtype=float)
-    iterations_list: list[int] = []
-    rel_residuals: list[float] = []
-    all_converged = True
+    iterations_list = [0] * n_targets
+    rel_residuals = [0.0] * n_targets
+    converged_flags = [False] * n_targets
 
+    b_norms = np.linalg.norm(c_tilde, axis=0)
+    c_scales = np.maximum(1.0, np.max(np.abs(rhs), axis=0)) if n_words else np.ones(n_targets)
+    active_cols = [col for col in range(n_targets) if b_norms[col] > 0.0]
     for col in range(n_targets):
-        b_vec = c_tilde[:, col]
-        b_norm = float(np.linalg.norm(b_vec))
-        c_scale = max(1.0, float(np.max(np.abs(rhs[:, col])))) if n_words else 1.0
-        if b_norm == 0.0:
-            iterations_list.append(0)
-            rel_residuals.append(0.0)
-            continue
-        x_vec = np.zeros(n_ov, dtype=float)
-        r_vec = b_vec.copy()
-        z_vec = inv_diag * r_vec
-        p_vec = z_vec.copy()
-        rz = float(r_vec @ z_vec)
-        converged = False
-        it_done = 0
+        if b_norms[col] == 0.0:
+            converged_flags[col] = True
+
+    if active_cols:
+        act = np.array(active_cols, dtype=int)
+        b_act = c_tilde[:, act]
+        x_act = np.zeros_like(b_act)
+        r_act = b_act.copy()
+        z_act = inv_diag[:, None] * r_act
+        p_act = z_act.copy()
+        rz = np.sum(r_act * z_act, axis=0)
+        still = np.ones(len(act), dtype=bool)
+
         for step in range(1, max_iterations + 1):
-            it_done = step
-            ap = matvec(p_vec)
-            p_ap = float(p_vec @ ap)
-            if not math.isfinite(p_ap) or p_ap <= 0.0:
+            live_pos = np.flatnonzero(still)
+            if not len(live_pos):
                 break
-            alpha = rz / p_ap
-            if not math.isfinite(alpha):
+            p_live = p_act[:, live_pos]
+            ap_live = matvec(p_live)
+            p_ap = np.sum(p_live * ap_live, axis=0)
+            valid = np.isfinite(p_ap) & (p_ap > 0.0)
+            if not np.any(valid):
                 break
-            x_vec += alpha * p_vec
-            if step % _REFRESH_INTERVAL == 0:
-                r_vec = b_vec - matvec(x_vec)
-            else:
-                r_vec -= alpha * ap
-            r_norm = float(np.linalg.norm(r_vec))
-            max_r = float(np.max(np.abs(r_vec)))
-            if r_norm <= tol * b_norm and max_r <= max(1e-12, tol * c_scale):
-                # Recompute exact residual to rule out recursive floating-point drift.
-                r_vec = b_vec - matvec(x_vec)
-                r_norm = float(np.linalg.norm(r_vec))
-                max_r = float(np.max(np.abs(r_vec)))
-                if r_norm <= tol * b_norm and max_r <= max(1e-12, tol * c_scale):
-                    converged = True
+            if not np.all(valid):
+                still[live_pos[~valid]] = False
+                live_pos = live_pos[valid]
+                p_live = p_live[:, valid]
+                ap_live = ap_live[:, valid]
+                p_ap = p_ap[valid]
+
+            alpha = rz[live_pos] / p_ap
+            fin = np.isfinite(alpha)
+            if not np.all(fin):
+                still[live_pos[~fin]] = False
+                live_pos = live_pos[fin]
+                if not len(live_pos):
                     break
-            z_vec = inv_diag * r_vec
-            rz_new = float(r_vec @ z_vec)
-            if not math.isfinite(rz_new) or rz == 0.0:
+                p_live = p_live[:, fin]
+                ap_live = ap_live[:, fin]
+                alpha = alpha[fin]
+
+            x_act[:, live_pos] += p_live * alpha[None, :]
+            if step % _REFRESH_INTERVAL == 0:
+                r_act[:, live_pos] = b_act[:, live_pos] - matvec(x_act[:, live_pos])
+            else:
+                r_act[:, live_pos] -= ap_live * alpha[None, :]
+
+            for pos in live_pos:
+                iterations_list[act[pos]] = step
+
+            r_norms = np.linalg.norm(r_act[:, live_pos], axis=0)
+            max_rs = np.max(np.abs(r_act[:, live_pos]), axis=0)
+            tols_abs = np.maximum(1e-12, tol * c_scales[act[live_pos]])
+            maybe = (r_norms <= tol * b_norms[act[live_pos]]) & (max_rs <= tols_abs)
+            if np.any(maybe):
+                chk_pos = live_pos[maybe]
+                r_chk = b_act[:, chk_pos] - matvec(x_act[:, chk_pos])
+                r_act[:, chk_pos] = r_chk
+                r_chk_norms = np.linalg.norm(r_chk, axis=0)
+                max_chk = np.max(np.abs(r_chk), axis=0)
+                tols_chk = np.maximum(1e-12, tol * c_scales[act[chk_pos]])
+                done = (r_chk_norms <= tol * b_norms[act[chk_pos]]) & (max_chk <= tols_chk)
+                for pos, ok in zip(chk_pos, done, strict=True):
+                    if ok:
+                        converged_flags[act[pos]] = True
+                        still[pos] = False
+
+            rem_pos = np.flatnonzero(still)
+            if not len(rem_pos):
                 break
-            p_vec = z_vec + (rz_new / rz) * p_vec
-            rz = rz_new
-        r_final = b_vec - matvec(x_vec)
-        rel_res = float(np.linalg.norm(r_final)) / b_norm
-        max_final = float(np.max(np.abs(r_final)))
-        if not converged and rel_res <= tol and max_final <= max(1e-12, tol * c_scale):
-            converged = True
-        lam[:, col] = x_vec
-        iterations_list.append(it_done)
-        rel_residuals.append(rel_res)
-        all_converged = all_converged and converged
+            z_rem = inv_diag[:, None] * r_act[:, rem_pos]
+            rz_new = np.sum(r_act[:, rem_pos] * z_rem, axis=0)
+            good = np.isfinite(rz_new) & (rz[rem_pos] != 0.0)
+            if not np.all(good):
+                still[rem_pos[~good]] = False
+                rem_pos = rem_pos[good]
+                z_rem = z_rem[:, good]
+                rz_new = rz_new[good]
+            if len(rem_pos):
+                beta = rz_new / rz[rem_pos]
+                p_act[:, rem_pos] = z_rem + p_act[:, rem_pos] * beta[None, :]
+                rz[rem_pos] = rz_new
+
+        r_final = b_act - matvec(x_act)
+        for idx_pos, col_idx in enumerate(act):
+            c_id = int(col_idx)
+            rel_res = float(np.linalg.norm(r_final[:, idx_pos])) / float(b_norms[c_id])
+            max_final = float(np.max(np.abs(r_final[:, idx_pos])))
+            if not converged_flags[c_id] and rel_res <= tol and max_final <= max(1e-12, tol * c_scales[c_id]):
+                converged_flags[c_id] = True
+            lam[:, c_id] = x_act[:, idx_pos]
+            rel_residuals[c_id] = rel_res
+
+    all_converged = all(converged_flags)
 
     z_sol = (k_inv_z0 + k_inv_t_t @ lam) if has_shared else np.zeros((0, 0), dtype=float)
 

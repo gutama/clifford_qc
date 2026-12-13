@@ -217,18 +217,33 @@ def _scores(group,setting,cal,codes=None):
     values=np.empty((len(outcomes),len(codes)))
     jac=np.zeros((len(codes),2*n))
     widths=np.zeros(len(codes)); bias=np.zeros(len(codes))
-    for j,code in enumerate(codes):
-        sign,positions=setting.readouts[code]
-        places=list(positions)
-        values[:,j]=sign*np.prod(phi[:,places],axis=1)
-        # Width of a nonempty parity score is at most 2*max absolute.
-        widths[j]=2*np.prod(maxabs[places]) if places else 0.
-        if cal is not None:
-            bias[j]=np.prod(1+eps[places])-1
-            for q in places:
-                other=sign*np.prod(phi[:,[p for p in places if p!=q]],axis=1)
-                jac[j,q]=counts@(other*(phi[:,q]+1)/determinant[q])/N
-                jac[j,n+q]=counts@(other*(phi[:,q]-1)/determinant[q])/N
+    if cal is None and n<=64 and hasattr(np,"bitwise_count") and len(codes) and len(outcomes):
+        out_bits=np.fromiter((int(bits,2) for bits,_ in outcomes),dtype=np.uint64,count=len(outcomes))
+        masks=np.empty(len(codes),dtype=np.uint64)
+        signs=np.empty(len(codes),dtype=float)
+        for j,code in enumerate(codes):
+            sign,positions=setting.readouts[code]
+            signs[j]=float(sign)
+            mask=0
+            for q in positions:
+                mask|=1<<(n-1-q)
+            masks[j]=mask
+            widths[j]=2. if positions else 0.
+        parity=np.bitwise_count(out_bits[:,None]&masks[None,:])&np.uint8(1)
+        values=signs[None,:]*(1.-2.*parity.astype(float))
+    else:
+        for j,code in enumerate(codes):
+            sign,positions=setting.readouts[code]
+            places=list(positions)
+            values[:,j]=sign*np.prod(phi[:,places],axis=1)
+            # Width of a nonempty parity score is at most 2*max absolute.
+            widths[j]=2*np.prod(maxabs[places]) if places else 0.
+            if cal is not None:
+                bias[j]=np.prod(1+eps[places])-1
+                for q in places:
+                    other=sign*np.prod(phi[:,[p for p in places if p!=q]],axis=1)
+                    jac[j,q]=counts@(other*(phi[:,q]+1)/determinant[q])/N
+                    jac[j,n+q]=counts@(other*(phi[:,q]-1)/determinant[q])/N
     mean=counts@values/N
     centered=values-mean
     # Unbiased sample covariance of a joint shot. A separate allocation ridge

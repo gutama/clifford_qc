@@ -580,6 +580,83 @@ def summarize(rows, system, d):
     }
 
 
+def _build_with_cache(d, cache_path: Path | None):
+    """Build or fast-reconstruct the frozen system, always asserting exact circuit identity."""
+    if cache_path is None or not cache_path.exists():
+        sys_info = build(d)
+        if cache_path is not None:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_data = {
+                "circuit_identity": sys_info["provider"].circuit_identity,
+                "reference_identity": sys_info["provider"].reference_identity,
+                "words": sys_info["words"],
+                "assigned_groups": [list(s.assigned_word_codes) for s in sys_info["settings"]],
+                "record": sys_info["record"],
+            }
+            tmp = cache_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cache_data, separators=(",", ":")))
+            tmp.replace(cache_path)
+        return sys_info
+
+    from clifford_qc.measurement.graph_state import compile_graph_settings
+    from clifford_qc.sampled_reference import settings_identity
+
+    cached = json.loads(cache_path.read_text())
+    if cached["circuit_identity"] != FROZEN_CIRCUIT_IDENTITY:
+        raise AssertionError("cached circuit_identity mismatch")
+    sys_id = d["system"]["id"]
+    frozen = json.loads((ROOT / d["system"]["source"]).read_text())
+    declared = frozen["systems"][sys_id]
+    n = int(declared["n_qubits"])
+    words = [int(w) for w in cached["words"]]
+    w_index = {w: i for i, w in enumerate(words)}
+    groups = [[w_index[int(w)] for w in grp] for grp in cached["assigned_groups"]]
+    settings, _ = compile_graph_settings(n, words, groups, d["providers"]["current"]["block_size"])
+    if settings_identity(settings) != FROZEN_CIRCUIT_IDENTITY:
+        raise AssertionError("reconstructed circuit_identity mismatch")
+
+    S_exact, H_exact, root, ground, hf_index = exact_bank(d)
+    state = np.zeros(1 << n, complex)
+    state[hf_index] = 1.0
+    simulator = baseline.JointShotSimulator(state, n)
+    reference = PreparedSampledReference(
+        n, f"{sys_id}-hf-ideal-v1", simulator.draw,
+        spin_ordering=declared["spin_ordering"],
+    )
+    if reference.metadata.identity != cached["reference_identity"]:
+        raise AssertionError("reconstructed reference_identity mismatch")
+
+    rec = cached["record"]
+    t_info = rec["audit"]["transform"]
+    transform = csr_matrix(
+        (t_info["values"], (t_info["rows"], t_info["cols"])),
+        shape=tuple(t_info["shape"]),
+    )
+    constants = np.asarray(rec["audit"]["constants"], dtype=float)
+    assigned = np.asarray(rec["audit"]["assigned_setting"], dtype=int)
+
+    class _LightProvider:
+        def __init__(self, ref, circuit_id, ref_id):
+            self.reference = ref
+            self.circuit_identity = circuit_id
+            self.reference_identity = ref_id
+
+    light = _LightProvider(reference, FROZEN_CIRCUIT_IDENTITY, reference.metadata.identity)
+    return {
+        "providers": {"current": light},
+        "provider": light,
+        "settings": settings,
+        "words": words,
+        "constants": constants,
+        "transform": transform,
+        "assigned": assigned,
+        "layout": _HermitianLayout(len(rec["labels"])),
+        "S": S_exact,
+        "H": H_exact,
+        "record": rec,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--execute", action="store_true")
@@ -588,6 +665,10 @@ def main():
     ap.add_argument("--registered-commit")
     ap.add_argument("--output", type=Path)
     ap.add_argument("--histograms-output", type=Path)
+    ap.add_argument("--checkpoint-dir", type=Path,
+                    help="optional directory for deterministic per-family shard checkpoints")
+    ap.add_argument("--batch-size", type=int, default=0,
+                    help="max remaining families to run in this invocation when using --checkpoint-dir (0 = all)")
     ap.add_argument("--jobs", type=int, default=1)
     args = ap.parse_args()
     d = declaration()
@@ -635,14 +716,57 @@ def main():
         ap.error("output record or histograms file already exists")
 
     source = source_identity(d, args.registered_commit)
-    SYSTEM.update(build(d))
-    tasks = [(d, r) for r in range(d["replicas"])]
-    rows, hist_rows = [], []
-    with mp.get_context("fork").Pool(args.jobs) as pool:
-        for row, hist_row in pool.imap_unordered(run_family, tasks):
-            rows.append(row)
-            hist_rows.append(hist_row)
-            print(f"{len(rows)}/{len(tasks)} families", flush=True)
+    ckpt = args.checkpoint_dir
+    cache_path = None
+    if ckpt is not None:
+        ckpt.mkdir(parents=True, exist_ok=True)
+        meta_path = ckpt / "meta.json"
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text())
+            if meta["source"] != source or meta["declaration"] != d:
+                raise ValueError("checkpoint directory belongs to a different source or declaration")
+        else:
+            meta_path.write_text(json.dumps({"source": source, "declaration": d}, sort_keys=True))
+        cache_path = ckpt / "system_cache.json"
+
+    SYSTEM.update(_build_with_cache(d, cache_path))
+
+    if ckpt is None:
+        tasks = [(d, r) for r in range(d["replicas"])]
+        rows, hist_rows = [], []
+        with mp.get_context("fork").Pool(args.jobs) as pool:
+            for row, hist_row in pool.imap_unordered(run_family, tasks):
+                rows.append(row)
+                hist_rows.append(hist_row)
+                print(f"{len(rows)}/{len(tasks)} families", flush=True)
+    else:
+        pending = [r for r in range(d["replicas"]) if not (ckpt / f"family_{r:02d}.json.gz").exists()]
+        if args.batch_size > 0:
+            pending = pending[: args.batch_size]
+        if pending:
+            tasks = [(d, r) for r in pending]
+            done_before = d["replicas"] - sum(
+                not (ckpt / f"family_{r:02d}.json.gz").exists() for r in range(d["replicas"])
+            )
+            completed = 0
+            with mp.get_context("fork").Pool(args.jobs) as pool:
+                for row, hist_row in pool.imap_unordered(run_family, tasks):
+                    shard = ckpt / f"family_{row['replica']:02d}.json.gz"
+                    tmp = ckpt / f"family_{row['replica']:02d}.tmp.json.gz"
+                    baseline.framework.write_record(tmp, {"row": row, "hist_row": hist_row})
+                    tmp.replace(shard)
+                    completed += 1
+                    print(f"{done_before + completed}/{d['replicas']} families (replica {row['replica']})", flush=True)
+        missing = [r for r in range(d["replicas"]) if not (ckpt / f"family_{r:02d}.json.gz").exists()]
+        if missing:
+            print(f"Checkpointed {d['replicas'] - len(missing)}/{d['replicas']} families; remaining: {missing}", flush=True)
+            return 0
+        rows, hist_rows = [], []
+        for r in range(d["replicas"]):
+            shard_data = baseline.framework.load_record(ckpt / f"family_{r:02d}.json.gz")
+            rows.append(shard_data["row"])
+            hist_rows.append(shard_data["hist_row"])
+
     rows.sort(key=lambda r: r["replica"])
     hist_rows.sort(key=lambda r: r["replica"])
 
