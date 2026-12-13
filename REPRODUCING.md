@@ -374,6 +374,29 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O gate transfer
+
+Read the [paired protocol](docs/restart/H2O_GATE_TRANSFER_PROTOCOL.md) and
+[results](docs/restart/H2O_GATE_TRANSFER.md). Audit
+`docs/restart/h2o_gate_transfer_results.json.gz` from a full checkout
+with `python benchmarks/check_h2o_gate_transfer.py`. This checks the
+calibration draws, costs, seed separation, recorded uncertainty and
+decisions. To regenerate the pilot and endpoint histograms and compare
+their hashes, run the producer in a separate clean worktree with
+Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Use a fresh destination
+and parent directory for each run. Resume only in the same environment
+with the same compiled bank cache. Compare the rows_sha256 fields when
+using identical BLAS builds.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+producer=5bdffdea73208814965cf30c1fde8bc37140b8d0
+git worktree add --detach ../h2o-transfer "$producer"
+(cd ../h2o-transfer && python benchmarks/run_h2o_gate_transfer.py --execute --dest work/transfer/run --registered-commit "$producer")
+python benchmarks/check_h2o_gate_transfer.py --assemble ../h2o-transfer/work/transfer/run --record ../h2o-transfer/work/transfer/replay.json.gz
+python benchmarks/check_h2o_gate_transfer.py --record ../h2o-transfer/work/transfer/replay.json.gz
+```
+
 ## Stretched-H2O gate mitigation
 
 Read the [protocol](docs/restart/H2O_GATE_MITIGATION_PROTOCOL.md) and

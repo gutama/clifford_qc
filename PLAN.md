@@ -94,8 +94,11 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   population shift in the control. [Calibrated gate mitigation](docs/restart/H2O_GATE_MITIGATION.md)
   reduced median absolute frozen-direction bias with fitted readout from
   9.29 to 0.68 mHa at 1.081× shot variance. All eight 4M-shot estimates
-  still missed the bank threshold. Next test fresh pilots at higher
-  budgets with heterogeneous gate errors and calibration drift.
+  still missed the bank threshold. The [fresh pilot comparison](docs/restart/H2O_GATE_TRANSFER.md)
+  found 4/8 and 2/8 selection wins for gate correction at 4M and 16M.
+  At 16M, endpoint-only gate mitigation left 1.95 mHa population bias
+  with stable heterogeneous rates and 4.13 mHa with 20% upward drift.
+  Next test calibration across locations and a pre-endpoint refresh.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
