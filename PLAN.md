@@ -69,7 +69,7 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   declared equal-weight combination of the two stages limits both targeted
   arms: on the same draws, an exploratory shot-weighted combination gives a
   12.68 mHa median. The half-pilot portfolio meets the declared criterion for a
-  contrast screen, but that screen is not the next priority. The preregistered
+  contrast screen, now reported below. The preregistered
   [pooled-pilot screen](docs/restart/H2O_POOLED_PILOT.md) confirmed this on
   fresh seeds at 1,000,000 shots per arm. Shot-weighted, direction-targeted
   pooling lowered median selection error from 92.65 to 13.43 mHa and median
@@ -84,7 +84,14 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   absolute held-out endpoint error by 57.5% to **5.97 mHa** (23/32 paired wins,
   sign-test p = 0.020, 5.53× implied endpoint shot efficiency; outcome
   `adopt_regularized`) and lowered median bank error to 12.96 mHa (vs. 12.84 mHa
-  shared pilot selection error). All median bank errors still exceed 1.6 mHa.
+  shared pilot selection error). A subsequent [pooled covariance and contrast
+  study](docs/restart/H2O_POOLED_CONTRAST.md) lowered median variance
+  underprediction from 2.67× to 1.43× at fixed counts. The independent
+  half-pilot rule failed its selection test (0 wins, 1 loss, 31 ties).
+  At 16M ideal shots the pooled control reached 1.6 mHa of the bank root
+  in 8/8 families, with median bank error 0.78 mHa. At 4M shots with simulated gate
+  errors, even perfect readout correction left a median +9.45 mHa
+  population shift in the control. Gate mitigation is the next accuracy test.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
