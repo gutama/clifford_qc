@@ -36,7 +36,7 @@ from benchmarks.check_h2o_naive_baseline import check_endpoint, check_evaluation
 from benchmarks.check_h2o_pooled_pilot import check_direction, hf_word_means
 from clifford_qc.subspace.pencil import _HermitianLayout, hermitian_parameters
 
-SOURCE = ""  # Pinned to the result-free preregistration commit once executed.
+SOURCE = "1847821a5fc687ff2ac063342ae08d45f9fd34bf"
 RESULT = ROOT / "docs/restart/h2o_split_endpoint_results.json.gz"
 
 
@@ -138,7 +138,6 @@ def check(path=RESULT, registered_commit=None, verbose=True):
 
     rows = record["rows"]
     assert [r["replica"] for r in rows] == list(range(d["replicas"]))
-    _check_histograms(record["pilot_histograms"], path, record, d, n_settings, system["n_qubits"])
 
     observations, seen_seeds = set(), set()
 
@@ -231,6 +230,7 @@ def check(path=RESULT, registered_commit=None, verbose=True):
             spent += endpoint_shots
         assert row["physical_shots"] == spent
 
+    _check_histograms(record["pilot_histograms"], path, record, d, n_settings, system["n_qubits"])
     summary = campaign.summarize(rows, system, d)
     assert numeric_equal(summary, record["summary"])
 
