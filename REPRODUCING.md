@@ -374,6 +374,41 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O endpoint variance
+
+The [protocol](docs/restart/H2O_ENDPOINT_VARIANCE_PROTOCOL.md) compares
+protected allocation, pilot-based ratio allocation, and three coefficient
+refits. See the [results](docs/restart/H2O_ENDPOINT_VARIANCE.md).
+In a full checkout run the two short audits first. For full simulation
+use Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and the same BLAS build.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+python benchmarks/check_h2o_endpoint_variance.py
+python benchmarks/h2o_endpoint_repeats.py
+producer=265028d07152ef42942200511dd68a36e4df3762
+git worktree add --detach ../h2o-variance "$producer"
+(cd ../h2o-variance && python benchmarks/run_h2o_endpoint_variance.py --execute --registered-commit "$producer" --dest work/main)
+python benchmarks/check_h2o_endpoint_variance.py --assemble ../h2o-variance/work/main --record ../h2o-variance/work/main.json.gz
+python benchmarks/check_h2o_endpoint_variance.py --record ../h2o-variance/work/main.json.gz
+cmp docs/restart/h2o_endpoint_variance_results.json.gz ../h2o-variance/work/main.json.gz
+```
+
+Start with a fresh worktree and destination. To resume, skip worktree
+creation and keep the original cache and environment. Across compression
+libraries compare the decoded `rows_sha256` fields. The expected value is
+`a2874e6f944190a9982ef2d7f59c455615fb2dd3850e01fe35472c3276c366ee`.
+
+For the supplemental stable-rate repeats, keep the same environment.
+Run from the results checkout using the primary record. The generator
+checks the regenerated pilot and complete fit trace before drawing.
+
+```bash
+python benchmarks/h2o_endpoint_repeats.py --families 0 1 2 3 4 5 6 7 --dest ../h2o-variance/work/repeats
+python benchmarks/h2o_endpoint_repeats.py --assemble --dest ../h2o-variance/work/repeats --record ../h2o-variance/work/repeats.json.gz
+cmp docs/restart/h2o_endpoint_repeats.json.gz ../h2o-variance/work/repeats.json.gz
+```
+
 ## Stretched-H2O spatial refresh
 
 See the [registered schedules](docs/restart/H2O_SPATIAL_REFRESH_PROTOCOL.md)

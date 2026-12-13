@@ -32,6 +32,7 @@
       "check_frozen_direction_validation",
       "check_g1_structural_preconditioner",
       "check_h2o_direction_pilot",
+      "check_h2o_endpoint_variance",
       "check_h2o_gate_mitigation",
       "check_h2o_gate_transfer",
       "check_h2o_naive_baseline",
@@ -109,7 +110,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 28,
+      "Sampled inference accounting": 29,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -128,12 +129,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 105,
-    "named_in_workflow": 98,
-    "producers": 106,
+    "gates": 106,
+    "named_in_workflow": 99,
+    "producers": 107,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 87,
-    "same_stem_pairs": 78
+    "run_on_every_pull_request": 88,
+    "same_stem_pairs": 79
   },
   "records": {
     "annotated_records": [
@@ -283,7 +284,7 @@
     },
     "package_lines": 50513,
     "package_modules": 149,
-    "test_lines": 56585,
-    "test_modules": 233
+    "test_lines": 56682,
+    "test_modules": 234
   }
 }
