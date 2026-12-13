@@ -374,6 +374,36 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O pooled covariance, contrasts and noise
+
+See the [protocol](docs/restart/H2O_POOLED_CONTRAST_PROTOCOL.md) and
+[results](docs/restart/H2O_POOLED_CONTRAST.md). The structural audit uses
+a full Git checkout. It checks the archived observations and decisions
+without drawing new shots.
+
+```bash
+python benchmarks/check_h2o_pooled_contrast.py
+```
+
+For full simulation use Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1.
+The retained-histogram producer was committed at `3be2ae9`. The fresh
+trials at `7df3f16` include that same producer. Use a new working directory
+for each replay. Only resume an interrupted run from the same sources and
+environment. The parent directory holds a compiled bank cache. The
+checker and packager are in the results revision.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH=.
+python benchmarks/run_h2o_pooled_contrast.py --execute --dest work/pooled/run
+python benchmarks/check_h2o_pooled_contrast.py --assemble work/pooled/run --record work/pooled/replay.json.gz
+python benchmarks/check_h2o_pooled_contrast.py --record work/pooled/replay.json.gz
+```
+
+Compare decompressed JSON, including counts, decisions, weight hashes and
+histogram hashes. Different BLAS builds can change floating-point hashes.
+The archived pilot data are inputs to phase A. Phases B–D draw fresh pilots.
+
 ## Stretched-H2O scalable covariance-split endpoint
 
 See [H2O_SPLIT_ENDPOINT](docs/restart/H2O_SPLIT_ENDPOINT.md). Registered,
