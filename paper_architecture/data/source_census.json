@@ -38,6 +38,7 @@
       "check_h2o_pooled_contrast",
       "check_h2o_pooled_pilot",
       "check_h2o_residual_comparison",
+      "check_h2o_spatial_refresh",
       "check_h2o_split_endpoint",
       "check_hybrid_rescue_validation",
       "check_interval_coverage",
@@ -108,7 +109,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 27,
+      "Sampled inference accounting": 28,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -127,12 +128,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 104,
-    "named_in_workflow": 97,
-    "producers": 105,
+    "gates": 105,
+    "named_in_workflow": 98,
+    "producers": 106,
     "producers_without_gate": 28,
-    "run_on_every_pull_request": 86,
-    "same_stem_pairs": 77
+    "run_on_every_pull_request": 87,
+    "same_stem_pairs": 78
   },
   "records": {
     "annotated_records": [
@@ -282,7 +283,7 @@
     },
     "package_lines": 50513,
     "package_modules": 149,
-    "test_lines": 56476,
-    "test_modules": 232
+    "test_lines": 56585,
+    "test_modules": 233
   }
 }

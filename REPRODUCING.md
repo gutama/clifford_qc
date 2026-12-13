@@ -374,6 +374,30 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O spatial refresh
+
+See the [registered schedules](docs/restart/H2O_SPATIAL_REFRESH_PROTOCOL.md)
+and [paired results](docs/restart/H2O_SPATIAL_REFRESH.md). From a full
+checkout, run `python benchmarks/check_h2o_spatial_refresh.py` for the
+structural audit. To regenerate the record, use Python 3.12.16,
+NumPy 2.5.5 and SciPy 1.18.1 with the same BLAS build. Start in the
+repository root and use a fresh worktree. To resume an interruption,
+reuse that worktree and its cache and omit the worktree creation step.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+producer=881236477725a335c8d8eb259d87ec806d8c1a20
+git worktree add --detach ../h2o-refresh "$producer"
+(cd ../h2o-refresh && python benchmarks/run_h2o_spatial_refresh.py --execute --registered-commit "$producer" --dest work/spatial)
+python benchmarks/check_h2o_spatial_refresh.py --assemble ../h2o-refresh/work/spatial --record ../h2o-refresh/work/replay.json.gz
+python benchmarks/check_h2o_spatial_refresh.py --record ../h2o-refresh/work/replay.json.gz
+cmp docs/restart/h2o_spatial_refresh_results.json.gz ../h2o-refresh/work/replay.json.gz
+```
+
+If compression libraries differ, compare the decoded `rows_sha256`
+fields. The registered run and fresh replay both produced
+`e58eec31e53de8c3d696bdc3b137fe77cfb290bc46c1f7c2cc8ffe9853b7dc43`.
+
 ## Stretched-H2O gate transfer
 
 Read the [paired protocol](docs/restart/H2O_GATE_TRANSFER_PROTOCOL.md) and
