@@ -90,6 +90,20 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_h2o_gate_transfer.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_h2o_gate_transfer",
+      "inputs": ["docs/restart/H2O_GATE_TRANSFER_PROTOCOL.md",
+                 "docs/restart/h2o_gate_transfer_results.json.gz",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "tier": "structural",
+      "timeout": 10,
+      "watch": ["benchmarks/*h2o_gate*", "benchmarks/h2o_contrast_trials.py",
+                "benchmarks/h2o_pooled_design.py", "benchmarks/noisy_readout_product.py",
+                "docs/restart/*GATE_TRANSFER*", "docs/restart/h2o_gate_transfer*",
+                "tests/test_h2o_gate_transfer.py"]
+    },
+    {
       "commands": [["benchmarks/check_h2o_gate_mitigation.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_h2o_gate_mitigation",
