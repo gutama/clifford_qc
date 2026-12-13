@@ -160,3 +160,19 @@ def test_clifford_pauli_noise_simulation_matches_density_oracle():
     density=NoisyReadoutSimulator(state,3,ReadoutNoiseModel(.003,.01,2,.02))
     for s in plan.settings:
         assert np.allclose(product.probabilities(s),density.probabilities(s),atol=1e-12)
+
+
+@pytest.mark.parametrize("options", [
+    {"ridge": 0}, {"ridge": np.nan}, {"cg_tol": -1}, {"cg_tol": np.inf},
+    {"cg_max_iterations": 0}, {"cg_max_iterations": 1.5}, {"cg_max_iterations": True},
+])
+def test_invalid_split_controls_spend_no_pilot_shots(monkeypatch, options):
+    provider, _ = fixture()
+
+    def unexpected_sample(*args, **kwargs):
+        pytest.fail("invalid controls reached the sampling callback")
+
+    monkeypatch.setattr(PreparedSampledReference, "sample", unexpected_sample)
+    with pytest.raises(ValueError, match=next(iter(options))):
+        acquire_readout_ritz(provider, None, 100000, pilot_seed=1, validation_seed=2,
+                             endpoint_seed=3, split_solver="iterative", **options)

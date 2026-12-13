@@ -14,11 +14,16 @@ import numpy as np
 from .functionals import PackedCoefficients, WordFunctional
 from .ratio import _proportional_plan, uniform_setting_plan
 from ._bias_split import robust_split
+from ._scalable_split import (
+    CG_MAX_ITERATIONS, CG_TOLERANCE, SplitDiagnostics, solve_scalable_covariance_split,
+    duality_gaps, validate_split_controls,
+)
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import (SampledObservations, nonnegative_integer,
                                  settings_identity, validate_batch)
 
-# The dense word-indexed dual materializes one W x W matrix.
+# Threshold for the dense word-indexed dual (one W x W matrix); larger
+# variance-only splits dispatch to the sparse/matrix-free iterative solver.
 MAX_SPLIT_WORDS=2048
 
 
@@ -213,18 +218,33 @@ def _scores(group,setting,cal,codes=None):
     values=np.empty((len(outcomes),len(codes)))
     jac=np.zeros((len(codes),2*n))
     widths=np.zeros(len(codes)); bias=np.zeros(len(codes))
-    for j,code in enumerate(codes):
-        sign,positions=setting.readouts[code]
-        places=list(positions)
-        values[:,j]=sign*np.prod(phi[:,places],axis=1)
-        # Width of a nonempty parity score is at most 2*max absolute.
-        widths[j]=2*np.prod(maxabs[places]) if places else 0.
-        if cal is not None:
-            bias[j]=np.prod(1+eps[places])-1
-            for q in places:
-                other=sign*np.prod(phi[:,[p for p in places if p!=q]],axis=1)
-                jac[j,q]=counts@(other*(phi[:,q]+1)/determinant[q])/N
-                jac[j,n+q]=counts@(other*(phi[:,q]-1)/determinant[q])/N
+    if cal is None and n<=64 and hasattr(np,"bitwise_count") and len(codes) and len(outcomes):
+        out_bits=np.fromiter((int(bits,2) for bits,_ in outcomes),dtype=np.uint64,count=len(outcomes))
+        masks=np.empty(len(codes),dtype=np.uint64)
+        signs=np.empty(len(codes),dtype=float)
+        for j,code in enumerate(codes):
+            sign,positions=setting.readouts[code]
+            signs[j]=float(sign)
+            mask=0
+            for q in positions:
+                mask|=1<<(n-1-q)
+            masks[j]=mask
+            widths[j]=2. if positions else 0.
+        parity=np.bitwise_count(out_bits[:,None]&masks[None,:])&np.uint8(1)
+        values=signs[None,:]*(1.-2.*parity.astype(float))
+    else:
+        for j,code in enumerate(codes):
+            sign,positions=setting.readouts[code]
+            places=list(positions)
+            values[:,j]=sign*np.prod(phi[:,places],axis=1)
+            # Width of a nonempty parity score is at most 2*max absolute.
+            widths[j]=2*np.prod(maxabs[places]) if places else 0.
+            if cal is not None:
+                bias[j]=np.prod(1+eps[places])-1
+                for q in places:
+                    other=sign*np.prod(phi[:,[p for p in places if p!=q]],axis=1)
+                    jac[j,q]=counts@(other*(phi[:,q]+1)/determinant[q])/N
+                    jac[j,n+q]=counts@(other*(phi[:,q]-1)/determinant[q])/N
     mean=counts@values/N
     centered=values-mean
     # Unbiased sample covariance of a joint shot. A separate allocation ridge
@@ -313,6 +333,9 @@ class CoefficientSplit:
     assigned_proxy: float
     variables: int
     bias_risk: BiasSplitRisk | None = None
+    # Robust weights have their own certificate in bias_risk.dual_gap.
+    diagnostics: SplitDiagnostics | None = None
+    variance_only_diagnostics: SplitDiagnostics | None = None
 
     @property
     def identity(self):
@@ -355,7 +378,10 @@ def _bias_parameters(bias_weight,gate_bias,settings,split):
 
 def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
                                enabled=True,ridge=1e-3,max_variables=16384,
-                               bias_weight=0.,gate_bias=None):
+                               bias_weight=0.,gate_bias=None,
+                               solver="auto",cg_tol=CG_TOLERANCE,
+                               cg_max_iterations=CG_MAX_ITERATIONS,
+                               cg_backend="auto"):
     """Globally minimize a ridge-stabilized quadratic proxy at fixed counts.
 
     Solve the equality-constrained quadratic problem in the word-indexed
@@ -364,14 +390,23 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     The objective contains the
     full within-setting covariance / shots AND cross-setting shared
     calibration delta covariance. It is fitted on prior data only.
+    When ``solver="auto"`` (default), variance-only problems up to
+    ``MAX_SPLIT_WORDS`` use the dense word-dual solve, and larger problems
+    dispatch to the exact degree-1-reduced sparse/matrix-free Jacobi-PCG
+    solver. Set ``solver="iterative"`` to force the scalable solver or
+    ``solver="dense"`` to require the dense dual. Pass ``max_variables=None``
+    to disable the alternate-reader cap.
     With positive bias_weight, also penalize the square of each target's
     declared worst-case gate envelope, sum_g epsilon_g*||x_g||_1.
     The robust solver returns a feasible incumbent no worse in this risk
-    than either fixed-count baseline, and a numerical dual gap diagnostic.
+    than either fixed-count baseline. Its certificate is in bias_risk.dual_gap.
+    Only variance_only_diagnostics describes the intermediate covariance solve.
     """
-    if not math.isfinite(ridge) or ridge<=0:
-        raise ValueError("positive split ridge required")
-    max_variables=nonnegative_integer(max_variables,"max_variables")
+    validate_split_controls(ridge,cg_tol,cg_max_iterations)
+    if solver not in ("auto","dense","iterative"):
+        raise ValueError(f"unknown split solver: {solver!r}")
+    if max_variables is not None:
+        max_variables=nonnegative_integer(max_variables,"max_variables")
     groups=tuple(groups); targets=_frozen_targets(targets)
     gb=_bias_parameters(bias_weight,gate_bias,(g.setting for g in groups),enabled)
     counts=tuple(nonnegative_integer(n,"count") for n in counts)
@@ -383,7 +418,7 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
         rows[k][j,:]=[f.coefficients.get(w,0.) for f in targets]
     variables=[(k,j,*assigned[w]) for k,words in enumerate(codes)
                for j,w in enumerate(words) if (k,j)!=assigned[w]] if enabled else []
-    if len(variables)>max_variables:
+    if max_variables is not None and len(variables)>max_variables:
         raise ValueError("overlap split exceeds declared variable cap")
     Q=[]; J=[]
     pvar=np.zeros(2*groups[0].setting.n) if groups else np.zeros(0)
@@ -402,38 +437,68 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     baseline=proxy(rows)
     assigned_rows=[x.copy() for x in rows] if bias_weight else None
     L=len(variables)
+    diag: SplitDiagnostics | None = None
     if L:
         words=tuple(sorted(assigned)); W=len(words)
-        if W>MAX_SPLIT_WORDS:
-            raise ValueError(f"dense word-dual split exceeds {MAX_SPLIT_WORDS} active words")
+        if bias_weight and W>MAX_SPLIT_WORDS:
+            raise ValueError(f"bias-aware word-dual split exceeds {MAX_SPLIT_WORDS} active words")
+        use_iterative=(solver=="iterative") or (solver=="auto" and W>MAX_SPLIT_WORDS)
         position={w:i for i,w in enumerate(words)}
         idx=[[position[w] for w in ws] for ws in codes]
-        # P = blockdiag(Q_g) + U U^T, U_g = J_g sqrt(C_cal).
-        # Woodbury reduction constructs A P^-1 A^T in word coordinates,
-        # where A sums duplicate readers. This is the exact convex optimum
-        # of the regularized proxy, not an iterative splitting approximation.
-        M=np.zeros((W,W)); T=np.zeros((W,len(pvar))); K=np.eye(len(pvar))
-        inverse=[]; cross=[]
-        root=np.sqrt(pvar)
-        for q,j,ii in zip(Q,J,idx,strict=True):
-            qi=np.linalg.solve(q,np.eye(len(ii)))
-            u=j*root
-            qu=qi@u
-            inverse.append(qi); cross.append(qu)
-            M[np.ix_(ii,ii)]+=qi
-            T[ii,:]+=qu
-            K+=u.T@qu
-        M-=T@np.linalg.solve(K,T.T)
         rhs=np.array([[f.coefficients.get(w,0.) for f in targets] for w in words])
-        lam=np.linalg.solve((M+M.T)/2,rhs)
-        z=np.linalg.solve(K,T.T@lam)
-        rows=[qi@lam[ii,:]-qu@z for qi,qu,ii in zip(inverse,cross,idx,strict=True)]
-        # Enforce the equality constraints to floating-point precision.
-        totals=np.zeros_like(rhs)
-        for x,ii in zip(rows,idx,strict=True):
-            totals[ii,:]+=x
-        for w,(k,j) in assigned.items():
-            rows[k][j,:]+=rhs[position[w],:]-totals[position[w],:]
+        if use_iterative:
+            rows,diag=solve_scalable_covariance_split(
+                Q,J,pvar,idx,rhs,[assigned[w] for w in words],
+                ridge=float(ridge),tol=cg_tol,max_iterations=cg_max_iterations,
+                backend=cg_backend,require_convergence=True)
+        else:
+            if W>MAX_SPLIT_WORDS:
+                raise ValueError(f"dense word-dual split exceeds {MAX_SPLIT_WORDS} active words")
+            # P = blockdiag(Q_g) + U U^T, U_g = J_g sqrt(C_cal).
+            # Woodbury reduction constructs A P^-1 A^T in word coordinates,
+            # where A sums duplicate readers. This is the exact convex optimum
+            # of the regularized proxy, not an iterative splitting approximation.
+            M=np.zeros((W,W)); T=np.zeros((W,len(pvar))); K=np.eye(len(pvar))
+            inverse=[]; cross=[]
+            root=np.sqrt(pvar)
+            for q,j,ii in zip(Q,J,idx,strict=True):
+                qi=np.linalg.solve(q,np.eye(len(ii)))
+                u=j*root
+                qu=qi@u
+                inverse.append(qi); cross.append(qu)
+                M[np.ix_(ii,ii)]+=qi
+                T[ii,:]+=qu
+                K+=u.T@qu
+            M-=T@np.linalg.solve(K,T.T)
+            lam=np.linalg.solve((M+M.T)/2,rhs)
+            z=np.linalg.solve(K,T.T@lam)
+            rows=[qi@lam[ii,:]-qu@z for qi,qu,ii in zip(inverse,cross,idx,strict=True)]
+            # Evaluate the dual before repairing the raw Lagrangian minimizer.
+            # Enforce the equality constraints to floating-point precision.
+            totals=np.zeros_like(rhs)
+            for x,ii in zip(rows,idx,strict=True):
+                totals[ii,:]+=x
+            dense_lower=proxy(rows)+2.*float(np.sum(lam*(rhs-totals)))
+            max_before=float(np.max(np.abs(rhs-totals))) if W else 0.
+            for w,(k,j) in assigned.items():
+                rows[k][j,:]+=rhs[position[w],:]-totals[position[w],:]
+            totals_after=np.zeros_like(rhs)
+            for x,ii in zip(rows,idx,strict=True):
+                totals_after[ii,:]+=x
+            max_after=float(np.max(np.abs(rhs-totals_after))) if W else 0.
+            deg=np.zeros(W,dtype=int)
+            for ii in idx:
+                deg[ii]+=1
+            dense_lower,abs_gap,rel_gap=duality_gaps(proxy(rows),dense_lower)
+            diag=SplitDiagnostics(
+                solver="dense",backend="dense_dual",active_words=W,
+                overlapping_words=int(np.sum(deg>1)),alternate_readers=L,
+                ridge=float(ridge),iterations=(0,)*len(targets),converged=True,
+                relative_residual=tuple(map(float,np.linalg.norm(rhs-totals,axis=0)/
+                    np.maximum(np.linalg.norm(rhs,axis=0),np.finfo(float).tiny))),
+                max_conservation_error_before_repair=max_before,
+                max_conservation_error=max_after,
+                dual_lower_bound=dense_lower,relative_duality_gap=rel_gap,absolute_duality_gap=abs_gap)
     optimum=proxy(rows)
     if not math.isfinite(optimum) or optimum>baseline+1e-9*max(1.,baseline):
         raise ArithmeticError("split covariance proxy did not decrease")
@@ -452,8 +517,10 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
         else:
             zeros=(0.,)*len(targets)
             risk=BiasSplitRisk(float(bias_weight),zeros,zeros,zeros,zeros,zeros,zeros,zeros,0)
-    result=CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L,risk)
-    if bias_weight:
+    result=CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L,risk,
+                            diagnostics=diag if risk is None else None,
+                            variance_only_diagnostics=diag if risk is not None else None)
+    if bias_weight or (diag is not None and diag.solver=="iterative"):
         _check_split(groups,targets,result)
     return result
 
@@ -491,7 +558,8 @@ def _check_split(groups,targets,split):
 
 def _split_arrays(groups,split):
     for g,words,x in zip(groups,split.codes,split.weights,strict=True):
-        ii=[g.codes.index(w) for w in words]
+        pos={w:i for i,w in enumerate(g.codes)}
+        ii=[pos[w] for w in words]
         yield g,ii,x
 
 
@@ -534,7 +602,8 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
                              minimum=2,range_fraction=.25,iterations=2,delta=.05,
                              gate_bias=None,extra_prior=(),max_variables=16384,
                              target_weights=None,confidence_mode="fixed",confidence_bound="hoeffding",
-                             bias_weight=0.):
+                             bias_weight=0.,ridge=1e-3,solver="auto",cg_tol=CG_TOLERANCE,
+                             cg_max_iterations=CG_MAX_ITERATIONS,cg_backend="auto"):
     """Freeze a calibrated, readout-aware linear design on independent pilot data.
 
     Alternating fixed-count convex splitting and variance/range-protected
@@ -569,8 +638,10 @@ def plan_readout_measurement(pilot,targets,budget,*,split=False,allocation="prot
         raise ValueError("target weights must be positive finite")
     def fit(ns):
         return optimize_coefficient_split(groups,targets,ns,calibration=pilot.calibration,
-                        enabled=split,max_variables=max_variables,bias_weight=bias_weight,
-                        gate_bias=gate_bias if bias_weight else None)
+                        enabled=split,ridge=ridge,max_variables=max_variables,
+                        bias_weight=bias_weight,gate_bias=gate_bias if bias_weight else None,
+                        solver=solver,cg_tol=cg_tol,cg_max_iterations=cg_max_iterations,
+                        cg_backend=cg_backend)
     best_risk=math.inf
     best_design=None
     def consider(ns,coeff):
@@ -783,7 +854,8 @@ def depolarizing_gate_bias(settings,p1,p2,*,routing_multiplier=1.):
     return out
 
 
-__all__=["ReadoutCalibration","ReadoutMoments","ReadoutPrior","CoefficientSplit","BiasSplitRisk","ReadoutPlan","ReadoutEvaluation",
+__all__=["ReadoutCalibration","ReadoutMoments","ReadoutPrior","CoefficientSplit","BiasSplitRisk","SplitDiagnostics",
+         "ReadoutPlan","ReadoutEvaluation",
          "readout_moments","optimize_coefficient_split","plan_readout_measurement",
          "assigned_readout_estimates","evaluate_readout_plan","depolarizing_gate_bias","recount_readout_plan",
          "diagnose_product_calibration","split_capacity","MAX_SPLIT_WORDS"]

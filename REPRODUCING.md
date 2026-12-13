@@ -374,6 +374,36 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O scalable covariance-split endpoint
+
+See [H2O_SPLIT_ENDPOINT](docs/restart/H2O_SPLIT_ENDPOINT.md). Registered,
+result-free source `1847821a5fc687ff2ac063342ae08d45f9fd34bf`, Python 3.12.16,
+NumPy 2.5.5, SciPy 1.18.1, one numerical thread. Thirty-two fresh families share
+one 499,968-shot two-stage direction-targeted shot-weighted pilot and compare
+assigned coefficients against scalable covariance-optimal splitting at
+`ridge = 0.001` (existing default) and `ridge = 0.10` (primary) on 500,032 fresh
+endpoint shots per arm (1,000,000 shots/arm, 64,002,048 distinct physical
+shots); the records are `docs/restart/h2o_split_endpoint_results.json.gz` and
+the SHA-256-bound companion
+`docs/restart/h2o_split_endpoint_pilot_histograms.json.gz`.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python benchmarks/run_h2o_split_endpoint.py --execute \
+    --registered-commit 1847821a5fc687ff2ac063342ae08d45f9fd34bf \
+    --output work/h2o_split_endpoint_results.json.gz --jobs 2
+```
+
+Run the producer at the registered commit (optionally pass `--checkpoint-dir`
+and `--batch-size` for deterministic resumable execution). The structural audit
+verifies declaration/source/histogram digests, exact bank and transform parity,
+pilot direction rebuilds, solver convergence/conservation diagnostics, endpoint
+intervals, coverage, summary and decision; pass `--result` to audit a replay:
+
+```bash
+python benchmarks/check_h2o_split_endpoint.py
+```
+
 ## Automatic sampled workflow dispatch
 
 See [AUTO_SAMPLED](docs/restart/AUTO_SAMPLED.md). Result-free source

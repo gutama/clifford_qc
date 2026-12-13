@@ -9,6 +9,7 @@ import numpy as np
 from ..measurement.calibrated_readout import (MAX_SPLIT_WORDS, ReadoutEvaluation, ReadoutPlan,
     ReadoutPrior, ReadoutCalibration, assigned_readout_estimates, evaluate_readout_plan,
     functional_identity, plan_readout_measurement, readout_moments, split_capacity, _bias_parameters)
+from ..measurement._scalable_split import validate_split_controls
 from ..measurement.cache import GroupedWordCache
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import nonnegative_integer
@@ -296,7 +297,8 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
                          endpoint_allocation="protected",validation_allocation="protected",
                          split=True,gate_bias=None,delta=.05,denominator_floor=.05,z=1.645,
                          direct=None,recenter=True,range_fraction=.25,max_variables=16384,
-                         confidence_bound="hoeffding",bias_weight=0.,validation_bias_weight=None):
+                         confidence_bound="hoeffding",bias_weight=0.,validation_bias_weight=None,
+                         ridge=1e-3,split_solver="auto",cg_tol=1e-10,cg_max_iterations=4000):
     """Budgeted calibrated rescue and fresh final inference on one reference.
 
     Calibration is charged once. Use half the remaining budget for the
@@ -321,8 +323,10 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
         raise ValueError("calibration reference mismatch")
     if (minimum<2 or not 0<pilot_fraction<1 or not 0<=validation_fraction<1-pilot_fraction
             or not math.isfinite(z) or z<0 or not math.isfinite(denominator_floor)
-            or denominator_floor<=0 or direct not in (None,"raw","joint")):
+            or denominator_floor<=0 or direct not in (None,"raw","joint")
+            or split_solver not in ("auto","dense","iterative")):
         raise ValueError("invalid acquisition parameters")
+    validate_split_controls(ridge,cg_tol,cg_max_iterations)
     cost=calibration.shots if calibration else 0
     available=total_budget-cost; settings=provider.plan.settings
     _bias_parameters(bias_weight,gate_bias,settings,split)
@@ -334,13 +338,15 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
     ps=int(available*pilot_fraction)//len(settings)
     if ps<minimum or available-ps*len(settings)<minimum*len(settings):
         raise ValueError("budget too small for independent pilot and endpoint")
-    max_variables=nonnegative_integer(max_variables,"max_variables")
+    if max_variables is not None:
+        max_variables=nonnegative_integer(max_variables,"max_variables")
     if split:
         # Every validation/endpoint target is a combination of pencil entries,
         # so these structural bounds hold for all later plans. Fail before
         # the pilot rather than after spending half the budget.
         words,readers=split_capacity(settings,provider.session.entry_functionals())
-        if words>MAX_SPLIT_WORDS or readers>max_variables:
+        needs_dense=split_solver=="dense" or bool(bias_weight) or bool(validation_bias_weight)
+        if (needs_dense and words>MAX_SPLIT_WORDS) or (max_variables is not None and readers>max_variables):
             raise ValueError(f"overlap split could exceed its caps ({words} active words, "
                              f"{readers} alternate readers); use split=False or raise "
                              "max_variables before sampling")
@@ -366,7 +372,8 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
             vp=plan_readout_measurement(pm,targets,vb,split=split,allocation=validation_allocation,
                   minimum=minimum,range_fraction=range_fraction,delta=delta,gate_bias=gate_bias,
                   target_weights=weights,max_variables=max_variables,confidence_bound=confidence_bound,
-                  bias_weight=validation_bias_weight)
+                  bias_weight=validation_bias_weight,ridge=ridge,solver=split_solver,
+                  cg_tol=cg_tol,cg_max_iterations=cg_max_iterations)
             obs=provider.reference.sample(vp.settings,vp.counts,seed=seeds[1])
             val=evaluate_readout_plan(vp,obs)
             vm=ReadoutPrior(provider.reference_identity,val.observation_identity,val.seed,
@@ -387,7 +394,8 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
             allocation=endpoint_allocation,minimum=minimum,range_fraction=range_fraction,delta=delta,
             gate_bias=gate_bias,extra_prior=() if vm is None else (vm,),
             target_weights=(1.,.1),max_variables=max_variables,confidence_bound=confidence_bound,
-            bias_weight=bias_weight)
+            bias_weight=bias_weight,ridge=ridge,solver=split_solver,
+            cg_tol=cg_tol,cg_max_iterations=cg_max_iterations)
         obs=provider.reference.sample(ep.settings,ep.counts,seed=seeds[2])
         end,ev=evaluate_readout_endpoint(ep,obs,selected,shift=shift,denominator_floor=denominator_floor,z=z)
         spent+=ev.shots

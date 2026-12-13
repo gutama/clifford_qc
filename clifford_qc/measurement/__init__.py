@@ -58,7 +58,8 @@ from .cliques import (
     compile_anticommuting_clique, compile_clique_measurement_plan,
 )
 from .calibrated_readout import (
-    ReadoutCalibration, ReadoutMoments, CoefficientSplit, BiasSplitRisk, ReadoutPlan, ReadoutEvaluation,
+    ReadoutCalibration, ReadoutMoments, CoefficientSplit, BiasSplitRisk, SplitDiagnostics,
+    ReadoutPlan, ReadoutEvaluation,
     readout_moments, optimize_coefficient_split, plan_readout_measurement,
     assigned_readout_estimates, evaluate_readout_plan, depolarizing_gate_bias, recount_readout_plan,
     diagnose_product_calibration,
@@ -73,7 +74,8 @@ __all__ = ["WordCache", "GroupedWordCache", "CommutatorBank", "simultaneous_z_ra
            "cost_schedule", "estimator_information", "inflate_shots_for_fidelity",
            "setting_duration_us", "setting_fidelity"]
 __all__ += ["CompiledSetting", "CompiledMeasurementSampler"]
-__all__ += ["ReadoutCalibration", "ReadoutMoments", "CoefficientSplit", "BiasSplitRisk", "ReadoutPlan",
+__all__ += ["ReadoutCalibration", "ReadoutMoments", "CoefficientSplit", "BiasSplitRisk",
+            "SplitDiagnostics", "ReadoutPlan",
             "ReadoutEvaluation", "readout_moments", "optimize_coefficient_split",
             "plan_readout_measurement", "assigned_readout_estimates", "evaluate_readout_plan",
             "depolarizing_gate_bias", "recount_readout_plan", "diagnose_product_calibration"]

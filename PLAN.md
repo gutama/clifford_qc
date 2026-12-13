@@ -74,7 +74,17 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   fresh seeds at 1,000,000 shots per arm. Shot-weighted, direction-targeted
   pooling lowered median selection error from 92.65 to 13.43 mHa and median
   held-out bank error from 92.46 to 23.34 mHa (32/32 each). Endpoint error
-  (14.32 mHa) is comparable to selection error. All median bank errors exceed 1.6 mHa.
+  (14.32 mHa) is comparable to selection error. Removing the dense 2,048-word
+  cap with an exact degree-1-reduced sparse/matrix-free Jacobi-PCG solver, a
+  preregistered [scalable-splitting endpoint screen](docs/restart/H2O_SPLIT_ENDPOINT.md)
+  (32 fresh families, 1,000,000 shots/arm, stage-one-only covariance) showed
+  that the existing default ridge (`0.001`) overfits rank-deficient 186-shot
+  covariances (14.44 vs. 14.05 mHa assigned, 34.8× observed/predicted variance
+  inflation), whereas regularized splitting (`ridge = 0.10`) cut median
+  absolute held-out endpoint error by 57.5% to **5.97 mHa** (23/32 paired wins,
+  sign-test p = 0.020, 5.53× implied endpoint shot efficiency; outcome
+  `adopt_regularized`) and lowered median bank error to 12.96 mHa (vs. 12.84 mHa
+  shared pilot selection error). All median bank errors still exceed 1.6 mHa.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
