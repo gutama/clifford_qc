@@ -72,7 +72,7 @@ def correct_moments(base, means, exposure, fit):
     """Transform a block of signed, assignment-corrected single-shot scores."""
     cov, jac, ranges = base
     factors = np.exp(exposure @ fit.log_inverse)
-    joint = np.pad(jac, ((0, 0), (0, 4))) + means[:, None]*(exposure @ fit.gradient)
+    joint = np.pad(jac, ((0, 0), (0, len(fit.variances)-jac.shape[1]))) + means[:, None]*(exposure @ fit.gradient)
     return cov*np.outer(factors, factors), joint*factors[:, None], ranges*factors
 
 
@@ -101,7 +101,7 @@ def shared_gradient(bank, corrected, cal, h, hits, fit):
     x = np.vstack(corrected)*np.concatenate(bank.sign)[:, None]
     mu = means[g, m]
     n = cal.cal.n
-    grad = np.zeros((2*n + (4 if fit else 0), x.shape[1]))
+    grad = np.zeros((len(fit.variances) if fit else 2*n, x.shape[1]))
     for q, det in enumerate(cal.cal.determinants):
         bit = 1 << (n-1-q)
         active = np.flatnonzero(m & bit)
