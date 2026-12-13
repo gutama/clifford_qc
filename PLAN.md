@@ -91,7 +91,11 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   At 16M ideal shots the pooled control reached 1.6 mHa of the bank root
   in 8/8 families, with median bank error 0.78 mHa. At 4M shots with simulated gate
   errors, even perfect readout correction left a median +9.45 mHa
-  population shift in the control. Gate mitigation is the next accuracy test.
+  population shift in the control. [Calibrated gate mitigation](docs/restart/H2O_GATE_MITIGATION.md)
+  reduced median absolute frozen-direction bias with fitted readout from
+  9.29 to 0.68 mHa at 1.081× shot variance. All eight 4M-shot estimates
+  still missed the bank threshold. Next test fresh pilots at higher
+  budgets with heterogeneous gate errors and calibration drift.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
