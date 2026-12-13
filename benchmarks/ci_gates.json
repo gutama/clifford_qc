@@ -90,6 +90,23 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_h2o_basis_constraints.py"], ["benchmarks/h2o_basis_diagnostics.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_h2o_basis_constraints",
+      "inputs": ["docs/restart/H2O_BASIS_CONSTRAINTS_PROTOCOL.md",
+                 "docs/restart/h2o_basis_constraints_results.json.gz",
+                 "docs/restart/h2o_basis_diagnostics.json.gz",
+                 "docs/restart/h2o_endpoint_variance_results.json.gz",
+                 "docs/restart/h2o_endpoint_repeats.json.gz",
+                 "docs/restart/h2o_split_endpoint_results.json.gz",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "tier": "structural",
+      "timeout": 20,
+      "watch": ["benchmarks/*h2o_basis*", "benchmarks/h2o_sector_split.py", "benchmarks/*h2o_endpoint*",
+                "benchmarks/h2o_pooled_design.py", "benchmarks/*h2o_gate*", "benchmarks/*h2o_spatial*",
+                "docs/restart/*BASIS_CONSTRAINTS*", "docs/restart/h2o_basis*", "tests/test_h2o_basis_constraints.py"]
+    },
+    {
       "commands": [["benchmarks/check_h2o_endpoint_variance.py"], ["benchmarks/h2o_endpoint_repeats.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_h2o_endpoint_variance",

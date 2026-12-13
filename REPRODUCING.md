@@ -374,6 +374,37 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O basis constraints
+
+See the [protocol](docs/restart/H2O_BASIS_CONSTRAINTS_PROTOCOL.md)
+and [results](docs/restart/H2O_BASIS_CONSTRAINTS.md). Run the structural
+checks from a full checkout. For a complete simulation use Python 3.12.16,
+NumPy 2.5.5, SciPy 1.18.1 and the same BLAS build. The producer runs
+at the registered commit. Assemble and audit from the results checkout.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+python benchmarks/check_h2o_basis_constraints.py
+python benchmarks/h2o_basis_diagnostics.py
+producer=d31f3670de2eeaf5b63c3cf67aa1a9ed1923dff5
+git worktree add --detach ../h2o-basis "$producer"
+(cd ../h2o-basis && python benchmarks/run_h2o_basis_constraints.py --execute --registered-commit "$producer" --dest work/basis)
+out=../h2o-basis/work
+python benchmarks/check_h2o_basis_constraints.py --assemble "$out/basis" --record "$out/primary.json.gz"
+python benchmarks/check_h2o_basis_constraints.py --record "$out/primary.json.gz"
+cmp "$out/primary.json.gz" docs/restart/h2o_basis_constraints_results.json.gz
+python benchmarks/h2o_basis_diagnostics.py --dest "$out/basis" --generate 0 1 2 3 4 5 6 7
+python benchmarks/h2o_basis_diagnostics.py --assemble --dest "$out/basis" --primary "$out/primary.json.gz" --record "$out/diagnostics.json.gz"
+cmp "$out/diagnostics.json.gz" docs/restart/h2o_basis_diagnostics.json.gz
+```
+
+To resume the primary run, reuse the same environment, worktree and bank
+cache. The diagnostic generator refuses to overwrite individual records.
+For different gzip versions compare the decoded primary `rows_sha256`
+to `3b92070076b653fb86a1907d473a8ed40c976209aee9ce395d1b58b38ec6153e`.
+The structural audit checks recorded certificates. The full run recomputes
+all weights and directly checks both projected 100 by 100 matrices.
+
 ## Stretched-H2O endpoint variance
 
 The [protocol](docs/restart/H2O_ENDPOINT_VARIANCE_PROTOCOL.md) compares

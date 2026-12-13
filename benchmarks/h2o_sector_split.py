@@ -30,6 +30,7 @@ def restrictions(words):
         _, values, vt = np.linalg.svd(np.vstack([m.real, m.imag]), full_matrices=False)
         order.extend(i)
         blocks.append(vt[values > 1e-10])
+    blocks[0] = coo_matrix(blocks[0])
     return block_diag(blocks, format="csr")[:, np.argsort(order)]
 
 
