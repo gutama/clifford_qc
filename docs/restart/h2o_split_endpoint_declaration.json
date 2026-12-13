@@ -1,0 +1,121 @@
+{
+ "schema": "clifford_qc.h2o_split_endpoint.declaration.v1",
+ "date": "2026-12-13",
+ "parent": "b9251a4ff8476fb33f009a051ea7d3feed41f60c (latest main after PR #210/#211)",
+ "question": "On the frozen 16,811-word stretched-H2O bank at 1,000,000 shots per arm, using identical shared two-stage direction-targeted shot-weighted pilot directions and stage-one-only pilot covariance, does scalable regularized covariance-optimal coefficient splitting (ridge = 0.10) improve held-out endpoint measurement accuracy over assigned coefficients?",
+ "motivation": "In PR #210 (docs/restart/H2O_POOLED_PILOT.md), shot-weighted direction-targeted two-stage pilots lowered median selection error to 13.43 mHa while the assigned-coefficient held-out endpoint remained at 14.32 mHa (projected ~40M endpoint shots for 1.6 mHa vs ~4.2M pilot shots). Overlapping coefficient splitting could not run because 16,811 active words and 91,208 alternate readers exceeded the dense dual's 2,048-word and 16,384-variable caps. Analytic exact-HF checks on the frozen 1,344 settings indicate up to an 8x population variance reduction from off-diagonal covariance cancellation, while stage-one sample covariances (186 shots/setting against up to 255 readable words/setting) are rank-deficient and risk overfitting at the existing 0.001 ridge. This screen tests both regularized splitting (ridge = 0.10, primary) and the existing-default ridge (0.001, benchmark) against assigned coefficients on fresh seeds.",
+ "system": {
+  "id": "h2o_qsci_stretched",
+  "source": "benchmarks/configs/prd_case_finite_shot_bases.json",
+  "exact_bank_root": -74.76424125480018,
+  "settings": 1344,
+  "active_words": 16811,
+  "alternate_readers": 91208,
+  "reference": "Ideal joint multinomial shots from the frozen Hartree-Fock determinant through the compiled k=2 sorted-insertion graph-state settings of PR #208/#210; no readout or gate noise and no calibration stage."
+ },
+ "providers": {
+  "current": {
+   "block_size": 2,
+   "grouping": "sorted_insertion",
+   "method": "graph_state"
+  }
+ },
+ "replicas": 32,
+ "seed_root": 2026121301,
+ "seed_rule": "SeedSequence([seed_root, replica, stream]).generate_state(1, uint64)",
+ "streams": {
+  "stage1": 1,
+  "stage2_direction": 2,
+  "endpoint_assigned": 3,
+  "endpoint_split_default": 4,
+  "endpoint_split_regularized": 5
+ },
+ "shots_per_stage": 249984,
+ "endpoint_shots": 500032,
+ "budget": "Every arm spends 1,000,000 shots: the shared stage-one uniform pilot (249,984 shots, 186 on each of 1,344 settings), the shared stage-two direction-targeted pilot (249,984 shots) and its own held-out endpoint (500,032 fresh shots). Shared pilot shots count once in the physical ledger: 32 x (249,984 + 249,984 + 3 x 500,032) = 64,002,048 distinct simulated shots.",
+ "solver": {
+  "tau_s": 1e-10,
+  "max_condition": 1000000000000.0,
+  "norm_floor": 1e-14
+ },
+ "allocation": {
+  "minimum": 2,
+  "range_fraction": 0.25,
+  "gap_floor_Ha": 0.05
+ },
+ "pilot": {
+  "stage1": "Uniform counts over all 1,344 settings (186 shots/setting, 249,984 total).",
+  "stage2": "Direction-targeted protected allocation (assigned readings, 25% range protection, 2-shot minimum) to real and imaginary parts of cj*(H - E0 S)c0 for retained excited stage-one Ritz modes j, amplitude weights 1/sqrt(max(Ej - E0, 0.05 Ha)); identical to PR #210's direction_pooled stage two.",
+  "combination": "Shot-weighted per-word pooling over stage1 and stage2_direction from each word's assigned setting; raw lowest-Ritz direction scaled so pilot denominator c*S c = 1, shift = pilot ground Ritz value.",
+  "covariance_source": "Stage-one uniform observations only (unbiased fixed-design sample covariance, strictly independent of held-out endpoint draws). Assigned arm uses include_overlaps=False; split arms use include_overlaps=True on the exact same stage-one joint histograms. Both stage1 and stage2_direction joint histograms are retained in a SHA-256-bound companion file for future pooled-covariance follow-ups without regenerating pilots."
+ },
+ "split_solver": {
+  "solver": "iterative",
+  "backend": "scipy_csr",
+  "cg_tol": 1e-10,
+  "cg_max_iterations": 8000,
+  "iterations": 2,
+  "max_variables": null
+ },
+ "arms": {
+  "assigned": {
+   "split": false,
+   "ridge": null,
+   "role": "Control: assigned-coefficient protected allocation (PR #210 endpoint)."
+  },
+  "split_default": {
+   "split": true,
+   "ridge": 0.001,
+   "role": "Existing-default benchmark: scalable covariance-optimal overlapping split at existing default ridge = 0.001."
+  },
+  "split_regularized": {
+   "split": true,
+   "ridge": 0.1,
+   "role": "Primary: scalable regularized covariance-optimal overlapping split at ridge = 0.10 in single-shot variance units (D_g = I for ideal Pauli scores)."
+  }
+ },
+ "endpoint": "All three arms evaluate the identical shared pilot-frozen direction and shift using plan_readout_measurement(stage1 moments, (c*(H - a S)c, c*S c), 500,032, allocation='protected', minimum=2, range_fraction=0.25, iterations=2, delta=0.05, target_weights=[1.0, 0.1]), with split and ridge per arm; fresh independent shots on planned settings; evaluate_readout_plan; Hoeffding fixed-direction rectangle (delta=0.05) and evaluate_readout_endpoint quotient rule (denominator_floor=0.05, z=1.645).",
+ "endpoint_target_weights": [
+  1.0,
+  0.1
+ ],
+ "delta": 0.05,
+ "denominator_floor": 0.05,
+ "z": 1.645,
+ "tolerance_mHa": 1.6,
+ "comparisons": {
+  "primary": [
+   "assigned",
+   "split_regularized"
+  ],
+  "default_vs_assigned": [
+   "assigned",
+   "split_default"
+  ],
+  "regularized_vs_default": [
+   "split_default",
+   "split_regularized"
+  ]
+ },
+ "metrics": "Exact quantities are assessment only. Primary metric: absolute held-out endpoint error |estimate - exact_quotient| against the exact frozen-direction quotient. Secondary metrics per arm: bank error |estimate - exact_bank_root|, empirical endpoint and bank RMSE, median/p90 absolute errors, median signed endpoint error, counts within 1.6 mHa, estimates below exact ground, bounded/covered counts, median Hoeffding width, median pilot-predicted vs observed endpoint SE and observed-to-predicted variance ratio (overfitting diagnostic), implied 1.6 mHa endpoint shots and shot-efficiency gain vs assigned, solver failures, unresolved endpoints, CG iteration counts, conservation error and relative duality gap. Comparisons compare observed errors across arms (never differently regularized proxy objectives).",
+ "decision": {
+  "alpha": 0.05,
+  "practical_reduction_fraction": 0.25,
+  "rule": "Primary test compares split_regularized (ridge = 0.10) against assigned (control) family by family on absolute held-out endpoint error |estimate - exact_quotient| using a two-sided exact sign test at alpha = 0.05, where any solver failure, missing direction or unresolved denominator counts as +inf and loses to an available finite estimate. Statistically improved requires wins > losses and p < 0.05. Practically improved additionally requires median_abs_endpoint(split_regularized) <= (1 - 0.25) * median_abs_endpoint(assigned) (at least a 25% median absolute endpoint error reduction). Outcomes: 'adopt_regularized' if both statistical and practical criteria pass; 'statistically_improved_below_threshold' if only the sign test passes; 'not_improved' otherwise. All other comparisons and secondary metrics are descriptive.",
+  "next": {
+   "adopt_regularized": "Adopt scalable regularized covariance-optimal splitting for H2O endpoints; next combine pooled stage-1+2 pilot covariance with sample-size-aware regularization before scaling shots and adding a declared noise model.",
+   "statistically_improved_below_threshold": "Regularized splitting beats assigned reliably but misses the 25% practical threshold; inspect predicted-vs-observed variance calibration and test pooled pilot covariance or sample-size-aware regularization before spending more shots.",
+   "not_improved": "Regularized splitting does not improve held-out accuracy at 186-shot stage-1 covariance; investigate covariance overfitting via predicted-vs-observed variance diagnostics before scaling shots."
+  }
+ },
+ "audit": "The main record retains stage1 and stage2 per-word +1 tallies, the word list, word-to-entry transform, constants, assigned settings, frozen directions, endpoint plans (including split diagnostics and pilot-predicted target covariances), evaluations, and SHA-256 digest of the companion pilot-histograms file. The companion file retains lossless integer-encoded joint histograms for every setting in stage1 and stage2_direction. The checker verifies declaration/source/histogram digests, seed and observation uniqueness, integer counts, exact bank and transform parity, pilot direction rebuilds from tallies and from histograms, endpoint intervals, quotient rule, coverage, solver convergence and conservation diagnostics, summary numbers and the declared decision.",
+ "failure_policy": "Report every family. Solver non-convergence, numerical failure, solver abstention or unresolved denominator is retained explicitly as a failure/miss and loses to an available estimate in paired sign tests. No retries, threshold tuning, silent fallback to assigned coefficients, or seed replacement.",
+ "scope": "One geometry and one frozen 16,811-word bank, ideal unbiased joint shots, Hoeffding fixed-direction intervals, stage-one-only pilot covariance. No device noise, readout calibration, ground-state certificate or claim that ridge = 0.10 is optimal.",
+ "pre_declaration_work": "Structural exact-HF population covariance diagnostics on the frozen 1,344 settings (zero simulated shots) established the 16,811-word / 91,208-alternate-reader / 78.89 MB dimensions and an ~8x population variance ceiling across ridge in [0.001, 0.25]. Before freezing this declaration, one reduced-budget off-seed plumbing family (non-declared seed_root 777, 64 shots/setting/stage and 128 shots/setting endpoint) verified solver convergence, conservation, runtime and lossless pilot-histogram serialization. No family at the declared seed_root or budget preceded this declaration.",
+ "environment": {
+  "python": "3.12.16",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "threads": 1
+ }
+}
