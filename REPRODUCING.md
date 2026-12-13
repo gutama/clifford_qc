@@ -374,6 +374,30 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Stretched-H2O gate mitigation
+
+Read the [protocol](docs/restart/H2O_GATE_MITIGATION_PROTOCOL.md) and
+[results](docs/restart/H2O_GATE_MITIGATION.md). From a full checkout
+audit the calibration, costs, ratios, covariance and decision in
+`docs/restart/h2o_gate_mitigation_results.json.gz`
+with `python benchmarks/check_h2o_gate_mitigation.py`.
+
+For a full simulation use Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1
+and the registered producer in a clean worktree. Use a fresh output
+directory including its parent, which holds the compiled bank cache.
+Only resume the same run in the same environment. Assemble and compare
+the decompressed records from the results revision. Exact hashes can
+depend on the BLAS build.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+producer=f924f43549806392bc62b43a74abccb77a199473
+git worktree add --detach ../h2o-gate-run "$producer"
+(cd ../h2o-gate-run && python benchmarks/run_h2o_gate_mitigation.py --execute --dest work/gate/run --registered-commit "$producer")
+python benchmarks/check_h2o_gate_mitigation.py --assemble ../h2o-gate-run/work/gate/run --record ../h2o-gate-run/work/gate/replay.json.gz
+python benchmarks/check_h2o_gate_mitigation.py --record ../h2o-gate-run/work/gate/replay.json.gz
+```
+
 ## Stretched-H2O pooled covariance, contrasts and noise
 
 See the [protocol](docs/restart/H2O_POOLED_CONTRAST_PROTOCOL.md) and
