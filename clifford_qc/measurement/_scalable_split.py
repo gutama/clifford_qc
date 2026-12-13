@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from numbers import Integral, Real
 from typing import Sequence
 
 import numpy as np
@@ -58,6 +59,31 @@ class SplitDiagnostics:
     max_conservation_error: float
     dual_lower_bound: float
     relative_duality_gap: float
+    absolute_duality_gap: float
+
+
+def validate_split_controls(ridge: float, tol: float, max_iterations: int) -> None:
+    """Reject invalid solver options before any acquisition or backend dispatch."""
+    for name, value in (("ridge", ridge), ("cg_tol", tol)):
+        if (isinstance(value, bool) or not isinstance(value, Real)
+                or not math.isfinite(value) or value <= 0):
+            raise ValueError(f"{name} must be finite and positive")
+    if (isinstance(max_iterations, bool) or not isinstance(max_iterations, Integral)
+            or max_iterations < 1):
+        raise ValueError("cg_max_iterations must be a positive integer")
+
+
+def duality_gaps(primal: float, dual: float) -> tuple[float, float, float]:
+    """Return the numerical lower bound, absolute gap and primal-relative gap."""
+    if (not math.isfinite(primal) or primal < 0 or not math.isfinite(dual)
+            or dual > primal + 1e-9 * primal):
+        raise ArithmeticError("invalid split duality bound")
+    # A tiny roundoff overshoot cannot resolve a positive gap.
+    bound = min(primal, dual)
+    gap = primal - bound
+    if primal == 0.0 and gap:
+        raise ArithmeticError("nonzero split gap at zero primal objective")
+    return bound, gap, gap / primal if primal else 0.0
 
 
 def _invert_spd_block(matrix: np.ndarray) -> np.ndarray:
@@ -135,10 +161,7 @@ def solve_scalable_covariance_split(
         If ``True``, raise ``ArithmeticError`` when any target column fails to
         meet the convergence tolerance within ``max_iterations``.
     """
-    if not math.isfinite(tol) or tol <= 0:
-        raise ValueError("cg_tol must be finite and positive")
-    if isinstance(max_iterations, (bool, np.bool_)) or int(max_iterations) < 1:
-        raise ValueError("cg_max_iterations must be a positive integer")
+    validate_split_controls(ridge, tol, max_iterations)
     max_iterations = int(max_iterations)
     if backend not in ("auto", "scipy_csr", "numpy_block"):
         raise ValueError(f"unknown scalable split backend: {backend!r}")
@@ -178,6 +201,7 @@ def solve_scalable_covariance_split(
             max_conservation_error=0.0,
             dual_lower_bound=val,
             relative_duality_gap=0.0,
+            absolute_duality_gap=0.0,
         )
         return rows, diag
 
@@ -393,7 +417,6 @@ def solve_scalable_covariance_split(
                 done = (r_chk_norms <= tol * b_norms[act[chk_pos]]) & (max_chk <= tols_chk)
                 for pos, ok in zip(chk_pos, done, strict=True):
                     if ok:
-                        converged_flags[act[pos]] = True
                         still[pos] = False
 
             rem_pos = np.flatnonzero(still)
@@ -417,8 +440,9 @@ def solve_scalable_covariance_split(
             c_id = int(col_idx)
             rel_res = float(np.linalg.norm(r_final[:, idx_pos])) / float(b_norms[c_id])
             max_final = float(np.max(np.abs(r_final[:, idx_pos])))
-            if not converged_flags[c_id] and rel_res <= tol and max_final <= max(1e-12, tol * c_scales[c_id]):
-                converged_flags[c_id] = True
+            converged_flags[c_id] = bool(
+                rel_res <= tol and max_final <= max(1e-12, tol * c_scales[c_id])
+            )
             lam[:, c_id] = x_act[:, idx_pos]
             rel_residuals[c_id] = rel_res
 
@@ -465,17 +489,7 @@ def solve_scalable_covariance_split(
     max_cons_after = float(np.max(np.abs(rhs - totals_after))) if n_words else 0.0
 
     repaired_proxy = _proxy_value(rows, qs, js, pvar)
-    if not math.isfinite(dual_lower) or dual_lower > repaired_proxy:
-        # Tiny floating-point overshoot (e.g. ~1e-15) is clamped at the primal value.
-        if math.isfinite(dual_lower) and dual_lower <= repaired_proxy + 1e-9 * max(1.0, repaired_proxy):
-            dual_lower = repaired_proxy
-        else:
-            dual_lower = -math.inf
-    rel_gap = (
-        max(0.0, repaired_proxy - dual_lower) / max(1.0, abs(repaired_proxy))
-        if math.isfinite(dual_lower)
-        else math.inf
-    )
+    dual_lower, abs_gap, rel_gap = duality_gaps(repaired_proxy, dual_lower)
 
     diag = SplitDiagnostics(
         solver="iterative",
@@ -491,6 +505,7 @@ def solve_scalable_covariance_split(
         max_conservation_error=max_cons_after,
         dual_lower_bound=dual_lower,
         relative_duality_gap=rel_gap,
+        absolute_duality_gap=abs_gap,
     )
 
     if require_convergence and not all_converged:

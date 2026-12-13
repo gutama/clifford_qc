@@ -85,6 +85,8 @@ def _random_groups(
 @pytest.mark.parametrize("calibrated", [False, True])
 @pytest.mark.parametrize("ridge", [1e-3, 0.10])
 def test_iterative_matches_dense_word_dual_exactly(backend, calibrated, ridge):
+    if backend == "scipy_csr":
+        pytest.importorskip("scipy.sparse")
     rng = np.random.default_rng(20261213 + int(calibrated) * 10 + (0 if backend == "scipy_csr" else 1))
     groups, words = _random_groups(
         rng, n_groups=14, n_words=60, n_qubits=4,
@@ -229,3 +231,16 @@ def test_plan_readout_measurement_plumbs_ridge_and_solver():
     ev = evaluate_readout_plan(plan_high, fresh)
     assert np.all(np.isfinite(ev.means))
     assert np.all(np.isfinite(ev.intervals))
+
+
+@pytest.mark.parametrize("scale", [1e-8, 1.0, 1e4])
+def test_gap_tracks_objective_units_and_relative_error(scale):
+    from clifford_qc.measurement._scalable_split import duality_gaps
+
+    dual, absolute, relative = duality_gaps(scale, 0.75 * scale)
+    assert dual == 0.75 * scale
+    assert absolute == pytest.approx(0.25 * scale, rel=1e-12, abs=0)
+    assert relative == pytest.approx(0.25)
+    assert duality_gaps(0.0, 0.0) == (0.0, 0.0, 0.0)
+    with pytest.raises(ArithmeticError, match="duality bound"):
+        duality_gaps(scale, 1.01 * scale)

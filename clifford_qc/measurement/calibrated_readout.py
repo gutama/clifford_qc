@@ -16,6 +16,7 @@ from .ratio import _proportional_plan, uniform_setting_plan
 from ._bias_split import robust_split
 from ._scalable_split import (
     CG_MAX_ITERATIONS, CG_TOLERANCE, SplitDiagnostics, solve_scalable_covariance_split,
+    duality_gaps, validate_split_controls,
 )
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import (SampledObservations, nonnegative_integer,
@@ -332,7 +333,9 @@ class CoefficientSplit:
     assigned_proxy: float
     variables: int
     bias_risk: BiasSplitRisk | None = None
+    # Robust weights have their own certificate in bias_risk.dual_gap.
     diagnostics: SplitDiagnostics | None = None
+    variance_only_diagnostics: SplitDiagnostics | None = None
 
     @property
     def identity(self):
@@ -396,10 +399,10 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
     With positive bias_weight, also penalize the square of each target's
     declared worst-case gate envelope, sum_g epsilon_g*||x_g||_1.
     The robust solver returns a feasible incumbent no worse in this risk
-    than either fixed-count baseline, and a numerical dual gap diagnostic.
+    than either fixed-count baseline. Its certificate is in bias_risk.dual_gap.
+    Only variance_only_diagnostics describes the intermediate covariance solve.
     """
-    if not math.isfinite(ridge) or ridge<=0:
-        raise ValueError("positive split ridge required")
+    validate_split_controls(ridge,cg_tol,cg_max_iterations)
     if solver not in ("auto","dense","iterative"):
         raise ValueError(f"unknown split solver: {solver!r}")
     if max_variables is not None:
@@ -470,10 +473,12 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
             lam=np.linalg.solve((M+M.T)/2,rhs)
             z=np.linalg.solve(K,T.T@lam)
             rows=[qi@lam[ii,:]-qu@z for qi,qu,ii in zip(inverse,cross,idx,strict=True)]
+            # Evaluate the dual before repairing the raw Lagrangian minimizer.
             # Enforce the equality constraints to floating-point precision.
             totals=np.zeros_like(rhs)
             for x,ii in zip(rows,idx,strict=True):
                 totals[ii,:]+=x
+            dense_lower=proxy(rows)+2.*float(np.sum(lam*(rhs-totals)))
             max_before=float(np.max(np.abs(rhs-totals))) if W else 0.
             for w,(k,j) in assigned.items():
                 rows[k][j,:]+=rhs[position[w],:]-totals[position[w],:]
@@ -484,15 +489,16 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
             deg=np.zeros(W,dtype=int)
             for ii in idx:
                 deg[ii]+=1
-            dense_opt=proxy(rows)
+            dense_lower,abs_gap,rel_gap=duality_gaps(proxy(rows),dense_lower)
             diag=SplitDiagnostics(
                 solver="dense",backend="dense_dual",active_words=W,
                 overlapping_words=int(np.sum(deg>1)),alternate_readers=L,
                 ridge=float(ridge),iterations=(0,)*len(targets),converged=True,
-                relative_residual=(0.,)*len(targets),
+                relative_residual=tuple(map(float,np.linalg.norm(rhs-totals,axis=0)/
+                    np.maximum(np.linalg.norm(rhs,axis=0),np.finfo(float).tiny))),
                 max_conservation_error_before_repair=max_before,
                 max_conservation_error=max_after,
-                dual_lower_bound=dense_opt,relative_duality_gap=0.)
+                dual_lower_bound=dense_lower,relative_duality_gap=rel_gap,absolute_duality_gap=abs_gap)
     optimum=proxy(rows)
     if not math.isfinite(optimum) or optimum>baseline+1e-9*max(1.,baseline):
         raise ArithmeticError("split covariance proxy did not decrease")
@@ -511,7 +517,9 @@ def optimize_coefficient_split(groups,targets,counts,*,calibration=None,
         else:
             zeros=(0.,)*len(targets)
             risk=BiasSplitRisk(float(bias_weight),zeros,zeros,zeros,zeros,zeros,zeros,zeros,0)
-    result=CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L,risk,diag)
+    result=CoefficientSplit(codes,tuple(immutable_array(x,float) for x in rows),optimum,baseline,L,risk,
+                            diagnostics=diag if risk is None else None,
+                            variance_only_diagnostics=diag if risk is not None else None)
     if bias_weight or (diag is not None and diag.solver=="iterative"):
         _check_split(groups,targets,result)
     return result

@@ -44,6 +44,19 @@ class BiasAwareSplitTests(unittest.TestCase):
         self.assertLess(r.dual_gap[0],1e-6)
         self.assertGreaterEqual(s.optimal_proxy,v.optimal_proxy)
 
+    def test_covariance_certificate_belongs_only_to_the_variance_incumbent(self):
+        targets = (WordFunctional({1:1., 2:2., 3:1.}),)
+        gate = {("a",): .1, ("b",): .01}
+        for solver in ("dense", "iterative"):
+            with self.subTest(solver=solver):
+                args = (self.groups(), targets, (100, 100))
+                base = optimize_coefficient_split(*args, solver=solver)
+                robust = optimize_coefficient_split(*args, solver=solver, bias_weight=1., gate_bias=gate)
+                self.assertGreater(robust.optimal_proxy, base.optimal_proxy)
+                self.assertIsNone(robust.diagnostics)
+                self.assertEqual(robust.variance_only_diagnostics, base.diagnostics)
+                self.assertLess(robust.bias_risk.dual_gap[0], 1e-6)
+
     def test_zero_known_bias_preserves_covariance_solution_and_multi_targets(self):
         g=self.groups(); f=(WordFunctional({1:1.,2:2.,3:1.}),WordFunctional({1:-2.,3:.5}))
         base=optimize_coefficient_split(g,f,(100,100))

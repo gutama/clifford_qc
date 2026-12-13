@@ -94,3 +94,35 @@ def test_solver_failure_counts_as_loss_in_paired_compare():
     ]
     comp = audit.campaign.compare(base, cand, "endpoint_error")
     assert comp["wins"] == 1 and comp["losses"] == 1 and comp["paired_available"] == 1
+
+
+@pytest.mark.parametrize("stage", ["stage1", "stage2_direction"])
+def test_valid_shot_totals_cannot_hide_changed_histograms(record, saved, monkeypatch, stage):
+    # The loader fixture supplies the changed contents behind a matching file digest.
+    hist = saved[1]["rows"][0][stage]
+    monkeypatch.setitem(hist, "histograms", [[0, n] for n in hist["counts"]])
+    with pytest.raises(AssertionError, match="histogram/tally mismatch"):
+        audit.check(verbose=False)
+
+
+def test_joint_observation_digest_is_recomputed(record, saved, monkeypatch):
+    for rows in (record["rows"], saved[1]["rows"]):
+        monkeypatch.setitem(rows[0]["stage1"], "observation", "changed")
+    for arm in record["rows"][0]["arms"].values():
+        monkeypatch.setitem(arm["plan"], "prior_observations", ["changed"])
+    with pytest.raises(AssertionError, match="histogram observation mismatch"):
+        audit.check(verbose=False)
+
+
+@pytest.mark.parametrize(("key", "bad"), [
+    ("relative_residual", [1.0, 1.0]), ("relative_residual", [float("nan"), 0.0]),
+    ("iterations", [1, 8001]), ("iterations", [1.5, 1]), ("iterations", [0]),
+    ("dual_lower_bound", 1e12), ("dual_lower_bound", float("-inf")),
+    ("relative_duality_gap", 1e-15), ("max_conservation_error", -1.0),
+    ("max_conservation_error_before_repair", 1.0), ("alternate_readers", 20000),
+])
+def test_converged_flag_cannot_override_bad_solver_receipts(record, monkeypatch, key, bad):
+    plan = record["rows"][0]["arms"]["split_regularized"]["plan"]
+    monkeypatch.setitem(plan["split_diagnostics"], key, bad)
+    with pytest.raises(AssertionError):
+        audit.check(verbose=False)

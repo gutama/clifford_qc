@@ -9,6 +9,7 @@ import numpy as np
 from ..measurement.calibrated_readout import (MAX_SPLIT_WORDS, ReadoutEvaluation, ReadoutPlan,
     ReadoutPrior, ReadoutCalibration, assigned_readout_estimates, evaluate_readout_plan,
     functional_identity, plan_readout_measurement, readout_moments, split_capacity, _bias_parameters)
+from ..measurement._scalable_split import validate_split_controls
 from ..measurement.cache import GroupedWordCache
 from ..reference_states import _digest, immutable_array
 from ..sampled_reference import nonnegative_integer
@@ -325,6 +326,7 @@ def acquire_readout_ritz(provider,calibration: ReadoutCalibration | None,total_b
             or denominator_floor<=0 or direct not in (None,"raw","joint")
             or split_solver not in ("auto","dense","iterative")):
         raise ValueError("invalid acquisition parameters")
+    validate_split_controls(ridge,cg_tol,cg_max_iterations)
     cost=calibration.shots if calibration else 0
     available=total_budget-cost; settings=provider.plan.settings
     _bias_parameters(bias_weight,gate_bias,settings,split)

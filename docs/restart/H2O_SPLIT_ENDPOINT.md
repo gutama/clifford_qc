@@ -68,11 +68,17 @@ NumPy 2.5.5, SciPy 1.18.1, one numerical thread.
 
 Shared two-stage pilot selection error had a median of **12.84 mHa** (p90
 24.56 mHa, 0/32 within 1.6 mHa), closely replicating PR #210 (13.43 mHa). All
-32 families kept full rank 7, resolved every endpoint without fallback, had
-**0/32 solver failures**, converged within the CG iteration limit with max
-coefficient conservation error $\le 2.2 \times 10^{-16}$ and max relative
-duality gap $\le 2.7 \times 10^{-20}$, and covered the exact frozen quotient in
-**32/32** families across all three arms.
+32 families kept full rank 7 and resolved every endpoint without fallback.
+Every arm covered the exact frozen quotient in **32/32** families. Both split
+arms converged within the CG iteration limit with a maximum coefficient
+conservation error of $2.22 \times 10^{-16}$.
+
+Across the 64 split plans the largest absolute duality gap was
+$2.71 \times 10^{-20}$. The largest gap relative to the primal objective was
+$8.55 \times 10^{-16}$. The registered v1 field `relative_duality_gap` used
+$\max(1, |P|)$ as its denominator. All primal objectives $P$ here were below
+one, so this historical field measures the absolute gap. The audit checks the
+original convention and reports both quantities from the stored objectives.
 
 | Arm | Median EP error (mHa) | p90 EP | EP RMSE | EP ≤ 1.6 mHa | Median bank error | Bank RMSE | Bank ≤ 1.6 mHa | Below exact ground | Covered | Median width (mHa) | Pred SE (mHa) | Obs SE (mHa) | Obs/Pred Var | Implied shot eff. | Max CG iters |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -97,12 +103,12 @@ is relative to the exact bank root.
 - **Default ridge overfits rank-deficient stage-one covariance:** At the
   existing default `ridge = 0.001`, `split_default` showed no median endpoint
   improvement over `assigned` (14.44 vs. 14.05 mHa, −2.7%, 18/32 wins,
-  $p = 0.597$). The predicted-vs.-observed variance diagnostic isolates the
-  cause: stage-one uniform sampling draws 186 shots per setting while readable
+  $p = 0.597$). The discrepancy is consistent with covariance overfitting.
+  Stage-one uniform sampling draws 186 shots per setting while readable
   blocks reach 255 words, so `split_default` predicts a 4.62 mHa SE while
   observing 27.21 mHa (**34.8×** observed-to-predicted variance inflation) and
   inflating Hoeffding interval width 11.3× to 5,446 mHa.
-- **Regularization directly fixes overfitting:** In the descriptive
+- **Regularization reduces variance underprediction.** In the descriptive
   `split_regularized` vs. `split_default` comparison, `ridge = 0.10` won in
   **23 of 32** families on endpoint error ($p = 0.0201$, 58.6% median
   reduction), cut the observed-to-predicted variance ratio from 34.8× to
@@ -148,6 +154,11 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     --registered-commit 1847821a5fc687ff2ac063342ae08d45f9fd34bf \
     --output work/h2o_split_endpoint_results.json.gz --jobs 2
 ```
+
+The audit recompiles the frozen settings, checks both stages’ observation
+digests and reconstructs all 1,075,904 signed word tallies from the joint
+histograms before accepting the pilot directions. It checks each solver
+receipt against the declared tolerance and iteration limit.
 
 Audit the committed record (SHA-256
 `6a0e9e68918d5c0893501657f9b42d22245c8a927d449cfc8451683995f1e804`, companion

@@ -4,7 +4,7 @@ Rebuilds the exact stretched-H2O bank independently from the frozen config and
 verifies:
 - declaration digest and committed result-free source tree;
 - companion pilot-histograms SHA-256 binding, schema, integer counts, and
-  per-setting shot totals for both stage1 and stage2_direction;
+  per-setting shot totals, signed word tallies and observation digests for both stages;
 - global seed and observation identity uniqueness;
 - exact Hartree-Fock word-to-entry transform parity;
 - independent reconstruction of stage1 and shot-weighted pooled pilot pencils,
@@ -17,6 +17,7 @@ verifies:
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -34,10 +35,92 @@ from benchmarks import run_h2o_split_endpoint as campaign
 from benchmarks.check_finite_shot_validation import numeric_equal, verify_source
 from benchmarks.check_h2o_naive_baseline import check_endpoint, check_evaluation, exact_bank
 from benchmarks.check_h2o_pooled_pilot import check_direction, hf_word_means
+from clifford_qc.reference_states import _digest
 from clifford_qc.subspace.pencil import _HermitianLayout, hermitian_parameters
 
 SOURCE = "1847821a5fc687ff2ac063342ae08d45f9fd34bf"
 RESULT = ROOT / "docs/restart/h2o_split_endpoint_results.json.gz"
+
+
+@lru_cache(maxsize=1)
+def _frozen_readouts(raw_declaration):
+    """Compile once from the frozen bank, independently of both evidence files."""
+    system = campaign.build(json.loads(raw_declaration))
+    return (system["settings"], system["record"]["audit"],
+            system["provider"].reference_identity)
+
+
+def _check_pilot_tallies(settings, words, rows, hrows, n_qubits, reference_id):
+    """Reconstruct the exact inputs to both pencil solves from signed parities."""
+    stages = [(row[key], hr[key]) for row, hr in zip(rows, hrows, strict=True)
+              for key in ("stage1", "stage2_direction")]
+    index = {w: i for i, w in enumerate(words)}
+    bins = 1 << n_qubits
+    plus = np.empty((len(stages), len(words)), dtype=np.int64)
+    for g, setting in enumerate(settings):
+        counts = np.zeros((len(stages), bins), dtype=np.int64)
+        for j, (_, stage) in enumerate(stages):
+            flat = stage["histograms"][g]
+            counts[j, flat[::2]] = flat[1::2]
+        # A Walsh-Hadamard transform computes the even-minus-odd count
+        # for every mask in all 64 pilots, without expanding individual shots.
+        for bit in range(n_qubits):
+            view = counts.reshape(len(stages), -1, 2, 1 << bit)
+            left, right = view[:, :, 0], view[:, :, 1]
+            left[:], right[:] = left + right, left - right
+        for code in setting.assigned_word_codes:
+            sign, positions = setting.readouts[code]
+            mask = sum(1 << (n_qubits - 1 - q) for q in positions)
+            plus[:, index[code]] = (counts[:, 0] + sign * counts[:, mask]) // 2
+    bits = [format(i, f"0{n_qubits}b") for i in range(bins)]
+    for recovered, (stage, hist) in zip(plus, stages, strict=True):
+        assert np.array_equal(recovered, stage["plus"]), "pilot histogram/tally mismatch"
+        # Marginal tallies alone cannot detect changes to joint correlations.
+        groups = [[s.key, [(bits[i], n) for i, n in zip(flat[::2], flat[1::2], strict=True)]]
+                  for s, flat in zip(settings, hist["histograms"], strict=True)]
+        identity = _digest([reference_id, hist["seed"], campaign.FROZEN_CIRCUIT_IDENTITY,
+                            hist["counts"], groups])
+        assert identity == stage["observation"], "pilot histogram observation mismatch"
+
+
+def _check_solver(plan, spec, d, coefficient_scale):
+    """Check each target and the historical v1 certificate against the declared solve."""
+    dg = plan["split_diagnostics"]
+    cfg = d["split_solver"]
+    assert dg is not None and dg["solver"] == cfg["solver"]
+    assert dg["backend"] == cfg["backend"] and dg["converged"] is True
+    assert dg["ridge"] == spec["ridge"]
+    assert dg["active_words"] == d["system"]["active_words"]
+    assert dg["alternate_readers"] == d["system"]["alternate_readers"] == plan["split_variables"]
+    assert type(dg["overlapping_words"]) is int and 0 < dg["overlapping_words"] <= dg["active_words"]
+    n = len(d["endpoint_target_weights"])
+    assert len(dg["iterations"]) == len(dg["relative_residual"]) == n
+    assert all(type(i) is int and 0 <= i <= cfg["cg_max_iterations"] for i in dg["iterations"]), (
+        "invalid CG iterations"
+    )
+
+    def finite(value):
+        return type(value) in (float, int) and math.isfinite(value)
+
+    assert all(finite(r) and 0 <= r <= cfg["cg_tol"] for r in dg["relative_residual"]), (
+        "invalid CG residual"
+    )
+    before, after = dg["max_conservation_error_before_repair"], dg["max_conservation_error"]
+    assert finite(before) and 0 <= before <= max(1e-12, cfg["cg_tol"] * coefficient_scale)
+    assert finite(after) and 0 <= after < 1e-9
+    primal, dual = plan["split_optimal_proxy"], dg["dual_lower_bound"]
+    assert finite(primal) and primal > 0 and finite(dual) and dual <= primal, "invalid dual bound"
+    gap = primal - dual
+    # Registered v1 used a unit floor in the denominator. Preserve its bytes.
+    if "absolute_duality_gap" in dg:
+        assert finite(dg["absolute_duality_gap"]) and dg["absolute_duality_gap"] == gap
+        expected = gap / primal
+    else:
+        expected = gap / max(1.0, primal)
+    reported = dg["relative_duality_gap"]
+    assert finite(reported) and reported >= 0 and math.isclose(
+        reported, expected, rel_tol=1e-12, abs_tol=0.0
+    ), "inconsistent duality gap"
 
 
 def _check_histograms(hist_meta, result_path, record, d, n_settings, n_qubits):
@@ -82,6 +165,11 @@ def _check_histograms(hist_meta, result_path, record, d, n_settings, n_qubits):
                     prev = outcome
                     total += cnt
                 assert total == expected_n
+    settings, frozen, reference_id = _frozen_readouts(json.dumps(d, sort_keys=True))
+    assert frozen == record["system"]["audit"], "frozen word transform or assignment changed"
+    assert hist_record["circuit_identity"] == campaign.FROZEN_CIRCUIT_IDENTITY
+    assert hist_record["reference_identity"] == reference_id
+    _check_pilot_tallies(settings, frozen["words"], rows, hrows, n_qubits, reference_id)
 
 
 def check(path=RESULT, registered_commit=None, verbose=True):
@@ -188,7 +276,7 @@ def check(path=RESULT, registered_commit=None, verbose=True):
                 assert a["total_shots"] == 2 * stage
                 continue
 
-            _, q = found
+            direction, q = found
             plan, ev, ep = a["plan"], a["evaluation"], a["endpoint"]
             assert plan is not None and ev is not None and ep is not None
             assert plan["allocation"] == "protected"
@@ -199,6 +287,8 @@ def check(path=RESULT, registered_commit=None, verbose=True):
             assert all(type(x) is int for x in plan["counts"]), "non-integer endpoint count"
             assert sum(plan["counts"]) == endpoint_shots and min(plan["counts"]) >= minimum
             assert len(plan["counts"]) <= n_settings and ev["plan_identity"] == plan["identity"]
+            assert all(math.isfinite(plan[k]) and plan[k] >= 0
+                       for k in ("split_assigned_proxy", "split_optimal_proxy"))
             assert plan["split_optimal_proxy"] <= plan["split_assigned_proxy"] + 1e-9 * max(
                 1.0, plan["split_assigned_proxy"]
             )
@@ -210,16 +300,14 @@ def check(path=RESULT, registered_commit=None, verbose=True):
                 rel_tol=1e-12, abs_tol=1e-12,
             )
             if spec["split"]:
-                dg = plan["split_diagnostics"]
-                assert dg is not None and dg["solver"] == "iterative"
-                assert dg["backend"] == d["split_solver"]["backend"]
-                assert dg["converged"] is True
-                assert math.isclose(dg["ridge"], float(spec["ridge"]), rel_tol=0, abs_tol=1e-15)
-                assert dg["max_conservation_error"] < 1e-9
-                assert dg["active_words"] > 2048 and dg["alternate_readers"] > 16384
-                assert plan["split_variables"] == dg["alternate_readers"]
+                phi = layout.features(direction)
+                shift = row["direction"]["sampled_root"]
+                residual = np.r_[-shift * phi, phi] @ T
+                denominator = np.r_[phi, np.zeros_like(phi)] @ T
+                scale = max(1.0, np.max(np.abs(residual)), np.max(np.abs(denominator)))
+                _check_solver(plan, spec, d, scale)
             else:
-                assert plan["split_variables"] == 0
+                assert plan["split_variables"] == 0 and plan["split_diagnostics"] is None
 
             check_evaluation(ev, plan["counts"], seeds[f"endpoint_{arm}"], stage)
             check_endpoint(ep, ev, row["direction"]["sampled_root"], d)
@@ -275,6 +363,12 @@ def check(path=RESULT, registered_commit=None, verbose=True):
     assert dec["outcome"] == outcome and dec["next"] == d["decision"]["next"][outcome]
     if verbose:
         report(summary)
+        pairs = [(p["split_optimal_proxy"], p["split_diagnostics"]["dual_lower_bound"])
+                 for row in rows for arm in row["arms"].values()
+                 if (p := arm["plan"]) and p["split_diagnostics"]]
+        if pairs:
+            print("Max absolute duality gap", max(x - y for x, y in pairs))
+            print("Max primal-relative duality gap", max((x - y) / x for x, y in pairs))
     return summary
 
 
