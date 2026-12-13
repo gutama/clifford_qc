@@ -101,8 +101,11 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   [Spatial refresh](docs/restart/H2O_SPATIAL_REFRESH.md) reduced these
   biases to 0.36 and 0.50 mHa. It missed the paired improvement criterion
   with falling rates (4/8) and the bank accuracy target in two channels.
-  Next compare endpoint allocations on fresh pilots and spatial patterns
-  to address the remaining 2.86–2.89 mHa shot standard error.
+  [Endpoint allocation and refits](docs/restart/H2O_ENDPOINT_VARIANCE.md)
+  reduced conditional shot variance by 16.2–16.3% at 16M shots on eight
+  fresh pilots and patterns. The bank criterion still failed (3/8 in
+  each channel). Replicate the refits on independent families and change
+  the measurement design to lower the fixed-weight variance bound.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

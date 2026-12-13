@@ -90,6 +90,21 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_h2o_endpoint_variance.py"], ["benchmarks/h2o_endpoint_repeats.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_h2o_endpoint_variance",
+      "inputs": ["docs/restart/H2O_ENDPOINT_VARIANCE_PROTOCOL.md",
+                 "docs/restart/h2o_endpoint_variance_results.json.gz",
+                 "docs/restart/h2o_endpoint_repeats.json.gz",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "tier": "structural",
+      "timeout": 15,
+      "watch": ["benchmarks/*h2o_endpoint*", "benchmarks/*h2o_spatial*", "benchmarks/*h2o_gate*",
+                "benchmarks/h2o_contrast_trials.py", "benchmarks/h2o_pooled_design.py",
+                "benchmarks/noisy_readout_product.py", "docs/restart/*ENDPOINT_VARIANCE*",
+                "docs/restart/h2o_endpoint*", "tests/test_h2o_endpoint_variance.py"]
+    },
+    {
       "commands": [["benchmarks/check_h2o_spatial_refresh.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_h2o_spatial_refresh",

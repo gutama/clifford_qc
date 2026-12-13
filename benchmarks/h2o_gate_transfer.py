@@ -24,7 +24,7 @@ def rate(qs):
     return nominal * (1.3 if sum(qs) % 2 else .7)
 
 
-def spatial(ideal, gates, n, drift=DRIFT):
+def spatial(ideal, gates, n, drift=DRIFT, *, rate_fn=rate):
     """Forward Pauli convolution. Average the full Pauli group via its X,Z generators.
 
     For k sites the channel is a mixture of identity and uniform twirling
@@ -34,7 +34,7 @@ def spatial(ideal, gates, n, drift=DRIFT):
     out = np.tile(ideal, (len(drift), 1))
     indices = np.arange(1 << n)
     for i, (_, qs) in enumerate(gates):
-        p = rate(qs)*np.asarray(drift)
+        p = rate_fn(qs)*np.asarray(drift)
         decay = 1-4*p/3 if len(qs) == 1 else (1-16*p/15)**2
         average = out
         for q in qs:
