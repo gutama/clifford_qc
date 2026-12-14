@@ -104,8 +104,12 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   [Endpoint allocation and refits](docs/restart/H2O_ENDPOINT_VARIANCE.md)
   reduced conditional shot variance by 16.2–16.3% at 16M shots on eight
   fresh pilots and patterns. The bank criterion still failed (3/8 in
-  each channel). Replicate the refits on independent families and change
-  the measurement design to lower the fixed-weight variance bound.
+  each channel). The [basis and sector comparison](docs/restart/H2O_BASIS_CONSTRAINTS.md)
+  reduced graph endpoint variance by about 81% on these same families
+  using equality within the three-alpha, three-beta sector. Stable shot SE
+  reached 1.16 mHa. The 6/8 bank accuracy requirement still failed.
+  Next independently replicate on fresh pilots, test sector constraints
+  during direction selection and bound preparation leakage before use.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

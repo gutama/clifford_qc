@@ -136,7 +136,7 @@ class Bank:
         # Signed coefficient -> score for each observed bit string.
         tables = []
         for k in range(weights[0].shape[1]):
-            a = np.zeros((G, K))
+            a = np.zeros((len(self.masks), K))
             for g, x in enumerate(weights):
                 a[g, self.masks[g]] = x[:, k] * self.sign[g]
             tables.append(transform(a))
@@ -148,7 +148,7 @@ def estimate(h, tables, constant, population=False):
     n = h.sum(axis=1)
     p = h / n[:, None]
     means = np.array([np.einsum("ij,ij->i", p, t) for t in tables])
-    cov = np.empty((len(tables), len(tables), G))
+    cov = np.empty((len(tables), len(tables), len(h)))
     for i, t in enumerate(tables):
         for j in range(i + 1):
             c = np.einsum("ij,ij,ij->i", p, t, tables[j]) - means[i] * means[j]
