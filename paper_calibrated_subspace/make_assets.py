@@ -1,4 +1,5 @@
 """Regenerate the shot-cost figure and tables from the four trial archives."""
+import csv
 import gzip
 import json
 from pathlib import Path
@@ -27,11 +28,52 @@ def write_table(name, rows, heading):
     (HERE/name).write_text("\n".join(text)+"\n")
 
 
+def interval_assets():
+    """Show the coverage of three intervals on the same learned-block draws."""
+    with (HERE/"intervals.csv").open() as f:
+        records = list(csv.DictReader(f))
+    fig, axes = plt.subplots(2, 2, figsize=(7.3, 3.9), sharex=True, sharey=True)
+    series = [("shot", "Shot only", "#b15619", "o", "--"),
+              ("cov", "Shot + calibration covariance", "#006956", "s", "-"),
+              ("split", "Split conformal", "#3257ad", "^", ":")]
+    table = []
+    for (key, name), ax in zip(NAMES.items(), axes.flat, strict=True):
+        vals = [r for r in records if r["bank"] == key and r["arm"] == "learned"]
+        x = [int(row["budget_M"]) for row in vals]
+        assert x == [6, 8, 12, 16, 24, 32, 64]
+        at = vals[3]
+        row = [name]
+        ax.axhline(38, color="#54626a", linewidth=.8, ls=(0, (3, 3)))
+        for k, label, color, marker, ls in series:
+            y = [int(r[k+"_hits"]) for r in vals]
+            ax.plot(x, y, marker=marker, color=color, lw=1.45, ms=3.5, ls=ls, label=label)
+            row.extend([str(y[3]), f"{float(at[k+'_width']):.3f}"])
+        row.append("%.1f--%.1f" % (100*float(at["cov_lower"]), 100*float(at["cov_upper"])))
+        table.append(row)
+        ax.set_title(name, fontsize=9.5, loc="left", fontweight="bold", pad=2)
+        ax.set_xscale("log")
+        ax.set_xticks(x, x)
+        ax.set_yticks([0, 10, 20, 30, 40])
+        ax.set_ylim(-1, 42)
+        ax.grid(axis="y", color="#ebedef", lw=.6)
+        ax.minorticks_off()
+        ax.spines[["left", "bottom"]].set_color("#9da7aa")
+        ax.tick_params(length=2, pad=3)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center", ncol=3,
+               columnspacing=1.6, frameon=False, fontsize=8.5)
+    fig.subplots_adjust(top=.85, bottom=.14, left=.095, right=.985, wspace=.09, hspace=.32)
+    fig.text(.01, .49, "Covered families (of 40)", rotation=90, va="center", fontsize=9)
+    fig.text(.54, .012, "Total shots (millions)", ha="center", fontsize=9)
+    fig.savefig(HERE/"intervals.pdf", metadata={"CreationDate": None, "ModDate": None})
+    write_table("coverage.tex", table, ["Bank", "Shot", "Width", "Cov.", "Width",
+                                        "Split", "Width", r"Cov. CI (\%)"])
+
+
 def main():
     plt.rcParams.update({"font.size": 9, "pdf.fonttype": 42, "axes.spines.top": False,
                          "axes.spines.right": False, "font.family": "DejaVu Sans"})
     fig, axes = plt.subplots(2, 2, figsize=(7.25, 4.55))
-    costs, coverage, contrasts = [], [], []
+    costs, contrasts = [], []
     for ax, (key, name) in zip(axes.flat, NAMES.items(), strict=True):
         doc = json.loads(gzip.decompress((DATA/f"mixed_channel_{key}.json.gz").read_bytes()))
         rows, s = doc["rows"], doc["summary"]
@@ -61,10 +103,6 @@ def main():
         ax.grid(axis="y", color="#ebedef", linewidth=.55)
         a = s["curves"]["learned"][3]
         costs.append([name]+cell+[str(a["hits"]), "/".join(first)])
-        p, c = a["plugin"], a["conformal"]
-        lo, hi = c["interval"]
-        coverage.append([name, str(p["count"]), f"{p['width']:.3f}", str(c["count"]),
-                         f"{c['width']:.3f}", f"{lo*100:.1f}--{hi*100:.1f}"])
         q = s["contrasts"]["trex"]
         l, h = q["interval"]
         contrasts.append([name, f"${q['mean_mse_diff']:+.3f}$", f"$[{l:.3f}, {h:.3f}]$",
@@ -77,7 +115,7 @@ def main():
     fig.text(.52, .012, "Total shots (millions)", ha="center", fontsize=10)
     fig.savefig(HERE/"curves.pdf", metadata={"CreationDate": None, "ModDate": None})
     write_table("costs.tex", costs, ["Bank", "Blocks", "Masks", "Product", "No gate", "Hits", "First costs (M)"])
-    write_table("coverage.tex", coverage, ["Bank", "Shot hits", "Width", "Cal. hits", "Width", r"95\% bounds (\%)"])
+    interval_assets()
     write_table("contrasts.tex", contrasts, ["Bank", r"$\Delta$MSE", r"95\% interval", "ZZ off", "Marginal only"])
 
 

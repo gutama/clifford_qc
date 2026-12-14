@@ -56,25 +56,37 @@ pilot and allocation and are outside the primary cost comparison.
 | LiH | −58.071 [−69.473, −46.869] | 0.059 [−0.062, 0.189] | 0.459 | 0.215 |
 | BeH₂ | −1.411 [−2.019, −0.884] | 0.079 [0.032, 0.134] | 0.340 | 0.284 |
 
-## Can the reported uncertainty be trusted?
+## Does propagating calibration uncertainty restore coverage?
 
-The most conspicuous failure of shot-only intervals is on the easier
-banks. At 16M a nominal 95% shot-only interval covers only 10/40
-BeH₂ roots and 19/40 LiH roots. The conformal intervals restore
-marginal coverage at the cost of width. On water and H₄ even the
-calibrated half-width exceeds 1.6 mHa, despite passing the RMS target.
+We replayed the 160 held-out families after the registered comparison.
+The extra interval uses the same shots and no labeled training families.
+For each trial it fixes the learned graph, pilot direction and plan,
+then propagates calibration covariance through the energy ratio.
+It includes correlations between all fitted blocks and the assignment
+marginals used by refreshed gate fits. The original shot-only and
+split conformal methods remain unchanged.
 
-| Bank | Shot-only hits | Mean full width | Calibrated hits | Exact 95% binomial bounds | Full width |
-|---|---:|---:|---:|---:|---:|
-| Water | 37/40 | 3.792 | 37/40 | 79.6–98.4% | 4.227 |
-| H₄ | 35/40 | 2.887 | 37/40 | 79.6–98.4% | 3.330 |
-| LiH | 19/40 | 0.517 | 38/40 | 83.1–99.4% | 2.108 |
-| BeH₂ | 10/40 | 0.235 | 39/40 | 86.8–99.9% | 1.442 |
+Each entry gives the number of covered roots out of 40 at 16M and
+mean full interval width in mHa. The last column gives the exact
+binomial interval for the covariance method's coverage.
 
-All widths are in mHa for the learned joint inverse. The archives
-give all budgets and all methods. A future hardware test should
-compare realistic mask gates with sparse mixed-input calibration
-and measure how interval coverage changes across calibration epochs.
+| Bank | Shot only | Shot + calibration | Split conformal | Covariance 95% bounds |
+|---|---:|---:|---:|---:|
+| Water | 37 / 3.792 | 37 / 3.872 | 37 / 4.227 | 79.6–98.4% |
+| H₄ | 35 / 2.887 | 35 / 2.951 | 37 / 3.330 | 73.2–95.8% |
+| LiH | 19 / 0.517 | 39 / 2.311 | 38 / 2.108 | 86.8–99.9% |
+| BeH₂ | 10 / 0.235 | 32 / 0.929 | 39 / 1.442 | 64.4–90.9% |
+
+On LiH the cheap interval recovered near-nominal coverage. On BeH₂
+it remained short of the target, even with exact graph recovery. At
+64M it covered 31, 33, 39 and 32 families respectively. Reducing
+endpoint shot noise leaves bias and direction-selection error.
+There is no general coverage guarantee from the plug-in covariance.
+Only split conformal requires 39 known-root trials per bank and method,
+equivalent to 624M offline shots at 16M before reuse.
+
+[All arms and budgets](../../paper_calibrated_subspace/intervals.csv) ·
+[Interval derivation and replay](../../paper_calibrated_subspace/README.md#fixed-graph-calibration-covariance)
 
 [Methods draft](../../paper_calibrated_subspace/manuscript.pdf) · [Source and figure generation](../../paper_calibrated_subspace/README.md)
 
@@ -188,7 +200,7 @@ and method before reuse. This is a benchmark for marginal reliability.
 It gives no guarantee for a fixed realized calibration, a selected
 budget, another bank or an unknown device distribution. All 40 test
 families share one radius. Binomial bounds describe conditional
-performance given that realized radius. The plug-in comparator fixes
+performance given that realized radius. The original shot-only comparator fixes
 all calibration estimates and propagates only the joint endpoint
 residual and denominator shot covariance.
 
