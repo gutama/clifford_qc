@@ -374,6 +374,59 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Ordinary allocation, estimator and calibration sequence
+
+Read the [decisions and limitations](docs/restart/ORDINARY_SEQUENCE.md),
+[protocol](docs/restart/ORDINARY_SEQUENCE_PROTOCOL.md),
+[follow-up design](docs/restart/ORDINARY_FOLLOWUP_DESIGN.md) and
+[stream correction](docs/restart/ORDINARY_STREAM_CORRECTION.md).
+Use a full checkout with the registered ancestors. The fast audit checks
+provenance, family assignments, budgets, calibration and census counts,
+directions against rebuilt bank matrices, ratio arithmetic and decisions.
+The compact records contain digests for the large histograms and weights.
+Verifying those requires running the producers.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+python benchmarks/check_ordinary_sequence.py
+```
+
+For a numerical replay use Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1
+and the same BLAS build. From the repository root with the environment
+activated, keep each producer in a clean checkout. The repaired run
+reads the same stage 1 confirmations. Do not combine stage 3 replays
+as independent families. To resume, reuse the same output directory.
+For parallel execution partition the indices with `--families` after
+creating the shared water cache and finish confirmation first.
+
+```bash
+set -e
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+out=$(mktemp -d)
+first=96cbd94bbe6f5659ea071bae4cda1e8661563197
+second=1e6d1494babc783e3b814000132c6d4d8f33c654
+repair=11414eb578cc404d127e3b18206c2c8557e8f7b8
+git worktree add --detach "$out/confirm" "$first"
+git worktree add --detach "$out/follow" "$second"
+git worktree add --detach "$out/repair" "$repair"
+mkdir "$out/fixed"
+for system in water h4 lih; do
+  (cd "$out/confirm" && python benchmarks/run_ordinary_confirmation.py --execute --registered-commit "$first" --system "$system" --dest "$out/rows")
+  cp "$out/rows"/confirm_"$system"_*.json "$out/fixed/"
+  for stage in 2 3 4; do
+    if [ "$stage" = 4 ] && [ "$system" != water ]; then continue; fi
+    (cd "$out/follow" && python benchmarks/run_ordinary_followup.py --execute --registered-commit "$second" --stage "$stage" --system "$system" --dest "$out/rows")
+  done
+  (cd "$out/repair" && python benchmarks/run_ordinary_followup.py --execute --registered-commit "$repair" --stage 3 --system "$system" --dest "$out/fixed")
+done
+python benchmarks/check_ordinary_sequence.py --assemble "$out/rows" --repair "$out/fixed" --dest "$out"
+python benchmarks/check_ordinary_sequence.py --dest "$out"
+for system in water h4 lih; do
+  cmp "$out/ordinary_sequence_$system.json.gz" "docs/restart/ordinary_sequence_$system.json.gz"
+done
+for tree in confirm follow repair; do git worktree remove "$out/$tree"; done
+```
+
 ## Diagonal protection and shot allocation
 
 The [protocol](docs/restart/DIAGONAL_BUDGET_PROTOCOL.md) fixes the paired

@@ -53,6 +53,7 @@
       "check_molecular_interval_coverage",
       "check_noise_aware_selection",
       "check_observable_noise",
+      "check_ordinary_sequence",
       "check_orthogonal_active_space",
       "check_packed_bank_storage",
       "check_packet_budget_convergence",
@@ -113,7 +114,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 32,
+      "Sampled inference accounting": 33,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -132,11 +133,11 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 109,
-    "named_in_workflow": 102,
-    "producers": 110,
-    "producers_without_gate": 28,
-    "run_on_every_pull_request": 91,
+    "gates": 110,
+    "named_in_workflow": 103,
+    "producers": 112,
+    "producers_without_gate": 30,
+    "run_on_every_pull_request": 92,
     "same_stem_pairs": 82
   },
   "records": {
@@ -287,7 +288,7 @@
     },
     "package_lines": 50513,
     "package_modules": 149,
-    "test_lines": 56943,
-    "test_modules": 237
+    "test_lines": 57032,
+    "test_modules": 238
   }
 }
