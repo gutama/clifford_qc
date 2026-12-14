@@ -124,8 +124,10 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   [Correlated readout and spectator faults](docs/restart/WATER_CROSSTALK.md)
   preserved lower shot variance. Gate crosstalk missed the accuracy floor
   by one hit in the stable channel. Readout correlation increased bias
-  and reversed the loss advantage. Next test pair assignment correction
-  and spectator probes at fixed cost on fresh families.
+  and reversed the loss advantage. [Joint assignment and spectator probes](docs/restart/WATER_JOINT.md)
+  restored the precision and accuracy criteria in all four cases on
+  fresh families at 16M shots. Next test input-dependent correlations
+  with mixed-bit calibration circuits at the same total cost.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
