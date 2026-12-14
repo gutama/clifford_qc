@@ -142,6 +142,20 @@ def test_only_declared_jsonl_schemas_require_summaries(tmp_path, monkeypatch):
     assert summaries.required_stems() == {"sweep", "acase_ladder"}
 
 
+def test_declared_data_file_is_not_a_sweep(tmp_path, monkeypatch):
+    configs, _ = config_fixture(tmp_path, monkeypatch)
+    (configs / "sweep.json").write_text(json.dumps(sweep()))
+    (configs / "guadalupe_marginals.json").write_text(json.dumps({"backend": "fake"}))
+    assert summaries.required_stems() == {"sweep"}
+
+
+@pytest.mark.parametrize("change", [{"seeds": 1}, {"models": []}, {"schema": "clifford_qc.x.v1"}])
+def test_declared_data_file_cannot_hide_a_sweep(tmp_path, monkeypatch, change):
+    configs, _ = config_fixture(tmp_path, monkeypatch)
+    (configs / "guadalupe_marginals.json").write_text(json.dumps({"backend": "fake"} | change))
+    assert summaries.main() == 1
+
+
 @pytest.mark.parametrize("change", [{"seeds": False}, {"models": []}, {"methods": {}},
                                     {"schema": ""}, {"seeds": 0}, {"schema": "typo"},
                                     {"schema": "clifford_qc.benchmark_sweep_config.v99"}])
