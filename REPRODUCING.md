@@ -374,6 +374,47 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Diagonal protection and shot allocation
+
+The [protocol](docs/restart/DIAGONAL_BUDGET_PROTOCOL.md) fixes the paired
+design, preparation channels, loss and choices. The [report](docs/restart/DIAGONAL_BUDGET.md)
+separates operator mismatch from actual state-preparation error.
+Use a full checkout with Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and the
+matching BLAS build. First audit the three archives. The optional second
+check also propagates every toggled reference through the actual graph
+circuits using statevectors and recovers the original unsplit targets.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+python benchmarks/check_diagonal_budget.py
+python benchmarks/check_diagonal_budget.py --statevectors
+```
+
+To reproduce all outcomes use a separate clean worktree at the registered
+producer. Assemble and compare from the results checkout.
+
+```bash
+producer=510b859ebfd4907569667fbaecdf777b8d72da75
+git worktree add --detach ../diagonal-producer "$producer"
+out="$(mktemp -d)"
+for system in water h4 lih
+do
+  (cd ../diagonal-producer && python benchmarks/run_diagonal_budget.py --execute --registered-commit "$producer" --dest "$out/rows" --system "$system")
+done
+python benchmarks/check_diagonal_budget.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_diagonal_budget.py --dest "$out"
+for system in water h4 lih
+do
+  cmp "$out/diagonal_budget_$system.json.gz" "docs/restart/diagonal_budget_$system.json.gz"
+done
+```
+
+Resume a partial run with the same destination and environment. The
+producer checks existing row metadata. Use `--families` with indices
+0 through 7 or `--levels` with indices 0 through 2 for disjoint shards.
+Use a single process for the first water cache build. To compare across
+gzip versions, use the decoded `sha256` field for each archive.
+
 ## Fixed-spin pilot and leakage
 
 The [protocol](docs/restart/SECTOR_PILOT_PROTOCOL.md) freezes the primary

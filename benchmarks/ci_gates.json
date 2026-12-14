@@ -90,6 +90,22 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_diagonal_budget.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_diagonal_budget",
+      "inputs": ["docs/restart/DIAGONAL_BUDGET_PROTOCOL.md",
+                 "docs/restart/diagonal_budget_water.json.gz", "docs/restart/diagonal_budget_h4.json.gz",
+                 "docs/restart/diagonal_budget_lih.json.gz", "docs/restart/sector_pilot_water.json.gz",
+                 "docs/restart/sector_pilot_h4.json.gz", "docs/restart/sector_pilot_lih.json.gz",
+                 "docs/restart/h2o_split_endpoint_declaration.json",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json", "benchmarks/configs/phase19_banks/lih.json"],
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*diagonal_budget*", "benchmarks/*sector_pilot*", "benchmarks/sector_diagonal.py",
+                "benchmarks/*h2o*", "docs/restart/*DIAGONAL_BUDGET*", "docs/restart/diagonal_budget*",
+                "tests/test_diagonal_budget.py"]
+    },
+    {
       "commands": [["benchmarks/check_sector_pilot.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_sector_pilot",
