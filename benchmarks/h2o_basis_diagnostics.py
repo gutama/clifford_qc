@@ -28,12 +28,12 @@ PRIMARY = DATA / "h2o_basis_constraints_results.json.gz"
 REPEATS = 64
 
 
-def diagonals(words, coeff, const, hf):
-    """Ideal residual and denominator on HF and the ten one-bit-flipped states."""
-    letters = (np.array(words)[:, None] >> (2*np.arange(N))) & 3
+def diagonals(words, coeff, const, hf, n=N):
+    """Ideal residual and denominator on HF and the one-bit-flipped states."""
+    letters = (np.array(words)[:, None] >> (2*np.arange(n))) & 3
     keep = np.all((letters == 0) | (letters == 3), axis=1)
-    basis = np.array([hf, *(hf ^ (1 << q) for q in range(N-1, -1, -1))])
-    bits = (basis[:, None] >> np.arange(N-1, -1, -1)) & 1
+    basis = np.array([hf, *(hf ^ (1 << q) for q in range(n-1, -1, -1))])
+    bits = (basis[:, None] >> np.arange(n-1, -1, -1)) & 1
     signs = 1-2*((bits @ (letters[keep] == 3).T) % 2)
     return const + signs @ coeff[keep]
 

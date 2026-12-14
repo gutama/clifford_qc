@@ -20,6 +20,7 @@ def seed(i, k):
 
 class Product:
     """One setting per distinct X/Y pattern, Z on all spectators."""
+    n = N
     score_tables = Bank.score_tables
 
     def __init__(self, words):
@@ -57,28 +58,29 @@ class Product:
 
 def planning(bank, h, cal, early, locations):
     """Build only the observed reader rows of the assignment Jacobian."""
+    n = cal.cal.n
     means = cal.means(h)
     cov, jac, widths, hits = [], [], [], []
     for g, (m, sign, loc) in enumerate(zip(bank.masks, bank.sign, locations, strict=True)):
         used = np.flatnonzero(h[g])
         z = (cal.table[np.ix_(used, m)]-means[g, m])*sign
         cov.append((z.T*h[g, used]) @ z/(h[g].sum()-1))
-        j = np.zeros((len(m), 2*N))
+        j = np.zeros((len(m), 2*n))
         for q, det in enumerate(cal.cal.determinants):
-            bit = 1 << (N-1-q)
+            bit = 1 << (n-1-q)
             active = (m & bit) != 0
             here = means[g, m[active]]
             rest = means[g, m[active] ^ bit]
             j[active, q] = (here+rest)/det
-            j[active, q+N] = (here-rest)/det
+            j[active, q+n] = (here-rest)/det
         jac.append(j*sign[:, None])
         widths.append(cal.width[m])
-        hits.append(np.column_stack([loc[:, :N].sum(1), loc[:, N:].sum(1)]))
+        hits.append(np.column_stack([loc[:, :n].sum(1), loc[:, n:].sum(1)]))
     base = cov, jac, widths, cal.cal.parameter_variance
     return planning_moments(bank, base, means, hits, early), hits
 
 
-def build(bank, a, h, cal, early, loc, target, const, initial=None):
+def build(bank, a, h, cal, early, loc, target, const, initial=None, *, sectors=None):
     moments, hits = planning(bank, h, cal, early, loc)
 
     def update(weights, prev):
@@ -101,7 +103,10 @@ def build(bank, a, h, cal, early, loc, target, const, initial=None):
         counts = update(weights, counts)
         trace.append(dict(**cert, counts=counts.tolist(), weights=digest(np.vstack(weights))))
     diff = aggregate(bank.idx, weights, len(target))-target
-    defect = float(np.max(np.abs(projected_matrix(bank.words, diff))))
+    if sectors is None:
+        sectors = [None]
+    defect = max(float(np.max(np.abs(projected_matrix(bank.words, diff, cal.cal.n, basis))))
+                 for basis in sectors)
     if defect >= 1e-8:
         raise ArithmeticError("independent sector reconstruction failed")
     return word, (weights, counts), dict(start=initial.tolist(), trace=trace,
@@ -113,7 +118,8 @@ def evaluate(bank, p, cal, fit, loc, plan, h, const, shift, exact, rates):
     w, counts = plan
     assert np.array_equal(h.sum(1), counts)
     obs = observe(bank, cal, fit, loc, w, h, p, const, shift)
-    truth = -np.log(np.r_[1-4*rates[:N]/3, (1-16*rates[N:]/15)**2])
+    n = cal.cal.n
+    truth = -np.log(np.r_[1-4*rates[:n]/3, (1-16*rates[n:]/15)**2])
     tables = bank.score_tables(rescale(w, loc, truth), cal.true_scores)
     (r, d), _ = estimate(p, tables, const, population=True)
     error = float(abs(shift+r/d-exact))

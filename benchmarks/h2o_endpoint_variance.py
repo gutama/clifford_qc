@@ -9,7 +9,7 @@ from benchmarks.h2o_gate_transfer import pilot_root, spatial
 from benchmarks.h2o_pooled_design import (
     ALPHA, BETA, N, digest, draw, estimate, old, ridge,
 )
-from benchmarks.h2o_spatial_refresh import LENGTH, LOCATIONS, PROBES, allocations
+from benchmarks.h2o_spatial_refresh import allocations, locations
 from benchmarks.noisy_readout_product import assignment_probabilities
 from benchmarks.run_h2o_gate_mitigation import plan
 
@@ -23,30 +23,32 @@ def seed(i, k):
     return int(np.random.SeedSequence([2026121401, i, k]).generate_state(1, np.uint64)[0])
 
 
-def pattern(i):
-    factors = np.random.default_rng(seed(i, 0)).choice([.7, 1.3], len(LOCATIONS))
-    factors[[0, N]] = 1.
-    return factors*np.array([.001]*N+[.003]*5)
+def pattern(i, n=N):
+    factors = np.random.default_rng(seed(i, 0)).choice([.7, 1.3], len(locations(n)))
+    factors[[0, n]] = 1.
+    return factors*np.array([.001]*n+[.003]*(n//2))
 
 
 def channels(bank, rates):
-    lookup = dict(zip(LOCATIONS, rates, strict=True))
+    n = len(rates)*2//3
+    lookup = dict(zip(locations(n), rates, strict=True))
 
     def rate(qs):
         return lookup[tuple(sorted(qs))]
 
     result = []
     for p, setting in zip(bank.probs, bank.b["settings"], strict=True):
-        noise = spatial(p, setting.clifford.gates, N, rate_fn=rate)
-        result.append([assignment_probabilities(x, ALPHA, BETA) for x in noise])
+        noise = spatial(p, setting.clifford.gates, n, rate_fn=rate)
+        result.append([assignment_probabilities(x, ALPHA[:n], BETA[:n]) for x in noise])
     return np.array(result).transpose(1, 0, 2).copy()
 
 
 def refresh(i, j, rates):
-    decay = np.r_[1-4*rates[:N]/3, (1-16*rates[N:]/15)**2]
-    flip = (1-decay**LENGTH)/2
-    errors = np.empty((len(LOCATIONS), 2), dtype=np.int64)
-    for l_idx, q in enumerate(PROBES):
+    n = len(rates)*2//3
+    decay = np.r_[1-4*rates[:n]/3, (1-16*rates[n:]/15)**2]
+    flip = (1-decay**np.array([128]*n+[64]*(n//2)))/2
+    errors = np.empty((len(locations(n)), 2), dtype=np.int64)
+    for l_idx, q in enumerate(loc[0] for loc in locations(n)):
         for b, p in enumerate((ALPHA[q], BETA[q])):
             rng = np.random.default_rng(seed(i, 100*j+2*l_idx+b))
             errors[l_idx, b] = rng.binomial(20000, p+flip[l_idx]*(1-ALPHA[q]-BETA[q]))
@@ -57,9 +59,9 @@ def pilot(bank, p, cal, i):
     pooled = np.zeros_like(p, dtype=np.int64)
     halves = []
     for k in (10, 20):
-        h = draw(p, uniform(STAGE), seed(i, k))
+        h = draw(p, uniform(STAGE, len(p)), seed(i, k))
         point, _, _ = pilot_root(bank, cal.means(h), 1.)
-        counts = uniform(STAGE)
+        counts = uniform(STAGE, len(p))
         if point.effective_rank >= 2:
             coords, scales = old.pilot.allocation_targets(point, bank.layout, "direction", .05)
             cov, _, widths, _ = owned_moments(bank, h, cal)
