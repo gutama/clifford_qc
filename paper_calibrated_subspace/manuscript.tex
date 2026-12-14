@@ -4,7 +4,8 @@
 \definecolor{accent}{HTML}{005E5A}
 \definecolor{ink}{HTML}{142C3A}
 \usepackage[colorlinks=true,allcolors=accent]{hyperref}
-\hypersetup{pdftitle={Calibrated finite-shot energy estimation in molecular subspaces}}
+\hypersetup{pdftitle={Calibrated finite-shot energy estimation in molecular subspaces},
+  pdfauthor={Ginanjar Utama and Hermawan Kresno Dipojono}}
 \pagestyle{fancy}\fancyhf{}
 \lhead{\small\color{accent}QUANTUM MEASUREMENT}
 \rhead{\small\color{ink}Methods draft\quad 15 December 2026}
@@ -26,12 +27,14 @@
 {\fontsize{24.88}{28}\selectfont\bfseries\raggedright Calibrated finite-shot energy\\estimation in molecular subspaces\par}
 \vspace{3pt}
 {\large\color{accent}Readout correlations, shot cost and interval coverage\par}
-\medskip
+{\bfseries\href{mailto:ginanjar.utama@gmail.com}{Ginanjar Utama}
+and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
+\normalfont\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
 \textbf{Abstract.}
 A molecular subspace eigensolver can select a good direction and still miss its energy because many settings share the same calibration error. We study a two-stage pilot followed by an independent ratio estimate with coefficients constrained on a fixed spin sector. We compare learned assignment blocks, independent inversion and randomized readout on four molecular banks. The simulations combine measured IBM Guadalupe readout marginals with synthetic input-dependent correlations, preparation loss, drifting gate rates and sign-randomized spectator rotations. Across 40 held-out families per molecule, learned blocks with gate correction first reach 1.6 millihartree (mHa) root mean square error at 12 million shots for stretched \water, 8 million for stretched \hf, and the smallest tested budget of 6 million for LiH and \bh. Randomized readout is competitive. At 16 million shots, propagating the shared calibration covariance increases nominal 95\% coverage from 19 to 39 of 40 trials on LiH and from 10 to 32 on \bh{}. Split conformal intervals cover 38 and 39 trials, respectively, at a cost of 39 labeled calibration families per bank and method. All errors refer to the noiseless bank root. The conformal guarantee requires exchangeable trials.
 
 \smallhead{1\quad What controls accuracy?}
-Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. Krylov quantum subspace expansion (KQSE) constructs a related projected problem from a Krylov basis~\cite{kqse}. Both face sensitivity to the overlap matrix and noisy entries~\cite{conditioning,sampling}. We use operator-generated molecular banks, without assuming a Krylov sequence or Toeplitz structure.
+Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
 
 Let $H$ and $S$ be the projected Hamiltonian and overlap in a fixed set of trial vectors, called a bank. Write $E_*$ for its lowest noiseless generalized eigenvalue. A pilot selects $v$ and a centering energy $s$. Fresh measurements estimate $R=v^\dagger(H-sS)v$ and $D=v^\dagger S v$. The reported energy and its error obey
 \[
@@ -200,10 +203,10 @@ Hybrid quantum-classical hierarchy for mitigation of decoherence and determinati
 \emph{Phys. Rev. A} \textbf{95}, 042308 (2017).
 \doi{10.1103/PhysRevA.95.042308}.
 
-\bibitem{kqse} W. Kirby, M. Motta and A. Mezzacapo,
-Exact and efficient Lanczos method on a quantum computer,
-\emph{Quantum} \textbf{7}, 1018 (2023).
-\doi{10.22331/q-2023-05-23-1018}.
+\bibitem{kqse} C. L. Cortes and S. K. Gray,
+Quantum Krylov subspace algorithms for ground- and excited-state energy estimation,
+\emph{Phys. Rev. A} \textbf{105}, 022417 (2022).
+\doi{10.1103/PhysRevA.105.022417}.
 
 \bibitem{conditioning} E. N. Epperly, L. Lin and Y. Nakatsukasa,
 A theory of quantum subspace diagonalization,

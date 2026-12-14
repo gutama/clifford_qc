@@ -82,8 +82,10 @@ it remained short of the target, even with exact graph recovery. At
 64M it covered 31, 33, 39 and 32 families respectively. Reducing
 endpoint shot noise leaves bias and direction-selection error.
 There is no general coverage guarantee from the plug-in covariance.
-Only split conformal requires 39 known-root trials per bank and method,
-equivalent to 624M offline shots at 16M before reuse.
+The shot-only and covariance intervals need no known-root trials.
+Split conformal alone needs labeled trials to set its radius. We used
+39 families per bank, equivalent to 624M simulated shots per method
+at 16M before accounting for shared measurements.
 
 [All arms and budgets](../../paper_calibrated_subspace/intervals.csv) ·
 [Interval derivation and replay](../../paper_calibrated_subspace/README.md#fixed-graph-calibration-covariance)
@@ -192,13 +194,12 @@ For each molecule, method and fixed budget, the 38th smallest absolute
 bank-root error in families 304–342 gives the half-width. The rank of
 a new exchangeable error among 40 scores is uniform under random tie
 breaking. Including ties gives marginal coverage of at least 38/40.
-The [split conformal argument](https://arxiv.org/abs/2411.11824)
-includes selection and calibration fluctuations across trials. It
-requires labeled, exchangeable calibration families for that bank.
-At 16M the 39 offline trials represent 624M simulated shots per bank
-and method before reuse. This is a benchmark for marginal reliability.
-It gives no guarantee for a fixed realized calibration, a selected
-budget, another bank or an unknown device distribution. All 40 test
+The [split conformal guarantee](https://arxiv.org/abs/2411.11824)
+averages over the calibration families and a new trial, assuming their
+errors are exchangeable. Each family repeats both instrument calibration
+and direction selection. The guarantee does not apply conditionally on
+the observed radius or extend to a budget chosen after inspecting the
+results, another bank or an unknown device distribution. All 40 test
 families share one radius. Binomial bounds describe conditional
 performance given that realized radius. The original shot-only comparator fixes
 all calibration estimates and propagates only the joint endpoint
