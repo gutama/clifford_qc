@@ -111,8 +111,12 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   [Fresh fixed-spin pilots](docs/restart/SECTOR_PILOT.md) improved selection
   in all 24 pairs across water, H₄ and LiH. The projected water policy
   reached 5/8, 7/8 and 6/8 bank hits. Adjacent protection exceeded the
-  variance limit. Next validate the exploratory all-diagonal guard with
-  explicit preparation leakage and independent endpoints on water and H₄.
+  variance limit. [Explicit preparation leakage](docs/restart/DIAGONAL_BUDGET.md)
+  confirmed diagonal protection on mixtures. At fixed cost, moving 3.92M
+  pilot shots to the endpoint lowered loss on water and H₄ at 0% and 0.1%
+  leakage. No smaller pilot passed at every level. Next measure and
+  mitigate state-preparation error within budget and validate the 3.92M
+  split independently at low leakage.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
