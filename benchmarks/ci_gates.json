@@ -90,6 +90,21 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_water_crosstalk.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_water_crosstalk",
+      "inputs": ["docs/restart/WATER_CROSSTALK_PROTOCOL.md",
+                 "docs/restart/water_crosstalk_control.json.gz", "docs/restart/water_crosstalk_readout.json.gz",
+                 "docs/restart/water_crosstalk_gate.json.gz", "docs/restart/water_crosstalk_both.json.gz",
+                 "docs/restart/h2o_split_endpoint_declaration.json", "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*water_crosstalk*", "benchmarks/*water_planner*", "benchmarks/*ordinary*",
+                "benchmarks/*diagonal_budget*", "benchmarks/*sector_pilot*", "benchmarks/noisy_readout_product.py",
+                "benchmarks/*h2o*", "docs/restart/WATER_CROSSTALK*", "docs/restart/water_crosstalk*",
+                "tests/test_water_crosstalk.py"]
+    },
+    {
       "commands": [["benchmarks/check_water_planner.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_water_planner",
