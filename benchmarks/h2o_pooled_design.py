@@ -41,7 +41,7 @@ def draw(probs, counts, seed):
 
 def walsh(rows):
     x = np.array(rows, dtype=float, order="C", copy=True)
-    for b in range(N):
+    for b in range(x.shape[1].bit_length()-1):
         y = x.reshape(len(x), -1, 2, 1 << b)
         a, z = y[:, :, 0], y[:, :, 1]
         a[:], z[:] = a + z, a - z
@@ -54,7 +54,11 @@ def ridge(p, n):
 
 class Bank:
     def __init__(self, cache):
-        self.b = b = old._build_with_cache(DECL, cache)
+        self.initialize(old._build_with_cache(DECL, cache))
+
+    def initialize(self, b):
+        self.b = b
+        self.n = n = b["record"]["n_qubits"]
         self.root = b["record"]["exact_bank_root"]
         self.layout = b["layout"]
         self.words = words = b["words"]
@@ -64,7 +68,7 @@ class Bank:
         for g, s in enumerate(b["settings"]):
             codes = sorted(w for w in s.readouts if w in index)
             ii = np.array([index[w] for w in codes])
-            masks = [sum(1 << (N - 1 - q) for q in s.readouts[w][1]) for w in codes]
+            masks = [sum(1 << (n - 1 - q) for q in s.readouts[w][1]) for w in codes]
             self.idx.append(ii)
             self.masks.append(np.array(masks))
             self.sign.append(np.array([s.readouts[w][0] for w in codes], float))
@@ -76,16 +80,17 @@ class Bank:
         self.mask = np.array([self.masks[g][j] for g, j in self.pos])
         self.sgn = np.array([self.sign[g][j] for g, j in self.pos])
         self.sizes = np.array(list(map(len, self.idx)))
-        assert (len(self.idx), len(index), self.sizes.sum()) == (G, 16811, 108019)
+        if n == N:
+            assert (len(self.idx), len(index), self.sizes.sum()) == (G, 16811, 108019)
         assert all(len(set(m)) == len(m) for m in self.masks)
-        self.state = np.zeros(K, complex)
+        self.state = np.zeros(1 << n, complex)
         self.state[b["record"]["hf_index"]] = 1.
         self.device(-1)
 
     def device(self, channel):
         self.sim = ProductReadoutSimulator(
-            self.state, N, ALPHA if channel >= 0 else np.zeros(N),
-            BETA if channel >= 0 else np.zeros(N),
+            self.state, self.n, ALPHA[:self.n] if channel >= 0 else np.zeros(self.n),
+            BETA[:self.n] if channel >= 0 else np.zeros(self.n),
             p1=.001 if channel == 1 else 0., p2=.003 if channel == 1 else 0., routing=2.)
         self.probs = np.array([self.sim.probabilities(s) for s in self.b["settings"]])
 
@@ -110,7 +115,7 @@ class Bank:
         for a, m, s, size in zip(z, self.masks, self.sign, n, strict=True):
             v = a[m]
             cov.append((a[m[:, None] ^ m] - np.outer(v, v)) * np.outer(s, s) * (size / (size - 1)))
-        return cov, None, None, np.zeros(2 * N)
+        return cov, None, None, np.zeros(2 * (h.shape[1].bit_length()-1))
 
     def split(self, target, counts, moments, penalty):
         cov, jac, ranges, pvar = moments
@@ -136,7 +141,7 @@ class Bank:
         # Signed coefficient -> score for each observed bit string.
         tables = []
         for k in range(weights[0].shape[1]):
-            a = np.zeros((len(self.masks), K))
+            a = np.zeros((len(self.masks), 1 << self.n))
             for g, x in enumerate(weights):
                 a[g, self.masks[g]] = x[:, k] * self.sign[g]
             tables.append(transform(a))

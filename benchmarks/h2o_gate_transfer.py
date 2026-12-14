@@ -63,6 +63,10 @@ def paired(probs, counts, seeds):
 
 def pilot_root(bank, means, factors):
     words = means[bank.group, bank.mask] * bank.sgn * factors
+    return solve_words(bank, words)
+
+
+def solve_words(bank, words):
     entries = bank.b["constants"] + bank.b["transform"] @ words
     point = old.pilot.solve(entries, bank.b["record"]["labels"], DECL["solver"])
     if point is None:

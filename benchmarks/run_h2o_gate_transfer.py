@@ -31,7 +31,8 @@ STREAMS = [*range(5), *range(10, 14), *range(20, 24), *range(30, 33),
 
 
 def calibrate(bank, budget, seeds):
-    sim = ProductReadoutSimulator(bank.state, N, ALPHA, BETA)
+    n = len(bank.state).bit_length()-1
+    sim = ProductReadoutSimulator(bank.state, n, ALPHA[:n], BETA[:n])
     readout, _ = sim.calibrate(bank.b["provider"].reference_identity, budget//100, seeds[0])
     errors = []
     for k, (gate, depth) in enumerate(((("H", (0,)), 128), (("CZ", (0, 1)), 64))):

@@ -1,4 +1,4 @@
-"""Conserve both operators on all determinants with three electrons per spin."""
+"""Conserve both operators within specified spin-count blocks."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,24 +7,28 @@ from scipy.sparse import block_diag, coo_matrix
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
 
-def sector_basis():
-    return np.array([b for b in range(1024)
-                     if (b & 0x155).bit_count() == (b & 0x2aa).bit_count() == 3])
+def sector_basis(n=10, alpha=3, beta=3):
+    if n % 2 or not (0 <= alpha <= n//2 and 0 <= beta <= n//2):
+        raise ValueError("invalid interleaved sector")
+    mask = ((1 << n)-1)//3
+    return np.array([b for b in range(1 << n)
+                     if (b & mask).bit_count() == beta and (b & (mask << 1)).bit_count() == alpha])
 
 
-def restrictions(words):
+def restrictions(words, n=10, sectors=None):
     """Orthonormal row basis, separated by input-to-output XOR mask."""
-    p = (np.asarray(words)[:, None] >> (2*np.arange(10))) & 3
-    bits = 1 << np.arange(9, -1, -1)
+    p = (np.asarray(words)[:, None] >> (2*np.arange(n))) & 3
+    bits = 1 << np.arange(n-1, -1, -1)
     x = ((p == 1) | (p == 2)) @ bits
     z = ((p == 2) | (p == 3)) @ bits
     phase = 1j**(p == 2).sum(1)
-    b = sector_basis()
-    pop = np.array([i.bit_count() for i in range(1024)])
+    if sectors is None:
+        sectors = [sector_basis()]
+    pop = np.array([i.bit_count() for i in range(1 << n)])
     order, blocks = [], []
     for flip in np.unique(x):
         i = np.flatnonzero(x == flip)
-        inputs = b[np.isin(b ^ flip, b) & (b <= (b ^ flip))]
+        inputs = np.concatenate([b[np.isin(b ^ flip, b) & (b <= (b ^ flip))] for b in sectors])
         parity = pop[inputs[:, None] & z[i]] % 2
         m = (1.-2*parity)*phase[i]
         _, values, vt = np.linalg.svd(np.vstack([m.real, m.imag]), full_matrices=False)
@@ -34,18 +38,19 @@ def restrictions(words):
     return block_diag(blocks, format="csr")[:, np.argsort(order)]
 
 
-def projected_matrix(words, target):
+def projected_matrix(words, target, n=10, basis=None):
     """Independent action on *all* sector inputs by single-site Pauli factors."""
-    basis = sector_basis()
-    back = np.full(1024, -1)
+    if basis is None:
+        basis = sector_basis()
+    back = np.full(1 << n, -1)
     back[basis] = np.arange(len(basis))
-    out = np.zeros((100, 100, target.shape[1]), complex)
+    out = np.zeros((len(basis), len(basis), target.shape[1]), complex)
     codes = np.asarray(words)
     for j, b in enumerate(basis):
         dest = np.full(len(words), b)
         phase = np.ones(len(words), complex)
-        for q in range(10):
-            bit = 1 << (9-q)
+        for q in range(n):
+            bit = 1 << (n-1-q)
             letter = (codes >> (2*q)) & 3
             sign = -1 if b & bit else 1
             phase *= np.array([1, 1, 1j*sign, sign])[letter]

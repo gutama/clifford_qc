@@ -21,16 +21,21 @@ def seed(i, stream):
     return int(np.random.SeedSequence([2026121322, i, stream]).generate_state(1, np.uint64)[0])
 
 
-def location_hits(gates, masks):
+def locations(n):
+    return [(q,) for q in range(n)] + [(q, q+1) for q in range(0, n, 2)]
+
+
+def location_hits(gates, masks, n=N):
     """Count post-gate Pauli support by physical location, in big-endian order."""
     z = np.array(masks, dtype=np.int64)
     x = np.zeros_like(z)
-    out = np.zeros((len(z), len(LOCATIONS)), dtype=np.int64)
+    sites = locations(n)
+    out = np.zeros((len(z), len(sites)), dtype=np.int64)
     for name, qs in reversed(gates):
-        loc = LOCATIONS.index(tuple(sorted(qs)))
-        a = 1 << (N-1-qs[0])
+        loc = sites.index(tuple(sorted(qs)))
+        a = 1 << (n-1-qs[0])
         if name == "CZ" and len(qs) == 2:
-            b = 1 << (N-1-qs[1])
+            b = 1 << (n-1-qs[1])
             out[:, loc] += ((x | z) & (a | b)) != 0
             z ^= ((x & a) != 0)*b ^ ((x & b) != 0)*a
         elif name in ("H", "S", "SDG") and len(qs) == 1:
@@ -67,21 +72,24 @@ def calibrations(i, epoch, drift, original=None):
 
 
 def spatial_fit(readout, errors):
+    n = readout.n
+    probes = np.array([loc[0] for loc in locations(n)])
+    length = np.array([128]*n+[64]*(n//2))
     e = np.asarray(errors)
-    if (e.shape != (len(LOCATIONS), 2) or e.dtype.kind not in "iu"
+    if (e.shape != (len(probes), 2) or e.dtype.kind not in "iu"
             or np.any((e < 0) | (e > SHOTS))):
         raise ValueError("invalid spatial calibration counts")
     p = e/SHOTS
     contrast = 1-p.sum(axis=1)
-    det = readout.determinants[PROBES]
+    det = readout.determinants[probes]
     if np.any(det <= 0) or np.any(contrast <= 0):
         raise ArithmeticError("nonpositive calibration contrast")
-    inv = np.log(det/contrast)/LENGTH
+    inv = np.log(det/contrast)/length
     var = np.r_[readout.parameter_variance, (p*(1-p)/SHOTS).ravel()]
-    jac = np.zeros((len(LOCATIONS), len(var)))
-    for k, q in enumerate(PROBES):
-        jac[k, [q, q+N]] = -1/(LENGTH[k]*det[k])
-        jac[k, 2*N+2*k:2*N+2*k+2] = 1/(LENGTH[k]*contrast[k])
+    jac = np.zeros((len(probes), len(var)))
+    for k, q in enumerate(probes):
+        jac[k, [q, q+n]] = -1/(length[k]*det[k])
+        jac[k, 2*n+2*k:2*n+2*k+2] = 1/(length[k]*contrast[k])
     return GateFit(inv, jac, var)
 
 

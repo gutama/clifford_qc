@@ -99,6 +99,12 @@ def build(d):
     sys_id = d["system"]["id"]
     frozen = json.loads((ROOT / d["system"]["source"]).read_text())
     declared = frozen["systems"][sys_id]
+    return compile_bank(d, declared, exact_bank(d), frozen_water=True)
+
+
+def compile_bank(d, declared, exact, *, frozen_water=False):
+    """Compile a finite-shot packet bank and verify both exact projected matrices."""
+    sys_id = d["system"]["id"]
     n = int(declared["n_qubits"])
     hamiltonian = PauliSum(n, {
         int(code): complex(float(re), float(im))
@@ -114,8 +120,8 @@ def build(d):
         compiled.append(pe._compile_packet(pairs, f"packet[step={step}]"))
     generators = [identity_generator(n)] + compiled
 
-    S_exact, H_exact, root, ground, hf_index = exact_bank(d)
-    if abs(root - d["system"]["exact_bank_root"]) > 1e-7:
+    S_exact, H_exact, root, ground, hf_index = exact
+    if frozen_water and abs(root - d["system"]["exact_bank_root"]) > 1e-7:
         raise AssertionError("frozen bank root changed")
 
     state = np.zeros(1 << n, complex)
@@ -130,7 +136,7 @@ def build(d):
         reference, hamiltonian, generators,
         block_size=arm["block_size"], grouping=arm["grouping"], method=arm["method"],
     )
-    if provider.circuit_identity != FROZEN_CIRCUIT_IDENTITY:
+    if frozen_water and (provider.circuit_identity != FROZEN_CIRCUIT_IDENTITY):
         raise AssertionError(
             f"compiled circuit_identity drifted: {provider.circuit_identity} != {FROZEN_CIRCUIT_IDENTITY}"
         )
@@ -140,10 +146,10 @@ def build(d):
         raise AssertionError(f"sampled reference does not reproduce exact bank (defect={defect})")
 
     settings = provider.plan.settings
-    if len(settings) != d["system"]["settings"]:
+    if frozen_water and (len(settings) != d["system"]["settings"]):
         raise ValueError("the frozen measurement settings changed")
     cap_words, cap_readers = split_capacity(settings, provider.session.entry_functionals())
-    if cap_words != d["system"]["active_words"] or cap_readers != d["system"]["alternate_readers"]:
+    if frozen_water and (cap_words != d["system"]["active_words"] or cap_readers != d["system"]["alternate_readers"]):
         raise AssertionError(f"split capacity drifted: ({cap_words}, {cap_readers})")
 
     words = sorted(word.code for word in provider.session.words)

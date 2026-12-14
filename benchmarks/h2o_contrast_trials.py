@@ -8,9 +8,9 @@ from benchmarks.h2o_pooled_design import (
 )
 
 
-def uniform(budget):
-    n, remainder = divmod(budget, G)
-    return n + (np.arange(G) < remainder).astype(np.int64)
+def uniform(budget, groups=G):
+    n, remainder = divmod(budget, groups)
+    return n + (np.arange(groups) < remainder).astype(np.int64)
 
 
 def proportional(weights, total):
@@ -25,10 +25,10 @@ def proportional(weights, total):
 
 def protected(budget, weights, covariance, ranges, scales):
     """Range-protected allocation using the covariance of each joint setting."""
-    extra = budget - 2*G
+    extra = budget - 2*len(weights)
     assert extra >= 0
     guard = extra // 4
-    var, width = np.empty(G), np.empty(G)
+    var, width = np.empty(len(weights)), np.empty(len(weights))
     for i, (x, c) in enumerate(zip(weights, covariance, strict=True)):
         row = x * scales
         var[i] = np.sqrt(max(0., float(np.sum(row * (c @ row)))))
@@ -57,7 +57,7 @@ class Calibration:
     def __init__(self, cal):
         self.cal = cal
         self.table = corrected_table(cal.alpha, cal.beta)
-        self.oracle = corrected_table(ALPHA, BETA)
+        self.oracle = corrected_table(ALPHA[:cal.n], BETA[:cal.n])
         self.width = 2*np.max(np.abs(self.table), axis=0)
 
     def scores(self, rows):
@@ -71,13 +71,14 @@ class Calibration:
 
     def derivatives(self, mean):
         # d phi / d alpha = (phi+1)/det, d phi / d beta = (phi-1)/det.
-        j = np.zeros((G, K, 2*N))
-        masks = np.arange(K)
+        n = self.cal.n
+        j = np.zeros((*mean.shape, 2*n))
+        masks = np.arange(1 << n)
         for q, det in enumerate(self.cal.determinants):
-            bit = 1 << (N-1-q)
+            bit = 1 << (n-1-q)
             m = masks[(masks & bit) != 0]
             j[:, m, q] = (mean[:, m] + mean[:, m ^ bit])/det
-            j[:, m, q+N] = (mean[:, m] - mean[:, m ^ bit])/det
+            j[:, m, q+n] = (mean[:, m] - mean[:, m ^ bit])/det
         return j
 
     def shared(self, bank, h, weights):
