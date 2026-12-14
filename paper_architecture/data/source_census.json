@@ -102,6 +102,7 @@
       "check_target_acquisition",
       "check_warm_start",
       "check_water_crosstalk",
+      "check_water_joint",
       "check_water_planner",
       "check_weighted_precision"
     ],
@@ -116,7 +117,7 @@
       "Plan ledger": 1,
       "Post-hoc declaration": 6,
       "Preregistration": 13,
-      "Sampled inference accounting": 35,
+      "Sampled inference accounting": 36,
       "Value-rebuilt": 34
     },
     "conditional_gates": [],
@@ -135,12 +136,12 @@
       "check_r3c_lih_full_cost",
       "check_r3d_qr3_refinement"
     ],
-    "gates": 112,
-    "named_in_workflow": 105,
-    "producers": 114,
+    "gates": 113,
+    "named_in_workflow": 106,
+    "producers": 115,
     "producers_without_gate": 30,
-    "run_on_every_pull_request": 94,
-    "same_stem_pairs": 84
+    "run_on_every_pull_request": 95,
+    "same_stem_pairs": 85
   },
   "records": {
     "annotated_records": [
@@ -290,7 +291,7 @@
     },
     "package_lines": 50513,
     "package_modules": 149,
-    "test_lines": 57214,
-    "test_modules": 240
+    "test_lines": 57303,
+    "test_modules": 241
   }
 }

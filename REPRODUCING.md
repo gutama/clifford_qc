@@ -374,6 +374,44 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Water joint assignment and spectator probes
+
+The [protocol](docs/restart/WATER_JOINT_PROTOCOL.md) fixes the four
+cases and scoring rules. See the [report](docs/restart/WATER_JOINT.md)
+for results. In a full checkout retaining the protocol and producer
+commits, verify the prior register analysis, fresh calibration counts,
+propagated covariance, paired losses, shot budgets and decisions.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python benchmarks/check_water_joint.py
+```
+
+Regenerating the pilot, fitted scores, diagnostic estimates and sampled
+endpoint histograms requires the producer. For byte comparisons use
+Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and matching BLAS and gzip
+implementations. Activate the environment before switching worktrees.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+out=$(mktemp -d)
+producer=4a130c0b148e1a5c1eb4e172a1cc9bd71a20538c
+git worktree add --detach "$out/producer" "$producer"
+(cd "$out/producer" && python benchmarks/run_water_joint.py --execute --registered-commit "$producer" --dest "$out/rows")
+python benchmarks/check_water_joint.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_water_joint.py --dest "$out"
+cmp "$out/water_joint_prior.json" docs/restart/water_joint_prior.json
+for case_name in control readout gate both; do
+  cmp "$out/water_joint_$case_name.json.gz" "docs/restart/water_joint_$case_name.json.gz"
+done
+git worktree remove "$out/producer"
+```
+
+Use disjoint `--families` subsets of 272–303 for parallel sampling after
+initializing the shared water cache. Reusing the output directory skips
+completed cases with matching metadata.
+
 ## Water readout correlation and gate crosstalk
 
 The [protocol](docs/restart/WATER_CROSSTALK_PROTOCOL.md) defines four

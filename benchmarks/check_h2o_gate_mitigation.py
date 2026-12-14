@@ -57,7 +57,10 @@ def check_observation(obs, shift, var=None):
         jac = np.asarray(obs["gradient"])
         assert jac.shape == (len(var), 2) and np.isfinite(jac).all()
         shared = covariance(obs["shared_cov"], 2)
-        close(shared, (jac.T*var) @ jac)
+        if np.ndim(var) == 2:
+            close(shared, jac.T @ covariance(var, len(var)) @ jac)
+        else:
+            close(shared, (jac.T*var) @ jac)
         if d-1.645*math.sqrt(max(0., shot[1, 1]+shared[1, 1])) <= .05:
             assert obs["estimate"] is obs["shot_var"] is obs["calibration_var"] is None
             return
