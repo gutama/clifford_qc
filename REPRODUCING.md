@@ -374,6 +374,45 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Water planner confirmation
+
+The [protocol](docs/restart/WATER_PLANNER_PROTOCOL.md) fixes the three
+preparation cases and the two decision criteria. The [report](docs/restart/WATER_PLANNER.md)
+distinguishes conditional loss from measured hits. Use a full checkout
+with the protocol and producer commits. The structural audit checks the
+bank roots, calibration counts, paired family IDs, shot allocations,
+ratio arithmetic, error propagation, summaries and decisions. It does
+not regenerate the histogram and weight digests. The optional statevector
+test directly propagates all six losses through every graph setting.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python benchmarks/check_water_planner.py
+```
+
+For a full replay use Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1
+with the matching BLAS build. Activate the environment before entering
+the worktree. The producer writes one atomic record per family and case
+and skips existing records with matching metadata. Resume in the same
+output directory if interrupted. To distribute work across processes,
+use disjoint `--families` subsets from 208–239 after creating the shared
+circuit cache once.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+out=$(mktemp -d)
+producer=5af9faa64c734e9cfbfa3824a307d03d6b3802d0
+git worktree add --detach "$out/producer" "$producer"
+(cd "$out/producer" && python benchmarks/run_water_planner.py --execute --registered-commit "$producer" --dest "$out/rows")
+python benchmarks/check_water_planner.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_water_planner.py --dest "$out" --statevectors "$out/direct"
+for case_name in clean shared mismatch; do
+  cmp "$out/water_planner_$case_name.json.gz" "docs/restart/water_planner_$case_name.json.gz"
+done
+git worktree remove "$out/producer"
+```
+
 ## Ordinary allocation, estimator and calibration sequence
 
 Read the [decisions and limitations](docs/restart/ORDINARY_SEQUENCE.md),

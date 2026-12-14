@@ -117,9 +117,11 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   leakage. No smaller pilot passed at every level. [Independent confirmation](docs/restart/ORDINARY_SEQUENCE.md)
   supports 3.92M on water and H₄ and retains 7.84M on LiH. The ordinary
   estimator remains preferred. Repeated calibration reads helped at 1%
-  loss but missed the joint low-loss test. Next confirm the water
-  forward-model planner on fresh families under calibration mismatch,
-  tracking hits alongside the observed 12% reduction in shot variance.
+  loss but missed the joint low-loss test. [Fresh water confirmation](docs/restart/WATER_PLANNER.md)
+  supports forward planning at the 3.92M pilot. It reduced median paired
+  shot variance by 12.3–12.5% and met the accuracy floor in all channels,
+  including calibration mismatch. Hit counts did not consistently improve.
+  Next test correlated readout errors with the same two criteria.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

@@ -90,6 +90,20 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_water_planner.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_water_planner",
+      "inputs": ["docs/restart/WATER_PLANNER_PROTOCOL.md",
+                 "docs/restart/water_planner_clean.json.gz", "docs/restart/water_planner_shared.json.gz",
+                 "docs/restart/water_planner_mismatch.json.gz", "docs/restart/h2o_split_endpoint_declaration.json",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json"],
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*water_planner*", "benchmarks/*ordinary*", "benchmarks/*diagonal_budget*",
+                "benchmarks/*sector_pilot*", "benchmarks/*h2o*", "docs/restart/WATER_PLANNER*",
+                "docs/restart/water_planner*", "tests/test_water_planner.py"]
+    },
+    {
       "commands": [["benchmarks/check_ordinary_sequence.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_ordinary_sequence",
