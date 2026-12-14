@@ -71,7 +71,12 @@ def verify(row, case, i, bank):
     assert info == dict(case=case, family=i, commit=PRODUCER)
     assert "failure" not in row, "unresolved record blocks confirmation"
     total, rate = CASES[case]
-    variances = calibration(row, i, rate)
+    verify_measurements(row, bank, total, calibration(row, i, rate), "oracle_error")
+
+
+def verify_measurements(row, bank, total, variances, oracle_key):
+    """Check the common 3.92M pilot and both fitted 11.08M endpoint receipts."""
+    root = row["info"]["root"]
     close(row["ideal"], exact(row["vector"], *bank[:2]))
     assert row["ideal"] >= root-1e-9
     assert len(row["halves"]) == 2
@@ -99,7 +104,7 @@ def verify(row, case, i, bank):
         close(arm["effective"], row["shift"]+r/d)
         for obs, var in zip(arm["observations"], variances, strict=True):
             hashes(obs["hist"])
-            assert 0 <= obs["oracle_error"] < 1e-8 and obs["estimate"] is not None
+            assert 0 <= obs[oracle_key] < 1e-8 and obs["estimate"] is not None
             check_observation(obs, row["shift"], var)
             check_observation(obs["population"], row["shift"])
             assert obs["population"]["delta_var"] > 0 and obs["calibration_var"] >= 0

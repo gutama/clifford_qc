@@ -374,6 +374,48 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Water readout correlation and gate crosstalk
+
+The [protocol](docs/restart/WATER_CROSSTALK_PROTOCOL.md) defines four
+paired cases. See the [report](docs/restart/WATER_CROSSTALK.md) for
+decisions, limitations and archives. Use a full checkout with the
+registered commits. The structural check verifies parent commits,
+calibration histograms, family pairing, shot receipts, projected roots,
+ratio moments, counterfactual scores and decisions. The histogram and
+weight digests require the full producer to regenerate.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python benchmarks/check_water_crosstalk.py
+```
+
+For a complete numerical replay use Python 3.12.16, NumPy 2.5.5 and
+SciPy 1.18.1 with matching BLAS. Activate the environment before
+switching worktrees. The optional `--direct` check independently
+enumerates the assignment matrix and inserts a spectator X explicitly
+after every CZ in every graph setting, one event at a time. It can also
+be run against the committed archives using a fresh work directory.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+out=$(mktemp -d)
+producer=acbcb0ba07cb0a92dcf65a8296c020663b85e34e
+git worktree add --detach "$out/producer" "$producer"
+(cd "$out/producer" && python benchmarks/run_water_crosstalk.py --execute --registered-commit "$producer" --dest "$out/rows")
+python benchmarks/check_water_crosstalk.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_water_crosstalk.py --dest "$out" --direct "$out/direct"
+for case_name in control readout gate both; do
+  cmp "$out/water_crosstalk_$case_name.json.gz" "docs/restart/water_crosstalk_$case_name.json.gz"
+done
+git worktree remove "$out/producer"
+```
+
+For parallel sampling use disjoint `--families` subsets of 240–271
+after initializing the water cache once. Use the same output directory
+to resume a run. The producer skips completed family–case files with
+matching metadata. Use a new directory for an independent replay.
+
 ## Water planner confirmation
 
 The [protocol](docs/restart/WATER_PLANNER_PROTOCOL.md) fixes the three
