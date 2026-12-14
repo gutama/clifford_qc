@@ -52,8 +52,10 @@ def verify(r, k, level, name, bank, seen, circuit):
     site = [0, 1, 2, 3, 6, 7, 8, 9][k] if n == 10 else k
     f = LEVELS[level]
     assert r["family"] == i and "failure" not in r, "account for any failed family before reporting"
-    assert r["info"] == dict(system=name, family=i, site=site, fraction=f, commit=PRODUCER,
-                             root=root, circuit=circuit)
+    info = dict(r["info"])
+    close(info.pop("root"), root)  # eigvalsh can round differently by BLAS kernel
+    assert info == dict(system=name, family=i, site=site, fraction=f, commit=PRODUCER,
+                        circuit=circuit)
     assert len(r["distributions"]) == 3
     assert all(len(bytes.fromhex(v)) == 32 for v in r["distributions"])
     rates = pattern(i, n)
