@@ -126,8 +126,10 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   by one hit in the stable channel. Readout correlation increased bias
   and reversed the loss advantage. [Joint assignment and spectator probes](docs/restart/WATER_JOINT.md)
   restored the precision and accuracy criteria in all four cases on
-  fresh families at 16M shots. Next test input-dependent correlations
-  with mixed-bit calibration circuits at the same total cost.
+  fresh families at 16M shots. [Mixed inputs and hidden readout graphs](docs/restart/MIXED_CHANNEL.md)
+  reached the 1.6 mHa RMS target at 6–12M on four banks with twirled ZZ.
+  Randomized readout was competitive. Next measure mask-gate costs and
+  interval transfer across hardware calibration epochs.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
