@@ -76,6 +76,8 @@ give all budgets and all methods. A future hardware test should
 compare realistic mask gates with sparse mixed-input calibration
 and measure how interval coverage changes across calibration epochs.
 
+[Methods draft](../../paper_calibrated_subspace/manuscript.pdf) · [Source and figure generation](../../paper_calibrated_subspace/README.md)
+
 ## Experimental design
 
 [Preregistered design](MIXED_CHANNEL_PROTOCOL.md) · [producer](../../benchmarks/run_mixed_channel.py) · [audit](../../benchmarks/check_mixed_channel.py) · [reproduction](../../REPRODUCING.md#mixed-input-calibration-and-cost-curves)
