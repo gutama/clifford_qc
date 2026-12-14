@@ -114,9 +114,12 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   variance limit. [Explicit preparation leakage](docs/restart/DIAGONAL_BUDGET.md)
   confirmed diagonal protection on mixtures. At fixed cost, moving 3.92M
   pilot shots to the endpoint lowered loss on water and H₄ at 0% and 0.1%
-  leakage. No smaller pilot passed at every level. Next measure and
-  mitigate state-preparation error within budget and validate the 3.92M
-  split independently at low leakage.
+  leakage. No smaller pilot passed at every level. [Independent confirmation](docs/restart/ORDINARY_SEQUENCE.md)
+  supports 3.92M on water and H₄ and retains 7.84M on LiH. The ordinary
+  estimator remains preferred. Repeated calibration reads helped at 1%
+  loss but missed the joint low-loss test. Next confirm the water
+  forward-model planner on fresh families under calibration mismatch,
+  tracking hits alongside the observed 12% reduction in shot variance.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of

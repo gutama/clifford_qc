@@ -90,6 +90,21 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_ordinary_sequence.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_ordinary_sequence",
+      "inputs": ["docs/restart/ORDINARY_SEQUENCE_PROTOCOL.md", "docs/restart/ORDINARY_FOLLOWUP_DESIGN.md",
+                 "docs/restart/ORDINARY_STREAM_CORRECTION.md", "docs/restart/ordinary_sequence_water.json.gz",
+                 "docs/restart/ordinary_sequence_h4.json.gz", "docs/restart/ordinary_sequence_lih.json.gz",
+                 "docs/restart/h2o_split_endpoint_declaration.json",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json", "benchmarks/configs/phase19_banks/lih.json"],
+      "tier": "structural",
+      "timeout": 45,
+      "watch": ["benchmarks/*ordinary*", "benchmarks/*diagonal_budget*", "benchmarks/*sector_pilot*",
+                "benchmarks/*h2o*", "docs/restart/ORDINARY*", "docs/restart/ordinary_sequence*",
+                "tests/test_ordinary_sequence.py"]
+    },
+    {
       "commands": [["benchmarks/check_diagonal_budget.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_diagonal_budget",
