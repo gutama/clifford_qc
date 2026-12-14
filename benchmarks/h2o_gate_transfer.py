@@ -72,7 +72,7 @@ def solve_words(bank, words):
     if point is None:
         raise ArithmeticError("unresolved pilot")
     v = point.ritz_vector()
-    norm = (v.conj() @ bank.layout.matrix(entries[:49]) @ v).real
+    norm = (v.conj() @ bank.layout.matrix(entries[:len(v)**2]) @ v).real
     if not np.isfinite(norm) or norm <= 0:
         raise ArithmeticError("invalid pilot denominator")
     return point, v / np.sqrt(norm), float(point.ground_energy)

@@ -45,6 +45,11 @@ SUMMARIZE = ROOT / "benchmarks" / "summarize.py"
 # contents would guess wrong the first time a third schema appears.
 SUMMARIZERS = {"acase_ladder": ROOT / "benchmarks" / "summarize_ladder.py"}
 
+# Protocol-bound input data that is neither a sweep declaration nor a versioned
+# bespoke record. Declared by stem, never inferred, and checked below so that a
+# sweep or schema key added to one cannot hide a summary requirement.
+DATA_FILES = {"guadalupe_marginals"}
+
 
 def required_stems() -> set[str]:
     """Record stems that must have both summary companions.
@@ -60,6 +65,10 @@ def required_stems() -> set[str]:
         schema = config.get("schema")
         if "schema" in config and (not isinstance(schema, str) or not schema):
             raise ValueError(f"{path.name}: schema must be a nonempty string")
+        if path.stem in DATA_FILES:
+            if "schema" in config or {"seeds", "models", "methods"} & config.keys():
+                raise ValueError(f"{path.name}: declared data file carries sweep or schema keys")
+            continue
         if path.stem in SUMMARIZERS:
             if (not isinstance(config.get("methods"), dict) or not config["methods"]
                     or not isinstance(config.get("ladder"), list) or not config["ladder"]):

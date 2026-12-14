@@ -374,6 +374,45 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Mixed-input calibration and cost curves
+
+See the [protocol](docs/restart/MIXED_CHANNEL_PROTOCOL.md) and
+[results](docs/restart/MIXED_CHANNEL.md). Use a checkout with full
+history. The structural check verifies the design, ground references,
+discovered graph, pilot and endpoint receipts, held-out metrics and
+interval ranks. Add `--replay-registers` to regenerate all assignment
+histograms and active probes and independently check the XOR moments.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+python benchmarks/check_mixed_channel.py --replay-registers
+```
+
+To regenerate the histograms, fitted scores and errors use Python
+3.12.16, NumPy 2.5.5, SciPy 1.18.1 and the same BLAS and gzip for
+byte comparisons. Activate the environment before switching trees.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+out=$(mktemp -d)
+producer=8875ede0311158a24c7240e4668c20297a8fefd0
+git worktree add --detach "$out/producer" "$producer"
+for system in water h4 lih beh2; do
+  (cd "$out/producer" && python benchmarks/run_mixed_channel.py --registered-commit "$producer" --system "$system" --dest "$out/rows")
+done
+python benchmarks/check_mixed_channel.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_mixed_channel.py --dest "$out" --replay-registers
+for system in water h4 lih beh2; do
+  cmp "$out/mixed_channel_$system.json.gz" "docs/restart/mixed_channel_$system.json.gz"
+done
+git worktree remove "$out/producer"
+```
+
+For parallel acquisition use disjoint `--families` subsets from 304
+through 382 after initializing the shared water cache. The producer
+resumes from existing results with the same producer SHA.
+
 ## Water joint assignment and spectator probes
 
 The [protocol](docs/restart/WATER_JOINT_PROTOCOL.md) fixes the four
