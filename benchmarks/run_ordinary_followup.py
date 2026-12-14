@@ -31,6 +31,8 @@ CONFIRM = "96cbd94bbe6f5659ea071bae4cda1e8661563197"
 CENSUS = 320000
 N = 160000
 RELAX = .002
+ORIGINAL = "1e6d1494babc783e3b814000132c6d4d8f33c654"
+EARLY_PROBE = 5  # 400 and 401 are already reserved for the calibration pairs.
 
 
 def transfer(design):
@@ -174,7 +176,7 @@ def family(bank, loc, matrices, stage, i, q, level, budget):
         cal = assignment(alpha, first)
         # Use common conventional calibration for pilot and gate contrasts.
         # Its contrast already absorbs the preparation factor on the probe.
-        early = fit_decay(cal.cal, probes(i, 4, rates, f/m)[[0, n]])
+        early = fit_decay(cal.cal, probes(i, EARLY_PROBE, rates, f/m)[[0, n]])
         corrections = dict(raw=(cal, np.zeros(n)), conventional=(cal, naive),
                            repeated=(assignment(alpha, beta), separate),
                            relaxed=(assignment(alpha, beta_stress), stress))
@@ -243,11 +245,9 @@ def chosen(dest, name):
 
 if __name__ == "__main__":
     ap = parser(__doc__, 8)
-    ap.add_argument("--stage", type=int, choices=(2, 3, 4), required=True)
+    ap.add_argument("--stage", type=int, choices=(3,), required=True)
     args = ap.parse_args()
-    sha = registered(ap, args, CONFIRM)
-    if args.stage == 4 and args.system != "water":
-        ap.error("precision screen is water only")
+    sha = registered(ap, args, ORIGINAL)
     budget = chosen(args.dest, args.system)
     bank, loc, matrices, _ = setup(args.system, args.dest)
     for k in args.families:
