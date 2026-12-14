@@ -374,6 +374,39 @@ to audit a replay file:
 python benchmarks/check_h2o_pooled_pilot.py
 ```
 
+## Fixed-spin pilot and leakage
+
+The [protocol](docs/restart/SECTOR_PILOT_PROTOCOL.md) freezes the primary
+three-policy screen. The [results](docs/restart/SECTOR_PILOT.md) also
+include two exploratory population refits. From a full checkout, use
+Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and a matching BLAS build.
+The first command after setting the environment audits the stored data.
+The remaining commands replay all three systems with a fresh cache.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=.
+python benchmarks/check_sector_pilot.py
+producer=5fe78a197eba67f3efb7e1cd1ed7855f8c5f85b0
+git worktree add --detach ../sector-producer "$producer"
+out="$(mktemp -d)"
+for system in water h4 lih
+do
+  (cd ../sector-producer && python benchmarks/run_sector_pilot.py --execute --registered-commit "$producer" --dest "$out/rows" --system "$system")
+  python benchmarks/sector_diagonal.py --dest "$out/rows" --system "$system"
+done
+python benchmarks/check_sector_pilot.py --assemble "$out/rows" --dest "$out"
+python benchmarks/check_sector_pilot.py --dest "$out"
+for system in water h4 lih
+do
+  cmp "$out/sector_pilot_$system.json.gz" "docs/restart/sector_pilot_$system.json.gz"
+done
+```
+
+For a different gzip implementation compare the decoded `sha256` values.
+To resume primary simulation reuse the destination, which validates
+completed family IDs and bank metadata. For the supplement pass
+`--families` followed by only the missing indices from 0 through 7.
+
 ## Stretched-H2O basis constraints
 
 See the [protocol](docs/restart/H2O_BASIS_CONSTRAINTS_PROTOCOL.md)

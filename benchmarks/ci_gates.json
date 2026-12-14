@@ -90,6 +90,19 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
+      "commands": [["benchmarks/check_sector_pilot.py"]],
+      "environment_record": "protocol_cost.json",
+      "gate": "check_sector_pilot",
+      "inputs": ["docs/restart/SECTOR_PILOT_PROTOCOL.md",
+                 "docs/restart/sector_pilot_water.json.gz", "docs/restart/sector_pilot_h4.json.gz",
+                 "docs/restart/sector_pilot_lih.json.gz", "docs/restart/h2o_split_endpoint_declaration.json",
+                 "benchmarks/configs/prd_case_finite_shot_bases.json", "benchmarks/configs/phase19_banks/lih.json"],
+      "tier": "structural",
+      "timeout": 30,
+      "watch": ["benchmarks/*sector_pilot*", "benchmarks/sector_diagonal.py", "benchmarks/*h2o*",
+                "docs/restart/*SECTOR_PILOT*", "docs/restart/sector_pilot*", "tests/test_sector_pilot.py"]
+    },
+    {
       "commands": [["benchmarks/check_h2o_basis_constraints.py"], ["benchmarks/h2o_basis_diagnostics.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_h2o_basis_constraints",

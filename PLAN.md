@@ -108,8 +108,11 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
   reduced graph endpoint variance by about 81% on these same families
   using equality within the three-alpha, three-beta sector. Stable shot SE
   reached 1.16 mHa. The 6/8 bank accuracy requirement still failed.
-  Next independently replicate on fresh pilots, test sector constraints
-  during direction selection and bound preparation leakage before use.
+  [Fresh fixed-spin pilots](docs/restart/SECTOR_PILOT.md) improved selection
+  in all 24 pairs across water, H₄ and LiH. The projected water policy
+  reached 5/8, 7/8 and 6/8 bank hits. Adjacent protection exceeded the
+  variance limit. Next validate the exploratory all-diagonal guard with
+  explicit preparation leakage and independent endpoints on water and H₄.
 - **Closed lines.** The residual-packet line closed on 23 October 2026
   ([campaign log](docs/plan/00-log-2026-10.md)); G2–G3 are retired on G1's
   result; stabilizer-seeded residual ADAPT is a negative-result section of
