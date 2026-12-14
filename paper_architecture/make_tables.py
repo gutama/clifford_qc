@@ -202,7 +202,8 @@ GATE_CLASSES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "check_h2o_naive_baseline", "check_h2o_direction_pilot",
          "check_h2o_pooled_pilot", "check_h2o_split_endpoint", "check_h2o_pooled_contrast", "check_h2o_gate_mitigation",
          "check_h2o_gate_transfer", "check_h2o_spatial_refresh", "check_h2o_endpoint_variance",
-         "check_h2o_basis_constraints", "check_sector_pilot", "check_diagonal_budget", "check_ordinary_sequence"),
+         "check_h2o_basis_constraints", "check_sector_pilot", "check_diagonal_budget", "check_ordinary_sequence",
+         "check_water_planner"),
     ),
     (
         "Value-rebuilt",
