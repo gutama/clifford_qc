@@ -8,7 +8,11 @@
 weighted measurement and rank-aware precision paper
 ([arXiv:2611.39733](https://arxiv.org/abs/2611.39733), `paper_weighted_precision/`).
 Paper A (§9, `paper/`) is written, drift-checked, and unsubmitted. The
-residual-packet compactness manuscript (`paper_compactness/`) is a draft.
+residual-packet compactness manuscript (`paper_compactness/`) and the
+calibrated finite-shot subspace estimation methods paper
+([`paper_calibrated_subspace/`](../../paper_calibrated_subspace/README.md),
+backed by the preregistered four-bank mixed-input study in
+`docs/restart/MIXED_CHANNEL.md`) are drafts.
 
 **The rule that now governs every positioning statement below.** A new manuscript
 must state what it adds *on top of P1, P2 and P3*, and on top of any other

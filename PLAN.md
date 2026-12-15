@@ -145,6 +145,7 @@ labour between geometric algebra and Pauli checks, and the scope boundary are in
 | Paper A | Confidence-certified, measurement-efficient operator selection for ADAPT-VQE | written and drift-checked; not submitted | [`paper/`](paper/README.md) | §9 |
 | — | How compact is a compact subspace? (residual packets) | draft | [`paper_compactness/`](paper_compactness/README.md) | §12 |
 | — | Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, [arXiv:2611.39733](https://arxiv.org/abs/2611.39733) | public | [`paper_weighted_precision/`](paper_weighted_precision/README.md) | §12 |
+| — | Calibrated finite-shot energy estimation in molecular subspaces | draft | [`paper_calibrated_subspace/`](paper_calibrated_subspace/README.md) | §12 |
 | Paper B | Certified finite-shot confrontation with QSCI and classical selected CI | planned | — | §12, item 1 |
 
 What the public preprints report is prior art for the project's own later

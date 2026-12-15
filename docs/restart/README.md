@@ -131,6 +131,29 @@ Heisenberg diagnostics and an exploratory 224-outcome exact-channel study.
 Protected diagonal observables and overlaps do not establish protected energies;
 this study does not reopen the closed sampled cost hypotheses below.
 
+Following the noise-dominance finding in `WEIGHTED_PRECISION.md`, the
+calibrated finite-shot subspace sequence builds an end-to-end mitigation,
+splitting, and uncertainty pipeline without changing historical defaults:
+[frozen-direction evaluation](FROZEN_DIRECTIONS.md),
+[anchor-free paired contrasts](DIRECTION_CONTRASTS.md),
+[calibrated product readout](CALIBRATED_READOUT.md),
+[bias-aware splitting](BIAS_AWARE_SPLITTING.md), and the guarded
+[automatic sampled workflow](AUTO_SAMPLED.md), followed on stretched H₂O by
+[shot-weighted two-stage pilots](H2O_POOLED_PILOT.md),
+[scalable regularized covariance splitting](H2O_SPLIT_ENDPOINT.md) (lifting
+the 2,048-word dense cap),
+[spatial gate refresh](H2O_SPATIAL_REFRESH.md),
+[fixed-spin sector constraints](H2O_BASIS_CONSTRAINTS.md) (~81% graph variance
+cut), [forward planning](WATER_PLANNER.md), and
+[pair-correlated readout + concurrent spectator probes](WATER_JOINT.md)
+(`5.867 → 1.084 mHa` RMS at 16M). The preregistered
+[four-bank mixed-input study](MIXED_CHANNEL.md) and its
+[methods draft](../../paper_calibrated_subspace/README.md) extend this to
+hidden multi-qubit readout graphs, twirled coherent $ZZ$ faults, a TREX-style
+randomized-mask comparator, and shared calibration-covariance intervals across
+H₂O (10q, 12M), H₄ (8q, 8M), LiH (8q, 6M), and BeH₂ (8q, 6M) using archived
+IBM Guadalupe readout marginals (no live hardware execution).
+
 | Step | Status | Deliverable |
 | --- | --- | --- |
 | 1 | Implemented | Frozen evidence identities and one determinant molecular problem/claim contract |
@@ -150,10 +173,13 @@ this study does not reopen the closed sampled cost hypotheses below.
 | MV compatibility adapter | Yes | Owned immutable snapshot and legacy trace comparisons | Exact density supplied explicitly | Compatibility only |
 | Sector actions and root recovery | Yes | Primary 2×4 excited-singlet recovery, spin-contamination controls, H4/LiH/Hubbard same-span checks | No spectral oracle during solving; independent assessment afterward | Finite numerical recovery; no ground-root guarantee or timing/RSS advantage claim |
 | Graph-state readout compilation | Default in `plan_measurement` (opt-in on legacy replay helpers) | Exact signed Pauli conjugation, assigned joint distributions, no-Stim compilation/sampling, six frozen-bank partitions | No spectral oracle; exact simulator used only in validation and test sampling | Fewer logical two-qubit gates on five of six tested rungs; no matched-accuracy shot or hardware claim |
-| Weighted and noise-gated measurement planning | Yes | No-Stim default `graph_state` planning, exact/cached `R_hat` and `R`, GALIC 2Q-gate and fidelity-floor bounds, H4/BeH2 rung diagnostics, density-free `SampledProjectedProvider` Ritz replanning | No exact or density oracle during grouping/replanning; exact reference optional for offline covariance diagnostics | Higher state-independent `R_hat` than unweighted LDF on tested H4 rungs and bounded 2Q gate budgets on BeH2; illustrative variance diagnostics, not a preregistered accuracy or hardware campaign |
+| Weighted and noise-gated measurement planning | Yes | No-Stim default `graph_state` planning, exact/cached `R_hat` and `R`, GALIC 2Q-gate and fidelity-floor bounds, H4/BeH2 rung diagnostics, density-free `SampledProjectedProvider` Ritz replanning | No exact or density oracle during grouping/replanning; exact reference optional for offline covariance diagnostics | 2.5–13.6× fewer mean shots vs. LDF in 8/9 P1a cells and 5.3–13.4× lower pure-2Q gate bias under tight GALIC budgets (`WEIGHTED_PRECISION.md`); simulated banks only, not a hardware claim |
 | Signed stabilizer expectations | Yes | Pure full-rank canonical signed rows, all small Pauli words, projection compatibility and large-register allocation guard | Analytic stabilizer membership; no density or spectrum oracle | Avoids reference-density expansion; no general fermionic-sector guarantee |
 | Sampled projection and correlated ratio estimation | Yes | Complex/packed controls; nonidentity overlap and finite-sample denominator gate; original 3 spin inputs and separately declared TFIM/H4/LiH validation, each at 3 budgets × 128 replicas per arm | No exact oracle in consumer/allocation; ideal statevector shots and separate independent physical-sector assessment | Both all-input 20% cost hypotheses closed negative; new TFIM-only illustrative saving of 73% does not transfer to declared molecular accuracy |
 | Sampled precision acquisition | Yes | Identical-histogram controller replay for QWC and non-QWC plans; rank exhaustion and bootstrap/shot receipts; single-seed H4/LiH and stretched LiH/BeH2 smoke | No density or exact oracle in raw Ritz consumer | Primary rank-aware controller integrated; no new coverage or cost-advantage claim |
+| Calibrated readout, scalable & bias-aware splitting | Yes (`calibrated_readout.py`, `_scalable_split.py`, `_bias_split.py`) | Asymmetric product and clustered dual inversion ($B^\top t = f$), degree-1-reduced Jacobi-PCG/Woodbury split beyond 2,048 words, opt-in ADMM/active-set bias-aware split, shared calibration-covariance propagation; validated on stretched H₂O and four-bank mixed-channel suite (`MIXED_CHANNEL.md`) | No reference energy oracle for estimation or covariance intervals (only offline split conformal uses labeled families) | Reaches $\le 1.6\,\mathrm{mHa}$ held-out bank-root RMS across H₂O/H₄/LiH/BeH₂ (6–12M simulated shots, archived Guadalupe marginals); no live hardware or general scaling claim |
+| Guarded auto sampled & frozen-direction workflows | Yes (opt-in; `auto_sampled.py`, `FROZEN_DIRECTIONS.md`, `DIRECTION_CONTRASTS.md`) | Pre-shot guards, independent pilot/validation/endpoint separation, paired-contrast rescue, frozen-quotient bounds; 288-arm integration screen | No spectral oracle | Safely dispatches calibrated/split paths without altering legacy defaults; intervals bound the frozen quotient rather than certifying full-space ground roots |
+| Adaptive Clifford-absorbed operator propagation | Yes (`propagation.py`) | Exact zero-branching Clifford conjugation and `absorb_cliffords` factorization; `TruncationPolicy` with cumulative HS and Pauli-$\ell_1$ drop bounds over `PauliSoA` | Pure operator propagation; no spectral oracle | Exact Clifford-frame absorption and bounded truncated Heisenberg evolution; support can still grow exponentially under deep non-Clifford layers |
 | SoA Pauli algebra kernel | Yes (opt-in; [SOA_KERNEL.md](SOA_KERNEL.md)) | `PauliSoA` (`uint16`/`uint32`/`uint64` and multiword `n > 32`), chunked batched products, symplectic commutator pre-filter, sorted intersections, `GlobalSoABank` collation, optional CuPy/PyTorch CUDA backends; `MV` oracle parity across `n=0..64`, H4/LiH/BeH2/H2O, and Kaggle Tesla T4 GPU (`83/83` tests) | Pure algebra kernel; no spectral oracle | Exploratory speedups of 10–101× (CPU) and up to 581.5× (CuPy T4 GPU, 23.1× over NumPy at 100M pairs; CPU wins below ~2.5×10^5 pairs/call) with zero `lru_cache` occupancy; hardware-dependent engineering speedup, not a scientific cost claim |
 
 The supported first workflow is documented in the [molecular pipeline guide](../../molecular/PIPELINE.md).

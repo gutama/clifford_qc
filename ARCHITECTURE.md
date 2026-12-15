@@ -66,14 +66,14 @@ providing another runtime implementation.
 
 | Layer | Main locations | Responsibility |
 |---|---|---|
-| Algebra | `multivector.py`, `pauli_kernel.py`, `pauli.py`, `clifford.py`, `fermion.py`, `gates.py`, `states.py`, `channels.py` | Sparse operators, products, states, evolution, and fermionic conventions |
+| Algebra | `multivector.py`, `pauli_kernel.py`, `soa_kernel.py`, `pauli.py`, `clifford.py`, `fermion.py`, `gates.py`, `states.py`, `channels.py` | Sparse operators (`MV`), vectorized `PauliSoA` / `GlobalSoABank` (width-selected and multiword $n > 32$, optional CUDA), products, states, evolution, and fermionic conventions |
 | Program representation | `ir.py`, `qasm3.py`, `fermion_mapping.py`, `pool_operator.py` | Pauli sums, shared named candidates, rotor programs, parameters, serialization, export, and encodings |
 | Models | `models/` | Hamiltonians, reference programs, sector metadata, orbital bases, and observables |
-| Execution | `backends/`, `dense_reference.py`, `sparse.py`, `pauli_action.py`, `propagation.py` | Exact, sampled, stabilizer, dense, sparse, and sector calculations; truncated Heisenberg operator propagation |
-| Measurement | `measurement/` | Grouping, readout compilation, caches, functionals, covariance, allocation, confidence, and device cost |
-| Algorithms | `algorithms/` | VQE, ADAPT-VQE, optimizers, candidate pools, initialization, and variational circuit compression |
-| Subspaces | `subspace/` | Projection, adaptive growth, sampled determinants, classical controls, hybrids, response, restrictions, second moments for true Ritz residuals and folded-spectrum roots, and the fragment-solver callback an external embedding loop calls |
-| Orchestration | `workflows.py`, `prepared.py`, `pipeline.py` | Opt-in provider workflow, scoped costs and evidence export; reusable preparation/solve/validation |
+| Execution | `backends/`, `dense_reference.py`, `sparse.py`, `pauli_action.py`, `propagation.py` | Exact, sampled, stabilizer, dense, sparse, and sector calculations; exact Clifford absorption and truncated Heisenberg operator propagation |
+| Measurement | `measurement/` | QWC/$k$-commuting/weighted grouping, graph-state and elimination readout compilation, calibrated readout, scalable/bias-aware coefficient splitting, caches, functionals, covariance, allocation, confidence, and device cost |
+| Algorithms | `algorithms/` | VQE, ADAPT-VQE, CEO/MORE-ADAPT exact comparators, optimizers, candidate pools, initialization, and variational circuit compression |
+| Subspaces | `subspace/` | Projection, adaptive growth, sampled determinants, classical controls, hybrids, response, restrictions, rank-aware precision acquisition, calibrated/frozen-direction workflows, second moments for true Ritz residuals and folded-spectrum roots, and the fragment-solver callback an external embedding loop calls |
+| Orchestration | `workflows.py`, `prepared.py`, `pipeline.py` | Opt-in provider workflow (including guarded `auto` and `sampled_precision`), scoped costs and evidence export; reusable preparation/solve/validation |
 | Interoperability | `bridges/` | Explicit optional adapters for external quantum software |
 | Evidence | `benchmarks/`, `verify.py`, `reproducibility.py`, `record_environment.py`, `capabilities.py` | Smoke checks, records, validation gates, and environment provenance |
 
@@ -89,6 +89,18 @@ copied into this guide, so adding a module does not leave stale size claims.
 Each qubit uses two bits: `0=I`, `1=X`, `2=Y`, `3=Z`. `PauliSum` is the public
 Hamiltonian/observable container; `to_mv()` and `from_mv()` change containers
 without changing the Pauli basis or operator semantics.
+
+`soa_kernel.py` adds a vectorized Structure-of-Arrays representation (`PauliSoA`,
+`SoAWordTable`, `GlobalSoABank`) over the same two-bit Pauli code layout using
+width-selected `uint16`/`uint32`/`uint64` arrays and little-endian multiword
+`uint64` limbs for $n > 32$ (lifting `GlobalWordTable`'s 31-qubit signed
+`int64` ceiling) with zero process-wide `lru_cache` occupancy, symplectic
+commutator pre-filtering, and optional lazy CuPy/PyTorch CUDA backends.
+`propagation.py` builds on `PauliSoA` to factor `Program` instances into an
+exact zero-branching Clifford prefix and non-Clifford Pauli rotors
+(`absorb_cliffords`) and to propagate observables backward under an explicit
+`TruncationPolicy` that accumulates Hilbert–Schmidt and Pauli-$\ell_1$ drop
+bounds.
 
 The fixed JW frame supplies sparse exterior products and the named bilinear
 named reversion-based `lcontract` / `rcontract` contractions, including scalar operands.
@@ -258,10 +270,44 @@ restrictions to discard candidate operators whose compressed image vanishes.
 ## Measurement and evidence
 
 Grouping and a compiled measurement plan determine settings and signed parity
-readouts. The sampler returns joint histograms. A cumulative cache shares
-measured words among observables; a `WordFunctional` reads their linear
-combinations. Allocation can use within-setting covariance. Cross-setting shot
-pooling is optional and changes how compatible measurements are combined.
+readouts. `weighted_planning.py` (`plan_measurement`, defaulting to pure-NumPy
+`graph_state` compilation without Stim) adds coefficient- and
+Ritz-sensitivity-weighted $k$-commuting sorted insertion, GALIC-style
+two-qubit gate caps (`NoiseGatePolicy`), and variance-first shot-ratio
+diagnostics (`evaluate_plan_variance`), while legacy `compile_block_measurement_plan`
+retains `elimination` defaults for frozen replay. The sampler returns joint
+histograms. A cumulative cache shares measured words among observables; a
+`WordFunctional` reads their linear combinations. Allocation can use
+within-setting covariance. Cross-setting shot pooling is optional and changes
+how compatible measurements are combined.
+
+The calibrated finite-shot measurement and resource-allocation stack
+(`calibrated_readout.py`, `_scalable_split.py`, `_bias_split.py`,
+`subspace/auto_sampled.py`, and the research sector-split solver
+`benchmarks/h2o_sector_split.py`) unifies planning, splitting, mitigation, and
+uncertainty under one constrained risk model:
+
+- **Dual readout inversion and gate attenuation:** Mitigation acts directly on
+  observed bitstrings via $B^\top t = f$ for independent product channels
+  (`ReadoutCalibration`), learned multi-qubit correlated clusters, or
+  randomized-mask Walsh–Hadamard parity division (TREX-style comparator),
+  divided by refreshed active-gate and spectator attenuations.
+- **Constrained coefficient splitting and shot allocation:** Minimizes
+  regularized within-setting shot variance plus shared calibration coupling
+  $\|U^\top w\|_F^2$ and an optional convex gate-bias envelope
+  $\gamma(b^\top |w|)^2$ subject to word conservation ($Pw = c$) or fixed-spin
+  sector conservation ($APw = Ac$). Degree-1 elimination plus block Cholesky
+  and sparse/matrix-free Jacobi-PCG (`solve_scalable_covariance_split`) lifts
+  the 2,048-word dense cap with a primal–dual gap receipt; `robust_split`
+  handles positive `bias_weight` via relaxed ADMM, active-set polish, and
+  Fenchel dual bounds.
+- **Independent stage separation and uncertainty:** Two-stage shot-weighted
+  direction-targeted pilots and frozen-direction ratios $\widehat{E} = s + \widehat{R}/\widehat{D}$
+  separate pilot selection bias from conditional estimation error, while
+  `acquire_ritz_precision` adds rank-margin confirmation for adaptive stopping.
+  Propagating the shared assignment and gate-probe covariance through the
+  frozen ratio yields zero-extra-shot intervals beside opt-in finite-sample
+  bounds and offline split-conformal calibration (`paper_calibrated_subspace/`).
 
 Two evidence vocabularies coexist. Inside the package, `EvidenceLevel` in the
 selection layer enumerates `exact`, `asymptotic`, `finite_sample`,
