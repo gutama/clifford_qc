@@ -438,21 +438,25 @@ $$
 - **Product assignment (`ReadoutCalibration`):** $B = \bigotimes_q B_q$ with
   asymmetric per-qubit false-positive and false-negative rates $(a_q, b_q)$ and
   determinant $d_q = 1 - a_q - b_q$.
-- **Clustered / mixed-input assignment (`MIXED_CHANNEL.md`):** $B$ factors over
+- **Clustered / mixed-input assignment (`MIXED_CHANNEL.md`, research study
+  code `benchmarks/mixed_channel.py`, not a package API):** $B$ factors over
   learned disjoint qubit components (capped at three qubits in the four-bank
   study), solved per component via $B_C^\top t_C = f_C$.
-- **Randomized readout (TREX-style comparator):** a uniform $X$ mask twirls the
-  assignment channel into an XOR convolution diagonal in the Walsh–Hadamard
-  basis, dividing each parity score by its estimated Walsh attenuation.
-- **Active gate and spectator faults:** Pauli and twirled coherent $ZZ$ faults
-  propagate through compiled Clifford readouts as exact parity attenuations
-  $\widehat{\alpha}_{gw}$, dividing mitigated parity scores before linear
-  combination.
+- **Randomized readout (TREX-style comparator, study code):** a uniform $X$
+  mask twirls the assignment channel into an XOR convolution diagonal in the
+  Walsh–Hadamard basis, dividing each parity score by its estimated Walsh
+  attenuation.
+- **Active gate and spectator faults:** Pauli faults propagate through compiled
+  Clifford readouts as parity attenuations $\widehat{\alpha}_{gw}$. The study
+  code divides mitigated parity scores by fitted active-gate attenuations, and
+  by an X-spectator attenuation in `WATER_JOINT.md`, before linear
+  combination. The twirled coherent $ZZ$ fault of `MIXED_CHANNEL.md` is
+  propagated the same way only to simulate it; no $ZZ$ correction is fitted.
 
 When splitting overlapping Pauli coefficients $w_{gw}$ across readable settings
 $g$, **word conservation** enforces $\sum_{g \ni u} w_{gu} = c_u$ for every
 active Pauli word $u$ ($Pw = c$), which holds for every input state.
-**Fixed-spin sector conservation** enforces
+**Fixed-spin sector conservation** (research code `benchmarks/h2o_sector_split.py`) enforces
 $P_{\text{sec}}(\sum_{g,w} w_{gw} W_w) P_{\text{sec}} = P_{\text{sec}}(\sum_w c_w W_w) P_{\text{sec}}$
 ($A P w = A c$) on a declared $(N_\alpha, N_\beta)$ determinant sector. Sector
 conservation preserves all coherent superpositions inside that sector without

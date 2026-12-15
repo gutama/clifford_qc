@@ -288,15 +288,17 @@ The calibrated finite-shot measurement and resource-allocation stack
 uncertainty under one constrained risk model:
 
 - **Dual readout inversion and gate attenuation:** Mitigation acts directly on
-  observed bitstrings via $B^\top t = f$ for independent product channels
-  (`ReadoutCalibration`), learned multi-qubit correlated clusters, or
-  randomized-mask Walsh–Hadamard parity division (TREX-style comparator),
-  divided by refreshed active-gate and spectator attenuations.
+  observed bitstrings via $B^\top t = f$. The package ships independent product
+  channels (`ReadoutCalibration`, which rejects detected pair correlations).
+  Learned multi-qubit correlated clusters, randomized-mask Walsh–Hadamard
+  parity division (TREX-style comparator) and division by refreshed
+  active-gate and X-spectator attenuations exist only in the research study
+  code (`benchmarks/mixed_channel.py`, `benchmarks/water_joint.py`).
 - **Constrained coefficient splitting and shot allocation:** Minimizes
   regularized within-setting shot variance plus shared calibration coupling
   $\|U^\top w\|_F^2$ and an optional convex gate-bias envelope
   $\gamma(b^\top |w|)^2$ subject to word conservation ($Pw = c$) or fixed-spin
-  sector conservation ($APw = Ac$). Degree-1 elimination plus block Cholesky
+  sector conservation ($APw = Ac$, research code only). Degree-1 elimination plus block Cholesky
   and sparse/matrix-free Jacobi-PCG (`solve_scalable_covariance_split`) lifts
   the 2,048-word dense cap with a primal–dual gap receipt; `robust_split`
   handles positive `bias_weight` via relaxed ADMM, active-set polish, and
@@ -305,9 +307,11 @@ uncertainty under one constrained risk model:
   direction-targeted pilots and frozen-direction ratios $\widehat{E} = s + \widehat{R}/\widehat{D}$
   separate pilot selection bias from conditional estimation error, while
   `acquire_ritz_precision` adds rank-margin confirmation for adaptive stopping.
-  Propagating the shared assignment and gate-probe covariance through the
-  frozen ratio yields zero-extra-shot intervals beside opt-in finite-sample
-  bounds and offline split-conformal calibration (`paper_calibrated_subspace/`).
+  Propagating the shared calibration covariance through the frozen ratio
+  yields zero-extra-shot intervals (product calibration in the package;
+  learned blocks and gate probes in the post hoc study code
+  `paper_calibrated_subspace/covariance.py`) beside opt-in finite-sample
+  bounds and offline split-conformal calibration.
 
 Two evidence vocabularies coexist. Inside the package, `EvidenceLevel` in the
 selection layer enumerates `exact`, `asymptotic`, `finite_sample`,

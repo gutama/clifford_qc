@@ -54,9 +54,11 @@ molecular banks.
     limbs for $n > 32$ (lifting `GlobalWordTable`'s 31-qubit signed `int64`
     ceiling) with zero process-wide `lru_cache` occupancy, symplectic
     commutator pre-filtering, `GlobalSoABank` collation, and optional lazy
-    CuPy/PyTorch CUDA backends (exploratory speedups of 10–101× on CPU and up
-    to 581.5× on Tesla T4 GPU vs. legacy `MV` at 100M-pair/dense regimes; CPU
-    wins below $\sim 2.5 \times 10^5$ pairs/call).
+    CuPy/PyTorch CUDA backends (exploratory speedups of 6.3–101× on CPU over
+    legacy `MV`; on a Tesla T4, up to 581.5× over legacy `MV` on a 9M-pair
+    dense product and 23.1× over NumPy at 100M pairs, while the CPU wins below
+    $\sim 2.5 \times 10^5$ pairs/call). Sparse support can grow rapidly, so
+    neither `MV` nor `PauliSoA` is a general speedup over matrix methods.
   - `absorb_cliffords` and `propagate_operator` push named Clifford gates and
     Clifford-angle rotors ($\theta = k\pi/2$) through non-Clifford rotors by
     exact zero-branching Heisenberg conjugation, while `TruncationPolicy`
@@ -78,15 +80,27 @@ molecular banks.
     (`sampled_precision`), a preregistered 1,408-acquisition study (3.14B
     simulated shots, zero failures) showed 2.5–13.6× fewer mean shots vs.
     unweighted LDF in 8/9 cells, `16/16` true precision stops on stretched 10q
-    LiH, and 5.3–13.4× lower pure-2Q gate bias under tight GALIC budgets—while
+    LiH (heuristic stopping guards, not finite-sample guarantees), and 5.3–13.4× lower pure-2Q gate bias under tight GALIC budgets—while
     exposing that unmitigated readout flips (`+62` to `+135 mHa`) dominate
     every grouping arm.
-- **Calibrated finite-shot subspace pipeline across four molecular banks**
-  ([`clifford_qc/measurement/calibrated_readout.py`](clifford_qc/measurement/calibrated_readout.py),
-  [`clifford_qc/measurement/_scalable_split.py`](clifford_qc/measurement/_scalable_split.py),
-  [`clifford_qc/measurement/_bias_split.py`](clifford_qc/measurement/_bias_split.py),
-  [MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md),
+- **Calibrated finite-shot subspace studies across four molecular banks**
+  ([MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md),
   [methods draft](paper_calibrated_subspace/README.md)):
+  - **Where the code lives.** The study pipeline is research code:
+    [`benchmarks/mixed_channel.py`](benchmarks/mixed_channel.py),
+    [`benchmarks/run_mixed_channel.py`](benchmarks/run_mixed_channel.py),
+    [`benchmarks/water_joint.py`](benchmarks/water_joint.py),
+    [`benchmarks/h2o_sector_split.py`](benchmarks/h2o_sector_split.py) and
+    [`paper_calibrated_subspace/covariance.py`](paper_calibrated_subspace/covariance.py).
+    Of the package, it calls the scalable split solver
+    ([`_scalable_split.py`](clifford_qc/measurement/_scalable_split.py)). The
+    package's [`calibrated_readout.py`](clifford_qc/measurement/calibrated_readout.py)
+    ships product assignment only (`ReadoutCalibration`, which rejects detected
+    pair correlations), word-wise splitting, the opt-in bias-aware solver
+    ([`_bias_split.py`](clifford_qc/measurement/_bias_split.py)) and
+    frozen-ratio bounds; learned correlated blocks, mixed-input graph
+    discovery, the TREX-style comparator, gate and spectator corrections and
+    fixed-spin sector constraints are not package APIs.
   - Combines a two-stage shot-weighted direction-targeted pilot
     ([H2O_POOLED_PILOT.md](docs/restart/H2O_POOLED_PILOT.md)),
     degree-1-reduced sparse/matrix-free regularized coefficient splitting
@@ -107,11 +121,12 @@ molecular banks.
     joint readout + active gate correction reached $\le 1.6\,\mathrm{mHa}$
     held-out bank-root RMS across all four tested banks: stretched H₂O (10q,
     12M), stretched H₄ (8q, 8M), LiH (8q, 6M), and BeH₂ (8q, 6M).
-  - Propagating shared calibration covariance through the frozen-direction
-    ratio (zero extra shots, no labeled training families) lifted 16M interval
-    coverage from `19/40 → 39/40` on LiH and `10/40 → 32/40` on BeH₂, beside
-    exchangeable split-conformal intervals (`38/40`, `39/40` using 39 offline
-    labeled families per bank).
+  - In a post hoc comparison, propagating shared calibration covariance
+    through the frozen-direction ratio (zero extra shots, no labeled training
+    families) raised 16M coverage of the bank root from `19/40` to `39/40` on
+    LiH and from `10/40` to `32/40` on BeH₂, still below nominal there. The
+    exchangeable split-conformal intervals covered `38/40` and `39/40`, using
+    39 offline labeled families per bank and method.
 
 ---
 
@@ -207,12 +222,13 @@ $V_g W_w V_g^\dagger = s_{gw} Z^{m_{gw}}$ ($s_{gw} \in \{\pm 1\}$).
 
 - **Exact Clifford absorption & Heisenberg propagation:** Any IR `Program`
   factors cleanly into a Clifford frame and non-Clifford Pauli rotors
-  (`absorb_cliffords`). In Heisenberg evolution, Pauli noise and twirled
-  coherent spectator faults such as
-  $\mathcal{E}(\rho) = \cos^2(\theta)\,\rho + \sin^2(\theta)\,ZZ\rho ZZ$
-  conjugate deterministically through the remaining Clifford gates of $V_g$,
-  producing exact per-parity attenuation factors $\alpha_{gw}$ (XOR
-  convolutions on readout bitstrings).
+  (`absorb_cliffords`). In Heisenberg evolution, Pauli faults conjugate
+  deterministically through the remaining Clifford gates of $V_g$, producing
+  per-parity attenuation factors $\alpha_{gw}$ (XOR convolutions on readout
+  bitstrings). The four-bank study propagates a twirled coherent spectator
+  fault $\mathcal{E}(\rho) = \cos^2(\theta)\,\rho + \sin^2(\theta)\,ZZ\rho ZZ$
+  this way only to *simulate* it; no $ZZ$ correction is fitted, and its
+  uncorrected cost is reported as a diagnostic.
 - **Dual channel inversion on observed strings:** Rather than fitting synthetic
   non-negative histograms, readout mitigation acts directly on observed
   bitstrings via the dual of the column-stochastic assignment matrix $B$:
@@ -223,12 +239,14 @@ $$
 B^\top t = f.
 $$
 
-  This linear dual accommodates independent product channels
-  (`ReadoutCalibration`), learned multi-qubit correlated clusters discovered
-  from mixed-input flip covariances (`MIXED_CHANNEL.md`), and—under uniform
-  random $X$ masks—diagonal Walsh–Hadamard parity division (TREX-style
-  mitigation). Active gate and spectator attenuations divide each mitigated
-  parity score by its fitted factor $\widehat{\alpha}_{gw}$.
+  This linear dual covers independent product channels (`ReadoutCalibration`,
+  the shipped package path) and, in the research study code, learned
+  multi-qubit correlated clusters discovered from mixed-input flip covariances
+  and—under uniform random $X$ masks—diagonal Walsh–Hadamard parity division
+  (TREX-style comparator; `benchmarks/mixed_channel.py`). The study code
+  divides each mitigated parity score by fitted active-gate attenuations
+  $\widehat{\alpha}_{gw}$, and by an X-spectator attenuation in
+  [WATER_JOINT.md](docs/restart/WATER_JOINT.md).
 
 ### 4. Frozen-direction ratios, shared calibration covariance, and inference
 
@@ -248,13 +266,18 @@ $$
   assignment and gate-probe calibration registers $\widehat{\eta}$, calibration
   errors correlate across every setting and both numerator and denominator.
   Differentiating every block inverse and attenuation through the shared
-  register yields the joint Jacobian $J = \partial(\widehat{R},\widehat{D})/\partial\eta$
-  and delta-method ratio variance
+  register yields the $2 \times p$ joint Jacobian
+  $J = \partial(\widehat{R},\widehat{D})/\partial\eta$ and delta-method
+  ratio variance
 
 $$
-\widehat{V} = g^\top \big(V_{\text{shot}} + J^\top \widehat{\Sigma}_\eta J\big) g,
+\widehat{V} = g^\top \big(V_{\text{shot}} + J \widehat{\Sigma}_\eta J^\top\big) g,
 \qquad g = \begin{pmatrix} 1/\widehat{D} \\ -\widehat{R}/\widehat{D}^2 \end{pmatrix}.
 $$
+
+  The package propagates product-calibration covariance; the learned-block and
+  gate-probe version is the post hoc study code
+  `paper_calibrated_subspace/covariance.py`.
 
 - **Finite-sample and conformal intervals:** `calibrated_readout.py` provides
   fixed-sample and anytime-valid bounds for the frozen quotient under explicit
@@ -311,11 +334,11 @@ $$
 | Allocation mechanism | Term / constraint | Shipped implementation | Empirical scope & tradeoff |
 |---|---|---|---|
 | **Weighted $k$-commuting & GALIC grouping** | Admissible setting set $\{g\}$ with $N_{2\mathrm{q}}(g) \le \lfloor \ln(1-\varepsilon)/\ln(1-p)\rfloor$ | `plan_measurement`, `sorted_insertion_partition`, `NoiseGatePolicy` ([`weighted_planning.py`](clifford_qc/measurement/weighted_planning.py)) | 2.5–13.6× fewer mean shots vs. LDF (8/9 cells); cuts pure-2Q gate bias 5.3–13.4× ([WEIGHTED_PRECISION.md](docs/restart/WEIGHTED_PRECISION.md)). |
-| **Word vs. sector conservation** | $A = I$ (word-wise $Pw=c$) vs. $A = P_{\text{sec}}(\cdot)P_{\text{sec}}$ (fixed-spin sector) | `calibrated_readout.py`, [`benchmarks/h2o_sector_split.py`](benchmarks/h2o_sector_split.py) | Fixed-$(N_\alpha, N_\beta)$ equality cuts stretched-H₂O graph shot variance ~81% (4,832 vs. 16,811 constraints); invalid if sector membership fails ([H2O_BASIS_CONSTRAINTS.md](docs/restart/H2O_BASIS_CONSTRAINTS.md)). |
+| **Word vs. sector conservation** | $A = I$ (word-wise $Pw=c$) vs. $A = P_{\text{sec}}(\cdot)P_{\text{sec}}$ (fixed-spin sector) | Word-wise in `calibrated_readout.py` and `_scalable_split.py`; fixed-spin sector only in research code [`benchmarks/h2o_sector_split.py`](benchmarks/h2o_sector_split.py) | Fixed-$(N_\alpha, N_\beta)$ equality cuts stretched-H₂O graph shot variance ~81% (4,832 vs. 16,811 constraints); invalid if sector membership fails ([H2O_BASIS_CONSTRAINTS.md](docs/restart/H2O_BASIS_CONSTRAINTS.md)). |
 | **Scalable regularized covariance split** | $\sum_g w_g^\top(C_g + \lambda_g L_g) w_g / n_g$ | `solve_scalable_covariance_split` ([`_scalable_split.py`](clifford_qc/measurement/_scalable_split.py)) | Degree-1 elimination + block Cholesky + Jacobi-PCG with primal–dual gap receipt; `ridge = 0.10` cuts H₂O held-out error 57.5% vs. assigned while `0.001` overfits small pilots ([H2O_SPLIT_ENDPOINT.md](docs/restart/H2O_SPLIT_ENDPOINT.md)). |
 | **Shared calibration coupling** | $\|U^\top w\|_F^2 = (\sum_g J_g^\top w_g)^\top \Sigma_\eta (\sum_g J_g^\top w_g)$ | Low-rank Woodbury update in `_scalable_split.py`, `calibrated_readout.py` | Prevents overweighting noisy readout qubits or shared gate probes across settings ([CALIBRATED_READOUT.md](docs/restart/CALIBRATED_READOUT.md), [MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md)). |
-| **Convex gate-bias envelope** | $\gamma\,(b^\top |w|)^2$ with $b_{gw} = \varepsilon_g$ | `robust_split` ([`_bias_split.py`](clifford_qc/measurement/_bias_split.py)): relaxed ADMM + feature-sign polish + Fenchel dual gap | Opt-in (`bias_weight > 0`); trades shot variance for bounded worst-case gate bias when gate error is declared ([BIAS_AWARE_SPLITTING.md](docs/restart/BIAS_AWARE_SPLITTING.md)). |
-| **Protected Neyman & forward shot allocation** | $n_g \propto \sqrt{w_g^\top(C_g+\lambda_g L_g)w_g}$ with floor/range guard; pilot/endpoint split | `plan_readout_measurement`, `acquire_ritz_precision`, forward planner ([WATER_PLANNER.md](docs/restart/WATER_PLANNER.md)) | Two-stage shot-weighted direction-targeted pilot cuts H₂O selection error `92.65 → 13.43 mHa`; forward planning cuts paired endpoint variance ~12%; rank-aware stopping blocks false reduced-rank precision stops ([RANK_AWARE_STOP.md](docs/restart/RANK_AWARE_STOP.md)). |
+| **Convex gate-bias envelope** | $\gamma\,(b^\top \lvert w\rvert)^2$ with $b_{gw} = \varepsilon_g$ | `robust_split` ([`_bias_split.py`](clifford_qc/measurement/_bias_split.py)): relaxed ADMM + feature-sign polish + Fenchel dual gap | Opt-in (`bias_weight > 0`); trades shot variance for bounded worst-case gate bias when gate error is declared ([BIAS_AWARE_SPLITTING.md](docs/restart/BIAS_AWARE_SPLITTING.md)). |
+| **Protected Neyman & forward shot allocation** | $n_g \propto \sqrt{w_g^\top(C_g+\lambda_g L_g)w_g}$ with floor/range guard; pilot/endpoint split | `plan_readout_measurement`, `acquire_ritz_precision`; research forward planner [`benchmarks/run_water_planner.py`](benchmarks/run_water_planner.py) ([WATER_PLANNER.md](docs/restart/WATER_PLANNER.md)) | Two-stage shot-weighted direction-targeted pilot cuts H₂O selection error `92.65 → 13.43 mHa`; forward planning cuts paired endpoint variance ~12%; rank-aware stopping blocks false reduced-rank precision stops ([RANK_AWARE_STOP.md](docs/restart/RANK_AWARE_STOP.md)). |
 | **Classical memory & compute admission** | Sparse support, bank row lifetime, and $H^2$ coefficient cap | `PauliSoA` / `GlobalSoABank`, `retain_all` / `stream_recompute`, `SecondMomentStoragePolicy` | Explicit storage preflight (`96,107,619` default $H^2$ coefficient budget) and zero-memo SoA packing (~20–22 B/coeff); bounds tracked coefficients, not process peak RSS ([REPRODUCING.md](REPRODUCING.md#phase-15-runtime-storage-gate)). |
 
 ---
@@ -465,14 +488,18 @@ print(result.energy, result.stopped_reason)
 print(result.resources)
 ```
 
-`kernel="auto"` (also the default in prepared-solve and molecular CLIs) uses
-the vectorized `PauliSoA` path while historical replay can pin `kernel="mv"`.
-An exact projected solve does not certify full-space ground-state convergence;
-pass `convergence=ConvergenceConfig(residual_tolerance=...)` (or see
+The example uses a deliberately small candidate pool and no ground-state
+oracle. `kernel="auto"` (also the default in prepared-solve and molecular CLIs)
+uses the vectorized `PauliSoA` path while historical replay can pin
+`kernel="mv"`. An exact projected solve does not certify full-space
+ground-state convergence. Convergence reporting is off by default; pass
+`convergence=ConvergenceConfig(residual_tolerance=...)` (or see
 [`examples/acase_convergence.py`](examples/acase_convergence.py)) to preflight
 and evaluate the retained `H²` block under an explicit
 `SecondMomentStoragePolicy` (default cap: `96,107,619` sparse coefficient
 occurrences; see [storage-gate contract](REPRODUCING.md#phase-15-runtime-storage-gate)).
+This bounds coefficients rather than peak memory; packed or streaming `(S, H)`
+storage does not pack or evict the `H²` rows.
 
 For repeated molecular workflows, [molecular/PIPELINE.md](molecular/PIPELINE.md)
 separates cached FCIDUMP preparation, density-free determinant A-CASE solves
@@ -520,7 +547,9 @@ if result.stopped == "target_met":
 ```
 
 `acquire_ritz_precision` requires full rank to stay separated from the overlap
-cutoff across two consecutive looks before stopping; predeclare
+cutoff across two consecutive looks before stopping. An exhausted schedule is
+not a successful precision stop, and these are heuristic guards for projected
+energy, not chemical-accuracy or finite-sample guarantees. Predeclare
 `max_bootstrap_half_width` and `bootstrap_replicates` to add an opt-in
 bootstrap-width guard ([RANK_AWARE_STOP.md](docs/restart/RANK_AWARE_STOP.md)).
 In the unified workflow, use `run_workflow(..., path="sampled_precision",
@@ -587,7 +616,7 @@ explicitly scoped small banks.
 |---|---|---|
 | VQE | Parameters of a fixed circuit | Repeated objective and gradient evaluations |
 | ADAPT-VQE | Circuit generators and optimized parameters | Pool screening, optimization, and growing circuit depth |
-| A-CASE | Virtual operator-response basis $A_i|\psi\rangle$ | Projected matrix construction, overlap conditioning, subspace bias |
+| A-CASE | Virtual operator-response basis $A_i\lvert\psi\rangle$ | Projected matrix construction, overlap conditioning, subspace bias |
 | QSCI / SQD | Determinants retained from computational-basis samples | Sampling coverage and classical projected diagonalization |
 | Selected CI | Determinants selected classically | Classical control separating selection from quantum sampling |
 
@@ -600,7 +629,7 @@ no method is uniformly preferable.
 Two dedicated exact comparators also ship in `clifford_qc.algorithms`:
 - **Exchange / CEO pools** (`exchange_pools`, `run_exchange_adapt`): exact
   sector comparison of generalized QE, OVP-only, and mixed-CEO pools with
-  separate generic Pauli-ladder upper bounds
+  unmeasured quantum-shot costs and separate generic Pauli-ladder upper bounds
   ([Phase 17 CEO declaration](benchmarks/PHASE17_CEO_DECLARATION.md)).
 - **Multi-root MORE-ADAPT** (`run_more_adapt`, requires `.[research]`):
   applies one QE unitary to multiple orthogonal occupation references and
@@ -619,6 +648,7 @@ The prepared-input CLI exposes exact A-CASE with determinant-excitation
 candidates; other methods use Python APIs. For benchmark outcomes and negative
 results (including the closed residual-packet line), follow the
 [research evidence index](docs/README.md#research-evidence-and-reproduction).
+No general speedup or ground-root guarantee follows from those studies.
 
 ---
 
