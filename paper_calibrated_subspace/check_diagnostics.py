@@ -86,6 +86,8 @@ if __name__ == "__main__":
     results.diagnostics(False)
     results.other(False)
     check_tables()
+    from paper_calibrated_subspace.review_checks import checks
+    checks()
     print(
         "Checked post hoc study, full covariance, input array, mask law and both coverage tables."
     )

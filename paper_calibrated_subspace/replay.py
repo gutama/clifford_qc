@@ -18,7 +18,7 @@ def records(name, training=False):
     return rows[:39] if training else rows[39:]
 
 
-def replay(state, row):
+def replay(state, row, *, numerical=False):
     """Check all terminal histogram hashes before saving any analysis inputs."""
     bank, sector, gates, loc, masks, prepared, loss = state
     name, i, n = row["system"], row["family"], bank.n
@@ -47,7 +47,17 @@ def replay(state, row):
     v, shift = trial.directions(bank, h, cal, sector)[-1]
     inputs = trial.forward(bank, cal, early)*h.sum(1)[:, None]
     (w, c), const, _, cert = trial.plan(bank, loc, sector, inputs, cal, early, trial.PILOT, v, shift)
-    assert cert == row["plan"]
+    if numerical:
+        assert 0<=cert["matrix"]<1e-8
+        for step, (got,ref) in enumerate(zip(cert["steps"],row["plan"]["steps"],strict=True)):
+            if got[0]!=ref[0] or got[3:]!=ref[3:]:
+                raise AssertionError(f"{name} {i} step {step}: discrete allocation changed")
+            assert 0<=got[2]<1e-8
+            if got[1]!=ref[1]:
+                print(name,i,step,"weight digest changed, checking observables")
+        np.testing.assert_allclose(1000*(bank.exact(v)-bank.root),row["selection"],rtol=0,atol=1e-7)
+    else:
+        assert cert == row["plan"]
     refresh = trial.probe(a, b, rates*drift, loss, rng)
     assert refresh.tolist() == row["refresh"]
     pre = twirl_zz(raw[:, 1], masks)
@@ -58,6 +68,9 @@ def replay(state, row):
     masked /= masked.sum(1)[:, None]
     data = dict(hist=hist, refresh=refresh, w=np.vstack(w), loc=np.vstack(loc), const=const,
                 shift=shift, sizes=bank.sizes, masks=np.concatenate(bank.masks), sign=np.concatenate(bank.sign))
+    if numerical:
+        from paper_calibrated_subspace.covariance import Analysis
+        check=Analysis(data)
     for obs in row["results"]:
         counts = 2+trial.proportional(c-2, obs["shots"]-2*len(c))
         assert digest(counts) == obs["counts"]
@@ -65,6 +78,13 @@ def replay(state, row):
             h = draw(probs, counts, rng)
             assert digest(h) == obs[arm]
             data[f"{arm}_{obs['budget']}"] = h.astype(np.uint32)
+        if numerical:
+            assert counts.min()>=2 and counts.sum()+trial.PILOT+400000+60000*n==obs["budget"]*1000000
+            for method in trial.ARMS:
+                check.arm(method)
+                kind="masked" if method=="trex" else "observed"
+                values=trial.measure(data[f"{kind}_{obs['budget']}"].astype(int),check.tables,const,shift,bank.root)
+                np.testing.assert_allclose(values,obs[method],rtol=0,atol=1e-7)
         if obs["budget"] == 16:
             # Consume the two separate diagnostic streams in the original order.
             draw(apply(raw[:, 1], truth), counts, rng)
@@ -77,6 +97,7 @@ def replay(state, row):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
+    parser.add_argument("--numerical",action="store_true",help="Check all arm estimates, SEs and denominators in place of exact floating-point plan digests")
     parser.add_argument("--training", action="store_true")
     parser.add_argument("--part", type=int, default=0)
     parser.add_argument("--parts", type=int, default=1)
@@ -87,7 +108,9 @@ if __name__ == "__main__":
         state = trial.setup(name, args.dest)
         for row in records(name, args.training)[args.part::args.parts]:
             out = args.dest/f"{name}_{row['family']}.npz"
-            if not out.exists():
+            if args.numerical:
+                replay(state,row,numerical=True)
+            elif not out.exists():
                 np.savez(out.with_suffix(".tmp.npz"), **replay(state, row))
                 out.with_suffix(".tmp.npz").replace(out)
             print(out.name, flush=True)

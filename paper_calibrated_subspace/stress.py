@@ -121,8 +121,10 @@ def cases(state, row, data):
                 op = masked(matrix, 0.001 if arm == "mask_error" else 0.0)
                 if arm == "trex":
                     np.testing.assert_allclose(op[0], xor_law(matrix), atol=1e-13)
-                h = draw(pre @ op, counts, rng)
-            value, d, v = est.interval(h)
+                sample = draw(pre @ op, counts, rng)
+            else:
+                sample=h
+            value, d, v = est.interval(sample)
             err = 1000 * (data["shift"] + value - bank.root)
             yield dict(**common, arm=arm, error_mHa=err, denominator=d, se_mHa=np.sqrt(v.sum()))
 

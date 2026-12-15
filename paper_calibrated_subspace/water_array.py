@@ -56,7 +56,7 @@ def sparse_fit(x, truth, loss, rng):
     return [fit([i]) for i in range(n)], [fit(sorted(g)) for g in groups], edges, digest(hist)
 
 
-def run(state, row):
+def run(state, row, cache=None):
     bank, sector, gates, loc, masks, prepared, loss = state
     i = row["family"]
     n = bank.n
@@ -70,7 +70,9 @@ def run(state, row):
     rates = dict(zip(t.locations(n), t.pattern(key, n), strict=True))
     raw = np.array(
         [
-            t.spatial(p, g, n, drift=(1.0, row["drift"]), rate_fn=lambda qs: rates[tuple(sorted(qs))])
+            t.spatial(
+                p, g, n, drift=(1.0, row["drift"]), rate_fn=lambda qs: rates[tuple(sorted(qs))]
+            )
             for p, g in zip(prepared, gates, strict=True)
         ]
     )
@@ -83,7 +85,27 @@ def run(state, row):
     tables = [
         apply(z, model, inverse=True) for z in bank.score_tables(t.rescale(w, loc, fit.log_inverse))
     ]
-    observed = draw(apply(twirl_zz(raw[:, 1], masks), truth), c, rng)
+    true_edges = sorted(sorted([s, u]) for g in row["groups"] for s, u in zip(g, g[1:]))
+    prob = apply(twirl_zz(raw[:, 1], masks), truth)
+    moments = {}
+    if cache is not None:
+        from paper_calibrated_subspace.covariance import Analysis
+
+        def score(tables, const, shift, c):
+            (r, d), cov = t.estimate(prob, tables, const, population=True)
+            g = np.array([1 / d, -r / d**2])
+            return [
+                float(1000 * (shift + r / d - bank.root)),
+                float(1e6 * (g @ (cov / c).sum(2) @ g)),
+            ]
+
+        with np.load(cache / f"water_{i}.npz") as f:
+            full = Analysis(f)
+            full.arm("learned")
+            x = score(full.tables, f["const"], f["shift"], f["observed_16"].sum(1))
+        y = score(tables, const, shift, c)
+        moments = dict(x=x, y=y)
+    observed = draw(prob, c, rng)
     obs = t.measure(observed, tables, const, shift, bank.root)
     assert c.sum() + t.PILOT + 320000 + 80000 + 60000 * n == 16000000
     return dict(
@@ -91,7 +113,8 @@ def run(state, row):
         full=row["results"][3]["learned"][0],
         array=obs[0],
         denominator=obs[2],
-        recovered=sorted(edges) == sorted(row["fitted"]),
+        recovered=sorted(edges) == true_edges,
+        **moments,
         selection=1000 * (bank.exact(v) - bank.root),
         register=receipt,
         endpoint=digest(observed),
@@ -103,14 +126,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
     p.add_argument("dest", type=Path)
+    p.add_argument("--followup", action="store_true")
     p.add_argument("--part", type=int, default=0)
     p.add_argument("--parts", type=int, default=1)
     args = p.parse_args()
     args.dest.mkdir(exist_ok=True, parents=True)
     state = t.setup("water", args.cache)
     for r in records("water")[args.part :: args.parts]:
-        path = args.dest / f"{r['family']}.json"
+        path = args.dest / (("water" if args.followup else "") + f"{r['family']}.json")
         if not path.exists():
-            out = run(state, r)
+            out = run(state, r, args.cache if args.followup else None)
             path.write_text(json.dumps(out, allow_nan=False))
             print(out, flush=True)

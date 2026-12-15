@@ -37,7 +37,7 @@ def setup_family(state, row, data):
     n = bank.n
     a, b = device(n)
     truth = [(g, channel(a[g], b[g], True)) for g in row["groups"]]
-    key = row["family"] + 40000
+    key = row["family"] + 10000 * (1 + t.SYSTEMS.index(row["system"]))
     rates = t.pattern(key, n)
     sites, model, *_ = calibration(data["hist"])
     cal = t.assignment(*np.array([[m[1, 0], m[0, 1]] for _, m in sites]).T)

@@ -8,8 +8,8 @@ This methods draft uses the [preregistered mixed-input study](../docs/restart/MI
 and its [four-bank results](../docs/restart/MIXED_CHANNEL.md). The prior
 screens provide design context. The claim is limited to the four bank
 roots under a simulation with archived IBM readout marginals. The study
-includes neither live execution nor measured multiqubit crosstalk. Only the two split
-conformal intervals need known-root training families.
+includes neither live execution nor measured multiqubit crosstalk. Both split conformal intervals and
+the exploratory allocation fit use known-root training families.
 
 From the repository root with NumPy, SciPy, Matplotlib and TeX Live installed,
 check the records and rebuild the generated tables, four figures and paper.
@@ -121,6 +121,12 @@ python "$p/stress.py" "$work/cache" "$p/stress.csv"
 python "$p/robust.py" "$work/cache" "$p/robust.csv"
 python "$p/results.py" --assemble "$work"
 python "$p/hardware.py" --write
+python "$p/ablation.py" "$work/cache" "$work/abl"
+python "$p/refit.py" "$work/cache" "$work/refit"
+python "$p/water_array.py" "$work/cache" "$work/reply" --followup
+python "$p/loss_constraints.py" 0 "$work/cache" "$work/reply"
+python "$p/loss_constraints.py" 2 "$work/cache" "$work/reply"
+python "$p/review_checks.py" --assemble "$work"
 python "$p/check_diagnostics.py"
 ```
 
@@ -131,3 +137,14 @@ The outer optimization uses labeled selection errors on 304–342. The 624M simu
 [beh2_settings.json](beh2_settings.json) contains 32 eight-qubit logical settings, including HF preparation, the ordered Clifford operations and sign/parity readers for 295 distinct Pauli words. Read qubit zero as the most significant output bit. Each reader scores its sign times minus one raised to the parity of the masked outcome. The settings are checked against the ideal probability of every output, including the unrotated setting.
 
 A first device test can repeat the original 16M policy across separate calibration epochs on a fixed eight-site mapping. Record physical mapping, transpiled gates, mask implementation, timestamps, job IDs, calibration counts and raw outcomes. Charge additional probe circuits explicitly. Fit the assignment register and estimate native gate attenuation anew in each epoch. Flag any routed interactions absent from the simulated exposure model. Retain denominators and failures. Report paired errors against both targets and treat the epoch as the independent unit. The export is a logical circuit specification. It contains no device execution evidence.
+
+### Constraint and allocation checks
+
+[followup.json.gz](followup.json.gz) holds the per-family inputs to [review_checks.py](review_checks.py). Running the latter without arguments checks the two summary CSVs and prints the remaining diagnostics. All follow-ups are exploratory. The archive uses the following keys.
+
+- Bank and family 343–382 provide [the constraint comparison](ablation.csv). The two endpoint plans use the same pilot direction, fit, settings and budget. The wordwise solve substitutes the identity for the sector map. Each plan makes three allocation updates. Both integrate over the noisy endpoint. The bias is relative to the noiseless selected direction, the error is relative to the bank root, and the loss contrast removes only endpoint preparation loss. Counting and calibration variances use first-order propagation. Paired variance ratios bootstrap the ratio of means, with seed 17 and 10,000 resamples.
+- Bank and family 500–539 provide [the paid-budget refit](refit.csv). The original allocation archive remains the count-rescaled comparison. The new alternative supplies the paid endpoint budget before the first weight solve. The same seeds couple the two simulations, but a different count vector changes the endpoint realizations. LiH and BeH₂ also include the registered-order baseline and the result of aligning validation draws to that order.
+- The water list pairs the full register (x) and array (y). Each vector contains population error and counting variance in that order. Predicted MSE averages squared population error plus counting variance. Calibration variation already enters the squared error. The true edges are the consecutive sites in each hidden chain.
+- The loss0 and loss2 lists tabulate all six BeH₂ plans on families 343–382 and 900–939. The latter are new draws. Every plan after the shared plan uses the fitted block counting model. The hard constraints cancel both full diagonals on the four specified states. Loss shifts use population ratios and a fixed fitted channel. Sampled errors use paired seeds across policies.
+
+Strict replay is the default. For a separate check run `python paper_calibrated_subspace/replay.py "$work/cache" --numerical`. This mode recomputes without writing or reusing family caches. It keeps register, pilot, allocation, probe and endpoint draws exact, reports changed weight digests, requires constraint defects below 1e-8, and compares selection, all four errors, shot SEs (mHa) and denominators to absolute tolerance 1e-7. A different discrete allocation stops the comparison. This check cannot establish portability across arbitrary processors. The dense four-qubit derivative check exercises two branch counts, including 7,232 shots, and compares the ratio curvature and denominator uncertainty with numerical derivatives.

@@ -17,13 +17,14 @@ from paper_calibrated_subspace.oracle import setup_family, law
 from paper_calibrated_subspace.replay import records
 
 
-def design(bank, a, loc, inputs, cal, early, v, s, model, masked, penalty):
+def design(bank, a, loc, inputs, cal, early, v, s, model, masked, penalty, goal="penalty"):
     target, const = bank.target(v, s)
     (_, jac, _, var), hits = planning(bank, inputs, cal, early, loc)
     # Early gates only. The assignment model is estimated from the mixed register.
     log = np.maximum(early.log_inverse, 0.0)
     rates = np.r_[
-        np.repeat(0.75 * (1 - np.exp(-log[0])), 8), np.repeat(15 / 16 * (1 - np.exp(-log[1] / 2)), 4)
+        np.repeat(0.75 * (1 - np.exp(-log[0])), 8),
+        np.repeat(15 / 16 * (1 - np.exp(-log[1] / 2)), 4),
     ]
     pre = law(bank.probs, [z.clifford.gates for z in bank.b["settings"]], rates, 8, 1.0)
     if masked:
@@ -49,20 +50,31 @@ def design(bank, a, loc, inputs, cal, early, v, s, model, masked, penalty):
     L = diagonals(bank.words, np.eye(len(target)), np.zeros(len(target)), 240, 8)[1:5]
     U = np.vstack(jac) * np.sqrt(var)
     extra = U @ U.T + penalty * L[:, idx].T @ L[:, idx]
-    linear = penalty * L[:, idx].T @ (L @ target)
+    rhs = A @ target
+    obj = L @ target
+    if goal in ("zeroR", "strong"):
+        obj[:, 0] = -const[0]
+    elif goal == "both":
+        B = np.vstack([B, L[:, idx]])
+        rhs = np.vstack([rhs, np.tile(-const, (len(L), 1))])
+        assert np.linalg.matrix_rank(B) == 110
+    linear = penalty * L[:, idx].T @ obj
     counts = np.full(len(loc), 11200000 // len(loc))
     for _ in range(3):
         q = block_diag(*(c / k for c, k in zip(blocks, counts, strict=True))) + extra
         factor = cho_factor(q)
         base = cho_solve(factor, linear)
         inv = cho_solve(factor, B.T)
-        w = base + inv @ np.linalg.solve(B @ inv, A @ target - B @ base)
-        assert np.max(abs(B @ w - A @ target)) < 1e-8
+        w = base + inv @ np.linalg.solve(B @ inv, rhs - B @ base)
+        assert np.max(abs(B @ w - rhs)) < 1e-8
         weights = np.split(w, np.cumsum(bank.sizes)[:-1])
         r, d = const + np.concatenate(means) @ w
         assert d > 0.05
         grad = np.array([1 / d, -r / d**2])
-        sd = [np.sqrt(max(0.0, (z @ grad) @ c @ (z @ grad))) for z, c in zip(weights, cov, strict=True)]
+        sd = [
+            np.sqrt(max(0.0, (z @ grad) @ c @ (z @ grad)))
+            for z, c in zip(weights, cov, strict=True)
+        ]
         counts = allocate(np.asarray(sd), counts)
     return weights, counts
 

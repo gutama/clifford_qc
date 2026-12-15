@@ -14,8 +14,8 @@ from paper_calibrated_subspace.covariance import Analysis, register_variance
 
 def diagnostics(a, h, test):
     ratio, d, shot, g, e = a.gradients(h)
-    p = a.refresh.ravel() / 20000
-    var = p * (1 - p) / 20000
+    p = a.refresh.ravel() / a.refresh_shots
+    var = p * (1 - p) / a.refresh_shots
     components = np.array([shot, register_variance(a.hist, g), var @ e**2]) * 1e6
     out = dict(components=components.tolist())
     if test:

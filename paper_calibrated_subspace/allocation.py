@@ -11,7 +11,9 @@ from scipy.optimize import minimize_scalar
 from benchmarks import run_mixed_channel as t
 from benchmarks.h2o_pooled_design import draw
 from benchmarks.mixed_channel import apply, calibration, channel, device, twirl_zz
-from paper_calibrated_subspace.covariance import Analysis
+from paper_calibrated_subspace.covariance import Analysis, spatial_fit
+from benchmarks.h2o_basis_constraints import build
+from benchmarks.h2o_contrast_trials import uniform
 from paper_calibrated_subspace.oracle import register_mean
 from paper_calibrated_subspace.replay import records
 
@@ -72,7 +74,7 @@ def data(bank, loc, hist, refresh, w, const):
     )
 
 
-def simulate(state, name, i, alternative):
+def simulate(state, name, i, alternative, *, align=False, refit=False):
     bank, sector, gates, loc, masks, prepared, loss = state
     n = bank.n
     key = i + 10000 * (1 + t.SYSTEMS.index(name))
@@ -93,13 +95,15 @@ def simulate(state, name, i, alternative):
         ]
     )
     pilot, endpoint = [apply(twirl_zz(raw[:, j], masks), truth) for j in (0, 1)]
-    probe = t.probe(a, b, rates, loss, rng, True)
+    probe = None if align else t.probe(a, b, rates, loss, rng, True)
     row = dict(system=name, family=i, drift=drift)
     for label, allocation in (("original", baseline(n)), ("allocated", alternative)):
         p, end, reg, gate = allocation
         assert sum(allocation) + EARLY == TOTAL and gate % (3 * n) == 0
         m, r = divmod(reg, len(law))
         hist = np.array([rng.multinomial(m + int(j < r), z) for j, z in enumerate(law)])
+        if align:
+            probe = t.probe(a, b, rates, loss, rng, True)
         sites, model, found, _, _ = calibration(hist)
         cal = t.assignment(*np.array([[x[1, 0], x[0, 1]] for _, x in sites]).T)
         cal.cal.parameter_variance *= 320000 / reg
@@ -107,7 +111,23 @@ def simulate(state, name, i, alternative):
         (h,), _ = t.pilot_data(bank, pilot, cal, key, 10, (p,))
         v, s = t.directions(bank, h, cal, sector)[-1]
         inputs = t.forward(bank, cal, early) * h.sum(1)[:, None]
-        (w, c), const, _, _ = t.plan(bank, loc, sector, inputs, cal, early, p, v, s)
+        if refit and label == "allocated":
+            target, const = bank.target(v, s)
+            _, (w, c), _ = build(
+                bank,
+                sector,
+                inputs,
+                cal,
+                early,
+                loc,
+                target,
+                const,
+                uniform(end, len(loc)),
+                sectors=t.blocks(n)[:1],
+            )
+            assert c.sum() == end
+        else:
+            (w, c), const, _, _ = t.plan(bank, loc, sector, inputs, cal, early, p, v, s)
         counts = 2 + t.proportional(c - 2, end - 2 * len(c))
         site = np.r_[0:n, 0:n:2]
         ar = rates * drift
@@ -118,10 +138,19 @@ def simulate(state, name, i, alternative):
         refresh = rng.binomial(
             shots, np.column_stack((a[site] + f * det, b[site] + (f + loss * decay) * det))
         )
-        logs = np.log(cal.cal.determinants[site] / (1 - refresh.sum(1) / shots)) / np.array(
-            [128] * n + [64] * (n // 2)
-        )
+        logs = spatial_fit(cal.cal, refresh, shots).log_inverse
         tables = [apply(z, model, inverse=True) for z in bank.score_tables(t.rescale(w, loc, logs))]
+        if align:
+            from benchmarks.mixed_channel import xor_law
+
+            flip = xor_law(apply(np.eye(1 << n), truth))
+            masked = t.walsh(t.walsh(twirl_zz(raw[:, 1], masks)) * t.walsh(flip[None])) / (1 << n)
+            masked = np.maximum(masked, 0.0)
+            masked /= masked.sum(1)[:, None]
+            for budget in (6, 8, 12):
+                prior = 2 + t.proportional(c - 2, end + (budget - 16) * 1000000 - 2 * len(c))
+                draw(endpoint, prior, rng)
+                draw(masked, prior, rng)
         h = draw(endpoint, counts, rng)
         assert hist.sum() + h.sum() + p + refresh.size * shots + probe.size * 20000 == TOTAL
         err, se, d = t.measure(h, tables, const, s, bank.root)
@@ -142,6 +171,8 @@ def simulate(state, name, i, alternative):
             item["components"] = comp.tolist()
             del est
         row[label] = item
+        if align:
+            return row
     return row
 
 
