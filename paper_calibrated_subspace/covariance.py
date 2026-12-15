@@ -88,11 +88,11 @@ class Analysis:
                 t = apply(walsh(values), self.blocks, inverse=True)
             self.tables.append(t)
 
-    def gradients(self, h):
+    def gradients(self, h, *, denominator=False):
         """Gradients of the actual shifted ratio, independent of the reference energy."""
         (r, d), cov = estimate(h, self.tables, self.const)
         assert d > .05
-        g = np.array([1/d, -r/d**2])
+        g = np.array([0., 1.]) if denominator else np.array([1/d, -r/d**2])
         p = h/h.sum(1)[:, None]
         w = self.weights @ g
         if self.masked:

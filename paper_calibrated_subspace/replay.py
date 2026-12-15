@@ -1,4 +1,4 @@
-"""Rebuild held-out sufficient statistics. Do not change the registered producer."""
+"""Rebuild training or held-out sufficient statistics. Do not change the registered producer."""
 from __future__ import annotations
 
 import argparse
@@ -13,8 +13,9 @@ from benchmarks.h2o_pooled_design import DATA, digest, draw
 from benchmarks.mixed_channel import apply, calibration, channel, device, register, twirl_zz, xor_law
 
 
-def records(name):
-    return json.loads(gzip.decompress((DATA/f"mixed_channel_{name}.json.gz").read_bytes()))["rows"][39:]
+def records(name, training=False):
+    rows = json.loads(gzip.decompress((DATA/f"mixed_channel_{name}.json.gz").read_bytes()))["rows"]
+    return rows[:39] if training else rows[39:]
 
 
 def replay(state, row):
@@ -76,6 +77,7 @@ def replay(state, row):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
+    parser.add_argument("--training", action="store_true")
     parser.add_argument("--part", type=int, default=0)
     parser.add_argument("--parts", type=int, default=1)
     args = parser.parse_args()
@@ -83,7 +85,7 @@ if __name__ == "__main__":
     args.dest.mkdir(exist_ok=True, parents=True)
     for name in trial.SYSTEMS:
         state = trial.setup(name, args.dest)
-        for row in records(name)[args.part::args.parts]:
+        for row in records(name, args.training)[args.part::args.parts]:
             out = args.dest/f"{name}_{row['family']}.npz"
             if not out.exists():
                 np.savez(out.with_suffix(".tmp.npz"), **replay(state, row))

@@ -87,6 +87,25 @@ Split conformal alone needs labeled trials to set its radius. We used
 39 families per bank, equivalent to 624M simulated shots per method
 at 16M before accounting for shared measurements.
 
+### Post hoc diagnostics
+
+At 64M the covariance interval covered the bank root and the selected
+energy in 31 and 38 water families, respectively. The corresponding
+counts were 33 and 36 on H₄, 39 and 39 on LiH and 32 and 32 on BeH₂.
+The [two-target comparison](../../paper_calibrated_subspace/targets.csv)
+includes all budgets. On BeH₂, holding the fit fixed and removing
+endpoint preparation loss changed the mean error of the ratio of
+expectations from +0.234 to −0.044 mHa. See the
+[oracle controls](../../paper_calibrated_subspace/oracle_summary.csv).
+
+[Independent validation](../../paper_calibrated_subspace/validation.csv)
+uses families 500–539 for normalized intervals and a joint allocation
+experiment. At the same 16M per policy, increased calibration spending
+reduced MSE on LiH and BeH₂. The intervals for changes on water and H₄
+included zero. These analyses and the
+[water array and BeH₂ stress tests](../../paper_calibrated_subspace/README.md)
+are exploratory. The original registered results above are unchanged.
+
 [All arms and budgets](../../paper_calibrated_subspace/intervals.csv) ·
 [Interval derivation and replay](../../paper_calibrated_subspace/README.md#fixed-graph-calibration-covariance)
 
