@@ -8,18 +8,19 @@ This methods draft uses the [preregistered mixed-input study](../docs/restart/MI
 and its [four-bank results](../docs/restart/MIXED_CHANNEL.md). The prior
 screens provide design context. The claim is limited to the four bank
 roots under a simulation with archived IBM readout marginals. The study
-includes neither live execution nor measured multiqubit crosstalk. Only the split
-conformal intervals need known-root training families.
+includes neither live execution nor measured multiqubit crosstalk. Both split conformal intervals and
+the exploratory allocation fit use known-root training families.
 
 From the repository root with NumPy, SciPy, Matplotlib and TeX Live installed,
-check the records and rebuild the three tables, two figures and paper.
+check the records and rebuild the generated tables, four figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
 python benchmarks/check_mixed_channel.py
-PYTHONPATH=. python paper_calibrated_subspace/check_covariance.py
+python paper_calibrated_subspace/check_diagnostics.py
 cd paper_calibrated_subspace
 python make_assets.py
+python new_assets.py
 pdflatex -halt-on-error manuscript.tex
 pdflatex -halt-on-error manuscript.tex
 ```
@@ -37,8 +38,8 @@ stratified multinomial variance. Independent refresh branches add
 binomial variance. For the mask arm it differentiates the Walsh
 attenuations instead. This comparison uses the existing shots only.
 It requires no reference energy to construct an interval. The exact
-root is used to check replay and score coverage. Only the split
-conformal arm uses 39 additional labeled families to set its radius.
+root is used to check replay and score coverage. Only the two split
+conformal variants use the same 39 labeled families to set their radii.
 
 [intervals.csv](intervals.csv) includes all four methods at all seven
 budgets. The hit columns count covered roots out of 40. Widths are
@@ -80,3 +81,70 @@ the first pass before the second. The assembly command regenerates the
 two tracked analysis records. The manuscript labels this comparison as
 post hoc because the original preregistration specified only the shot
 and split conformal intervals.
+
+## Selection, calibration and allocation
+
+[Manuscript with S1–S3](manuscript.pdf) · [Study supplement](supplement.tex) · [Two-target coverage](targets.csv) · [Fresh-family validation](validation.csv)
+
+Everything below is exploratory. The registered simulation and the four original family archives are unchanged. The primary coverage target is the frozen bank root. Conditional on the chosen vector, the corresponding noiseless quotient is a second, simulation-only target. Fresh endpoint shots remove direct reuse of pilot outcomes. The two stages still share the assignment fit.
+
+| Record | Interpretation |
+|---|---|
+| [targets.csv](targets.csv) | Learned blocks on 343–382. Root and selected-energy coverage, signed error decomposition, denominator diagnostics, bootstrap RMSE and exact hit bounds, absolute and scaled split conformal widths and hits at all seven budgets. |
+| [diagnostics.json.gz](diagnostics.json.gz) | Component variances in squared mHa for 304–382 in ascending budget order. Test rows also include relative denominator SE and linearized estimates of ratio curvature in mHa. |
+| [validation.json.gz](validation.json.gz) | Paired policies on 500–539, with shot counts in pilot, endpoint, assignment and refresh order. Add 80,000 early probes. Each policy spends 16M per family. |
+| [array.json.gz](array.json.gz) | Water 343–382 with new calibration and endpoints. Hidden conditions, initial pilot stream and probe outcomes match the original. Assignment inputs change from 1,024 to 32. Direction, weights and allocation are recomputed. |
+| [oracle.csv](oracle.csv) | 72 BeH₂ interventions per family. Gate and assignment corrections vary independently. The stored fitted gate factors retain the original calibration register. The population assignment inverse includes loss in calibration, the physical inverse excludes it. |
+| [stress.csv](stress.csv) | Controlled BeH₂ endpoint stresses, with the original pilot and plan. Graph and condition diagnostics refer to the learner even on comparator rows. Register budget changes are isolated, with no reallocation. |
+| [robust.csv](robust.csv) | BeH₂ shared and method-specific covariance plans, with and without a penalty on lost-electron diagonal error. All rows use the same pilot and refresh within a family. The dense solve is for this small bank only. |
+
+In the CSV summaries, errors and full widths are in mHa, squared errors and variances are in squared mHa. Coverage counts are out of 40. The width change is normalized minus absolute. The MSE change is alternative minus original. Percentile intervals resample entire paired families 10,000 times. Interval-width bounds hold the 39 training families fixed. The conformal target is marginal over calibration and a future exchangeable trial. The scale floor is 0.01 mHa on both sides of the split.
+
+### Reproduction
+
+The fast structural check runs inside the mixed-channel gate. It compares the two coverage tables, checks the new aggregate CSVs against the family data, cross-checks the original covariance archive, enumerates failed mask flips, checks the scale floor, tests the array and simulates the exported logical circuits. It does not rerun the expensive producer.
+
+For full regeneration start at the repository root in the numerical environment above. Use the published diagnostics archive to fit the allocation, or rebuild it from the first two replay commands and the diagnostic pass as shown. Allow approximately 10 GiB of scratch space. The original pilot, histogram and solver digests require matching floating-point and BLAS behavior. A failed digest is not evidence of scientific disagreement. Do not overwrite original archives on another numerical stack.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+work=$(mktemp -d)
+p=paper_calibrated_subspace
+python "$p/replay.py" "$work/cache"
+python "$p/replay.py" "$work/cache" --training
+python "$p/diagnostics.py" "$work/cache" "$work/diag"
+python "$p/allocation.py" "$work/cache" "$work/alloc" --training-dir "$work/diag"
+python "$p/water_array.py" "$work/cache" "$work/oa"
+python "$p/oracle.py" "$work/cache" "$p/oracle.csv"
+python "$p/stress.py" "$work/cache" "$p/stress.csv"
+python "$p/robust.py" "$work/cache" "$p/robust.csv"
+python "$p/results.py" --assemble "$work"
+python "$p/hardware.py" --write
+python "$p/ablation.py" "$work/cache" "$work/abl"
+python "$p/refit.py" "$work/cache" "$work/refit"
+python "$p/water_array.py" "$work/cache" "$work/reply" --followup
+python "$p/loss_constraints.py" 0 "$work/cache" "$work/reply"
+python "$p/loss_constraints.py" 2 "$work/cache" "$work/reply"
+python "$p/review_checks.py" --assemble "$work"
+python "$p/check_diagnostics.py"
+```
+
+The outer optimization uses labeled selection errors on 304–342. The 624M simulated training shots per bank at 16M are reused from the conformal study. They are separate from the 16M evaluation budget. In particular the empirical pilot law and coefficient estimates are not free on a new bank. The four fresh validation cohorts evaluate two 16M policies each. The water array simulation regenerates the common pilot with the new assignment fit and samples fresh endpoints. All simulated settings and seed schedules are in the scripts.
+
+### Hardware transfer remains untested
+
+[beh2_settings.json](beh2_settings.json) contains 32 eight-qubit logical settings, including HF preparation, the ordered Clifford operations and sign/parity readers for 295 distinct Pauli words. Read qubit zero as the most significant output bit. Each reader scores its sign times minus one raised to the parity of the masked outcome. The settings are checked against the ideal probability of every output, including the unrotated setting.
+
+A first device test can repeat the original 16M policy across separate calibration epochs on a fixed eight-site mapping. Record physical mapping, transpiled gates, mask implementation, timestamps, job IDs, calibration counts and raw outcomes. Charge additional probe circuits explicitly. Fit the assignment register and estimate native gate attenuation anew in each epoch. Flag any routed interactions absent from the simulated exposure model. Retain denominators and failures. Report paired errors against both targets and treat the epoch as the independent unit. The export is a logical circuit specification. It contains no device execution evidence.
+
+### Constraint and allocation checks
+
+[followup.json.gz](followup.json.gz) holds the per-family inputs to [review_checks.py](review_checks.py). Running the latter without arguments checks the two summary CSVs and prints the remaining diagnostics. All follow-ups are exploratory. The archive uses the following keys.
+
+- Bank and family 343–382 provide [the constraint comparison](ablation.csv). The two endpoint plans use the same pilot direction, fit, settings and budget. The wordwise solve substitutes the identity for the sector map. Each plan makes three allocation updates. Both integrate over the noisy endpoint. The bias is relative to the noiseless selected direction, the error is relative to the bank root, and the loss contrast removes only endpoint preparation loss. Counting and calibration variances use first-order propagation. Paired variance ratios bootstrap the ratio of means, with seed 17 and 10,000 resamples.
+- Bank and family 500–539 provide [the paid-budget refit](refit.csv). The original allocation archive remains the count-rescaled comparison. The new alternative supplies the paid endpoint budget before the first weight solve. The same seeds couple the two simulations, but a different count vector changes the endpoint realizations. LiH and BeH₂ also include the registered-order baseline and the result of aligning validation draws to that order.
+- The water list pairs the full register (x) and array (y). Each vector contains population error and counting variance in that order. Predicted MSE averages squared population error plus counting variance. Calibration variation already enters the squared error. The true edges are the consecutive sites in each hidden chain.
+- The loss0 and loss2 lists tabulate all six BeH₂ plans on families 343–382 and 900–939. The latter are new draws. Every plan after the shared plan uses the fitted block counting model. The hard constraints cancel both full diagonals on the four specified states. Loss shifts use population ratios and a fixed fitted channel. Sampled errors use paired seeds across policies.
+
+Strict replay is the default. For a separate check run `python paper_calibrated_subspace/replay.py "$work/cache" --numerical`. This mode recomputes without writing or reusing family caches. It keeps register, pilot, allocation, probe and endpoint draws exact, reports changed weight digests, requires constraint defects below 1e-8, and compares selection, all four errors, shot SEs (mHa) and denominators to absolute tolerance 1e-7. A different discrete allocation stops the comparison. This check cannot establish portability across arbitrary processors. The dense four-qubit derivative check exercises two branch counts, including 7,232 shots, and compares the ratio curvature and denominator uncertainty with numerical derivatives.

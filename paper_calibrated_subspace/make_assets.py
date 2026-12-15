@@ -102,7 +102,7 @@ def main():
         ax.tick_params(length=2, pad=3)
         ax.grid(axis="y", color="#ebedef", linewidth=.55)
         a = s["curves"]["learned"][3]
-        costs.append([name]+cell+[str(a["hits"]), "/".join(first)])
+        costs.append([name]+cell+[str(a["hits"]), *first])
         q = s["contrasts"]["trex"]
         l, h = q["interval"]
         contrasts.append([name, f"${q['mean_mse_diff']:+.3f}$", f"$[{l:.3f}, {h:.3f}]$",
@@ -114,9 +114,9 @@ def main():
     fig.text(.008, .49, "RMS error (mHa)", rotation=90, va="center", fontsize=10)
     fig.text(.52, .012, "Total shots (millions)", ha="center", fontsize=10)
     fig.savefig(HERE/"curves.pdf", metadata={"CreationDate": None, "ModDate": None})
-    write_table("costs.tex", costs, ["Bank", "Blocks", "Masks", "Product", "No gate", "Hits", "First costs (M)"])
+    write_table("costs.tex", costs, ["Bank", "Blocks", "Masks", "Product", "No gate", "Hits", "B", "M", "P", "N"])
     interval_assets()
-    write_table("contrasts.tex", contrasts, ["Bank", r"$\Delta$MSE", r"95\% interval", "ZZ off", "Marginal only"])
+    write_table("contrasts.tex", contrasts, ["Bank", r"$\Delta\,\mathrm{MSE}$", r"95\% interval", "ZZ off", "Marginal only"])
 
 
 if __name__ == "__main__":

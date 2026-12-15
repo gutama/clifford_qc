@@ -90,7 +90,7 @@
                 "clifford_qc/subspace/pencil.py"]
     },
     {
-      "commands": [["benchmarks/check_mixed_channel.py"]],
+      "commands": [["benchmarks/check_mixed_channel.py"], ["paper_calibrated_subspace/check_diagnostics.py"]],
       "environment_record": "protocol_cost.json",
       "gate": "check_mixed_channel",
       "inputs": ["docs/restart/MIXED_CHANNEL_PROTOCOL.md", "benchmarks/configs/guadalupe_marginals.json",
@@ -100,7 +100,7 @@
                  "docs/restart/h2o_split_endpoint_declaration.json", "benchmarks/configs/prd_case_finite_shot_bases.json"],
       "tier": "structural",
       "timeout": 60,
-      "watch": ["benchmarks/*mixed_channel*", "benchmarks/*water*", "benchmarks/*ordinary*",
+      "watch": ["paper_calibrated_subspace/*", "benchmarks/*mixed_channel*", "benchmarks/*water*", "benchmarks/*ordinary*",
                 "benchmarks/*diagonal_budget*", "benchmarks/*sector_pilot*", "benchmarks/noisy_readout_product.py",
                 "benchmarks/*h2o*", "docs/restart/MIXED_CHANNEL*", "docs/restart/mixed_channel*",
                 "benchmarks/configs/guadalupe_marginals.json", "tests/test_mixed_channel.py"]

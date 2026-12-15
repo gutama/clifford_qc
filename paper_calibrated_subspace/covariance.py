@@ -8,10 +8,34 @@ import json
 import numpy as np
 
 from benchmarks.h2o_pooled_design import digest, estimate, walsh
-from benchmarks.h2o_spatial_refresh import spatial_fit
+from benchmarks.h2o_spatial_refresh import locations, GateFit
 from benchmarks.mixed_channel import apply, bits, calibration
 from benchmarks.run_mixed_channel import ARMS, SYSTEMS, assignment
 from paper_calibrated_subspace.replay import records
+
+
+def spatial_fit(readout, errors, shots):
+    """Local count-aware version of h2o_spatial_refresh.spatial_fit."""
+    if not isinstance(shots,(int,np.integer)) or shots<=0: raise ValueError("invalid branch count")
+    n = readout.n
+    probes = np.array([loc[0] for loc in locations(n)])
+    length = np.array([128]*n+[64]*(n//2))
+    e = np.asarray(errors)
+    if (e.shape != (len(probes), 2) or e.dtype.kind not in "iu"
+            or np.any((e < 0) | (e > shots))):
+        raise ValueError("invalid spatial calibration counts")
+    p = e/shots
+    contrast = 1-p.sum(axis=1)
+    det = readout.determinants[probes]
+    if np.any(det <= 0) or np.any(contrast <= 0):
+        raise ArithmeticError("nonpositive calibration contrast")
+    inv = np.log(det/contrast)/length
+    var = np.r_[readout.parameter_variance, (p*(1-p)/shots).ravel()]
+    jac = np.zeros((len(probes), len(var)))
+    for k, q in enumerate(probes):
+        jac[k, [q, q+n]] = -1/(length[k]*det[k])
+        jac[k, 2*n+2*k:2*n+2*k+2] = 1/(length[k]*contrast[k])
+    return GateFit(inv, jac, var)
 
 
 def local_view(x, group, n):
@@ -69,7 +93,8 @@ class Analysis:
         self.shape = (self.size, 1 << self.n)
         self.sites, self.learned, self.edges, _, self.alpha = calibration(self.hist)
         cal = assignment(*np.array([[b[1, 0], b[0, 1]] for _, b in self.sites]).T)
-        self.fit = spatial_fit(cal.cal, self.refresh)
+        self.refresh_shots=data.get("refresh_shots",20000)
+        self.fit = spatial_fit(cal.cal, self.refresh, self.refresh_shots)
 
     def arm(self, name):
         self.masked = name == "trex"
@@ -88,11 +113,11 @@ class Analysis:
                 t = apply(walsh(values), self.blocks, inverse=True)
             self.tables.append(t)
 
-    def gradients(self, h):
+    def gradients(self, h, *, denominator=False):
         """Gradients of the actual shifted ratio, independent of the reference energy."""
         (r, d), cov = estimate(h, self.tables, self.const)
         assert d > .05
-        g = np.array([1/d, -r/d**2])
+        g = np.array([0., 1.]) if denominator else np.array([1/d, -r/d**2])
         p = h/h.sum(1)[:, None]
         w = self.weights @ g
         if self.masked:
@@ -118,8 +143,8 @@ class Analysis:
     def interval(self, h):
         ratio, denom, shot, grad, de = self.gradients(h)
         reg = register_variance(self.hist, grad)
-        p = self.refresh.ravel()/20000
-        gate = float((de**2) @ (p*(1-p)/20000))
+        p = self.refresh.ravel()/self.refresh_shots
+        gate = float((de**2) @ (p*(1-p)/self.refresh_shots))
         # Variance components in squared millihartree.
         return ratio, denom, np.array([shot, reg, gate])*1e6
 

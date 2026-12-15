@@ -20,7 +20,7 @@ from paper_calibrated_subspace.covariance import Analysis, register_variance
 HERE = Path(__file__).resolve().parent
 
 
-def derivative_check():
+def derivative_check(shots=20000):
     """Finite differences of the entire ratio with unequal register stratum sizes."""
     rng = np.random.default_rng(229)
     a, b = device(4)
@@ -34,7 +34,8 @@ def derivative_check():
     h = rng.integers(1, 30, (2, 16))
     h[:, 0] += 500
 
-    def value(prob, rates, arm):
+    from paper_calibrated_subspace.diagnostics import diagnostics
+    def value(prob, rates, arm, dense=False):
         # Independent dense reference, including marginal dependence of all gate fits.
         single, learned, edges, _, eig = calibration(prob)
         assert {tuple(e) for e in edges} == {(0, 3), (1, 3)}
@@ -50,10 +51,10 @@ def derivative_check():
             op = apply(np.eye(16), single if arm == "product" else learned)
             scores = np.linalg.inv(op) @ hadamard @ f
         r, d = data["const"]+np.einsum("ij,ijk->k", h/h.sum(1)[:, None], scores)
-        return r/d
+        return (np.array([r,d]),scores) if dense else r/d
 
-    obj = Analysis(dict(data, hist=n[:, None]*p, refresh=refresh))
-    rates = refresh/20000
+    obj = Analysis(dict(data, hist=n[:, None]*p, refresh=refresh,refresh_shots=shots))
+    rates = refresh/shots
     for arm in ARMS:
         obj.arm(arm)
         ratio, _, _, grad, de = obj.gradients(h)
@@ -67,6 +68,34 @@ def derivative_check():
             np.testing.assert_allclose(numeric, np.sum(dp*grad)+dr.ravel() @ de, rtol=1e-6, atol=2e-11)
         dense = sum(z @ (np.diag(q)-np.outer(q, q)) @ z/m for q, z, m in zip(p, grad, n, strict=True))
         np.testing.assert_allclose(dense, register_variance(obj.hist, grad), atol=1e-16)
+
+        mu,scores=value(p,rates,arm,True)
+        r,d=mu
+        _,_,_,gd,ed=obj.gradients(h,denominator=True)
+        eps=1e-5
+        C=np.zeros((2,2))
+        # independent endpoint sample contribution
+        for k in range(len(h)):
+            z=h[k]/h[k].sum()
+            C+=scores[k].T@(np.diag(z)-np.outer(z,z))@scores[k]/(h[k].sum()-1)
+        largest=0.
+        for i in range(16):
+            for j in range(16):
+                dp=np.zeros_like(p)
+                dp[i]=np.eye(16)[j]-p[i]
+                # algebraic extension in tangent space
+                deriv=(value(p+eps*dp,rates,arm,True)[0]-value(p-eps*dp,rates,arm,True)[0])/(2*eps)
+                largest=max(largest,abs(deriv[1]-np.sum(dp*gd)))
+                C+=np.outer(deriv,deriv)*p[i,j]/n[i]
+        for j,x in enumerate(rates.ravel()):
+            dr=np.eye(rates.size)[j].reshape(rates.shape)
+            deriv=(value(p,rates+eps*dr,arm,True)[0]-value(p,rates-eps*dr,arm,True)[0])/(2*eps)
+            largest=max(largest,abs(deriv[1]-ed[j]))
+            C+=np.outer(deriv,deriv)*x*(1-x)/shots
+        _,_,z=diagnostics(obj,h,True)
+        ratio_bias=1000*(r*C[1,1]/d**3-C[0,1]/d**2)
+        np.testing.assert_allclose([ratio_bias,np.sqrt(C[1,1])/d],[z['ratio_bias'],z['relative_se']],rtol=2e-6,atol=1e-9)
+        assert largest<1e-8
 
 
 def summarize(rows):
@@ -102,6 +131,7 @@ def summarize(rows):
 def check(assemble=None):
     assert __debug__
     derivative_check()
+    derivative_check(7232)
     path = HERE/"heldout_covariance.json.gz"
     dest = HERE/"intervals.csv"
     if assemble:
