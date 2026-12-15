@@ -401,3 +401,65 @@ coefficient support, product work, approximation budgets and retained conditioni
 are explicit. These are bounded operator-response polynomials, not preparation
 circuits. Exact propagation is used only in a separate validation helper. The
 historical negative cost/conditional-backend findings keep their original scope.
+
+## Structure-of-Arrays (PauliSoA) codes
+
+`clifford_qc.soa_kernel.PauliSoA` implements the same two-bit-per-qubit Pauli
+code (`0=I`, `1=X`, `2=Y`, `3=Z`, qubit `0` in the least significant two bits)
+in canonically sorted, deduplicated NumPy arrays alongside `complex128`
+coefficients:
+
+- `n <= 8`: 1-D `uint16`
+- `9 <= n <= 16`: 1-D `uint32`
+- `17 <= n <= 32`: 1-D `uint64`
+- `n > 32`: 2-D little-endian `uint64` limbs of shape `(t, ceil(n / 32))`,
+  sorted lexicographically from most-significant limb down.
+
+`PauliSoA` obeys `MV`'s absolute pruning cutoff (`abs(c) > TOL`, `TOL = 1e-12`)
+and canonicalizes `-0.0` components to `+0.0`, without populating the
+process-wide `lru_cache` memos in `pauli_kernel.py`. `GlobalWordTable`
+(`clifford_qc/subspace/packed.py`) retains signed `int64` storage for historical
+replay and raises `OverflowError` for `n > 31`, pointing callers to
+`SoAWordTable` / `GlobalSoABank`.
+
+## Readout channels, dual scores, and sector constraints
+
+Let $B$ be a column-stochastic readout assignment matrix whose column
+$B_{\cdot, x}$ gives the reported-bitstring distribution given true string $x$.
+Mitigation in `clifford_qc.measurement.calibrated_readout` and the mixed-channel
+studies acts directly on observed bitstrings without forming synthetic
+non-negative histograms: for any true-string score vector $f$, the mitigated
+reported-string score vector $t$ solves the linear dual
+
+$$
+B^\top t = f.
+$$
+
+- **Product assignment (`ReadoutCalibration`):** $B = \bigotimes_q B_q$ with
+  asymmetric per-qubit false-positive and false-negative rates $(a_q, b_q)$ and
+  determinant $d_q = 1 - a_q - b_q$.
+- **Clustered / mixed-input assignment (`MIXED_CHANNEL.md`, research study
+  code `benchmarks/mixed_channel.py`, not a package API):** $B$ factors over
+  learned disjoint qubit components (capped at three qubits in the four-bank
+  study), solved per component via $B_C^\top t_C = f_C$.
+- **Randomized readout (TREX-style comparator, study code):** a uniform $X$
+  mask twirls the assignment channel into an XOR convolution diagonal in the
+  Walsh–Hadamard basis, dividing each parity score by its estimated Walsh
+  attenuation.
+- **Active gate and spectator faults:** Pauli faults propagate through compiled
+  Clifford readouts as parity attenuations $\widehat{\alpha}_{gw}$. The study
+  code divides mitigated parity scores by fitted active-gate attenuations, and
+  by an X-spectator attenuation in `WATER_JOINT.md`, before linear
+  combination. The twirled coherent $ZZ$ fault of `MIXED_CHANNEL.md` is
+  propagated the same way only to simulate it; no $ZZ$ correction is fitted.
+
+When splitting overlapping Pauli coefficients $w_{gw}$ across readable settings
+$g$, **word conservation** enforces $\sum_{g \ni u} w_{gu} = c_u$ for every
+active Pauli word $u$ ($Pw = c$), which holds for every input state.
+**Fixed-spin sector conservation** (research code `benchmarks/h2o_sector_split.py`) enforces
+$P_{\text{sec}}(\sum_{g,w} w_{gw} W_w) P_{\text{sec}} = P_{\text{sec}}(\sum_w c_w W_w) P_{\text{sec}}$
+($A P w = A c$) on a declared $(N_\alpha, N_\beta)$ determinant sector. Sector
+conservation preserves all coherent superpositions inside that sector without
+using reference amplitudes, but becomes biased if physical preparation leaks
+outside the declared sector.
+

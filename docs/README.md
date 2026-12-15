@@ -32,9 +32,11 @@ claim, use its declaration, result record and checker together.
 | Evaluate pilot-selected Ritz directions independently | [Frozen directions](restart/FROZEN_DIRECTIONS.md) | Fresh conditional quotient inference; selection gaps remain and are reported separately. |
 | Challenge a joint-screened direction without a reference anchor | [Paired direction contrasts](restart/DIRECTION_CONTRASTS.md) | Independent shared-histogram covariance and heuristic selection; fresh final quotient, separate simultaneous contrast bounds. |
 | Calibrate readout and optimize independent endpoints | [Calibrated readout](restart/CALIBRATED_READOUT.md) | Product assignment with finite calibration uncertainty, shared covariance, fixed/anytime bounds and signed overlapping coefficients; gate/model bias explicit. |
+| Trade shot variance against declared gate bias | [Bias-aware splitting](restart/BIAS_AWARE_SPLITTING.md) | Opt-in `bias_weight > 0` convex ADMM/active-set solver with Fenchel dual gap; requires explicit per-setting gate envelopes and does not correct gate bias. |
 | Run the automatic sampled default or reproduce the legacy result | [Auto sampled](restart/AUTO_SAMPLED.md) | Pre-shot policy guards, noise declarations, independent quotient scope, full physical ledger; exact and explicit adaptive contracts unchanged. |
 | Compile graph readouts | [Graph readouts](restart/GRAPH_READOUTS.md) | Logical circuit results are distinct from matched-accuracy shot costs or measured hardware gains. |
 | Plan weighted and noise-gated measurements | [Weighted measurement](restart/WEIGHTED_MEASUREMENT.md) | Variance-first `R_hat` and GALIC 2Q-gate budgets are software/accounting diagnostics, not hardware or matched-accuracy claims. |
+| Accelerate Pauli algebra and bank collation beyond 31 qubits | [SoA Pauli kernel](restart/SOA_KERNEL.md) | Opt-in `PauliSoA` / `GlobalSoABank` (width-selected and multiword `n > 32`, zero `lru_cache`, optional CuPy/PyTorch CUDA); hardware-dependent engineering speedups, not a quantum cost claim. |
 | Report sampled second moments and real-time responses | [Phase 15/16 completion](restart/PHASE15_16_COMPLETION.md), [completion contract](restart/PHASE15_16_COMPLETION_CONTRACT.md) | The sampled and polynomial workflows have declared input, uncertainty, truncation and conditioning limits. |
 | Record, resume and validate executions | [Runner and artifacts](restart/RUNNER_ARTIFACTS.md), [replay verification](restart/REPLAY_VERIFICATION.md) | Immutable receipts and recorded numerical replay do not imply byte-identical strict replay. |
 | Choose a phase convention | [Deterministic phase pivot](deterministic_phase_pivot.md) | The tolerance-based convention is opt-in and changes the representative, not the state ray. |
@@ -107,7 +109,8 @@ not be silently rewritten to match a later result.
 | [Measurement/ADAPT manuscript](../paper/README.md) | Measurement and adaptive-selection research. |
 | [A-CASE source snapshot](../paper_acase/README.md) | Historical paper source and its own provenance boundary. |
 | [DA-CASE manuscript](../paper_dacase/README.md) | Separate manuscript and validation scope. |
-| [Weighted measurement & precision manuscript](../paper_weighted_precision/README.md) | Short methods paper backed by the preregistered 1,408-acquisition Commit 2 record. |
+| [Weighted measurement & precision manuscript](../paper_weighted_precision/README.md) | Short methods paper backed by the preregistered 1,408-acquisition Commit 2 record; [arXiv:2611.39733](https://arxiv.org/abs/2611.39733). |
+| [Calibrated finite-shot subspace manuscript](../paper_calibrated_subspace/README.md) | Methods draft backed by the preregistered four-bank mixed-input study (`MIXED_CHANNEL.md`) and post hoc fixed-graph shared calibration-covariance replay; simulated archived marginals only. |
 | [Citation metadata](../CITATION.cff) | Software and research citations. |
 
 Identify the method and software commit when reporting a result. Paper versions,

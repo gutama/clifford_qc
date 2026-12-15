@@ -52,3 +52,16 @@ references:
         value: "10.48550/arXiv.2608.08739"
       - type: other
         value: "arXiv:2608.08739"
+  - type: article
+    title: "Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers"
+    authors:
+      - family-names: Utama
+        given-names: Ginanjar
+      - family-names: Dipojono
+        given-names: Hermawan Kresno
+    year: 2026
+    identifiers:
+      - type: doi
+        value: "10.48550/arXiv.2611.39733"
+      - type: other
+        value: "arXiv:2611.39733"

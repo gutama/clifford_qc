@@ -1,61 +1,368 @@
 # clifford_qc
 
-**Quantum simulation with sparse Pauli operators and adaptive eigensolvers.**
+**Operator-centric quantum simulation in $\mathrm{Cl}(2n,\mathbb{C})$, adaptive subspace eigensolvers, and resource-accounted finite-shot estimation.**
 `clifford_qc` is a Python research toolkit for building spin, lattice, and
-molecular models; comparing VQE, ADAPT-VQE, and subspace methods; and accounting
-for their measurement and classical storage costs.
+molecular models; comparing VQE, ADAPT-VQE, operator-response subspaces, QSCI,
+and selected-CI controls; and pricing their complete measurement, calibration,
+and classical storage costs under explicit evidence tiers.
 
-Its main subspace method, **A-CASE** (Adaptive Clifford-Algebra Subspace
-Eigensolver), grows virtual directions around a reference state and solves a
-small generalized eigenproblem. Shared operator calculations and measurement
-caches let researchers compare methods using the same Hamiltonian and data.
+Its core subspace method, **A-CASE** (Adaptive Clifford-Algebra Subspace
+Eigensolver), builds virtual directions $A_i|\psi\rangle$ around a reference
+state and solves a small generalized eigenproblem $Hc = ESc$. Shared operator
+kernels, compiled Clifford readouts, and calibrated finite-shot pipelines let
+researchers compare algorithms on identical Hamiltonians, shot budgets, and
+noise models.
 
 **Python 3.10+ · NumPy core · Apache-2.0 · Alpha research software.**
-Install from source; interfaces may change. The committed studies support
-small-system comparisons. The source is publicly available on [GitHub](https://github.com/gutama/clifford_qc).
+Install from source; interfaces may change. Committed studies support
+small-system simulated comparisons and establish neither hardware execution
+results nor quantum advantage. Source: [github.com/gutama/clifford_qc](https://github.com/gutama/clifford_qc).
 
-[Install](#install-from-source) · [Quick start](#quick-start) ·
-[Choose a solver](#choosing-a-solver) · [Molecular pipeline](molecular/PIPELINE.md) ·
-[Architecture](ARCHITECTURE.md) · [Reproduce results](REPRODUCING.md) ·
-[Validation and CI](#validation) · [Documentation guide](docs/README.md)
+[Latest developments](#latest-developments) ·
+[Mathematical integration](#mathematical-integration) ·
+[Resource allocation](#general-resource-allocation-principle) ·
+[Install](#install-from-source) ·
+[Quick start](#quick-start) ·
+[Choose a solver](#choosing-a-solver) ·
+[Architecture](ARCHITECTURE.md) ·
+[Reproduce](REPRODUCING.md) ·
+[Validation and CI](#validation) ·
+[Docs](docs/README.md)
 
-The [documentation guide](docs/README.md) is the central map for the
-architecture, workflows, benchmark evidence, and historical research. The
-[restart roadmap](docs/restart/README.md) describes the current implementation
-and the scope of its validation. Published negative results and limitations
-remain part of the evidence.
+The [documentation guide](docs/README.md) indexes the architecture,
+conventions, workflow contracts, research evidence, and manuscripts. The
+[restart roadmap](docs/restart/README.md) tracks the active measurement and
+inference line. Negative results and explicit scope limits remain part of the
+committed evidence.
+
+---
+
+## Latest developments
+
+Recent work (through PR #225) integrates three layers that previously evolved
+separately: vectorized Pauli algebra and Clifford-absorbed operator propagation,
+variance-first weighted measurement planning with rank-aware adaptive stopping,
+and a calibrated finite-shot subspace estimation pipeline validated across four
+molecular banks.
+
+- **Vectorized SoA algebra & Clifford-absorbed propagation**
+  ([`clifford_qc/soa_kernel.py`](clifford_qc/soa_kernel.py),
+  [`clifford_qc/propagation.py`](clifford_qc/propagation.py),
+  [SOA_KERNEL.md](docs/restart/SOA_KERNEL.md)):
+  - `PauliSoA` stores canonically sorted, deduplicated codes in width-selected
+    `uint16`/`uint32`/`uint64` arrays plus little-endian multiword `uint64`
+    limbs for $n > 32$ (lifting `GlobalWordTable`'s 31-qubit signed `int64`
+    ceiling) with zero process-wide `lru_cache` occupancy, symplectic
+    commutator pre-filtering, `GlobalSoABank` collation, and optional lazy
+    CuPy/PyTorch CUDA backends (exploratory speedups of 6.3–101× on CPU over
+    legacy `MV`; on a Tesla T4, up to 581.5× over legacy `MV` on a 9M-pair
+    dense product and 23.1× over NumPy at 100M pairs, while the CPU wins below
+    $\sim 2.5 \times 10^5$ pairs/call). Sparse support can grow rapidly, so
+    neither `MV` nor `PauliSoA` is a general speedup over matrix methods.
+  - `absorb_cliffords` and `propagate_operator` push named Clifford gates and
+    Clifford-angle rotors ($\theta = k\pi/2$) through non-Clifford rotors by
+    exact zero-branching Heisenberg conjugation, while `TruncationPolicy`
+    tracks cumulative Hilbert–Schmidt and Pauli-$\ell_1$ drop bounds across
+    weight, Clifford grade, top-$K$, and per-step $L_2$-mass pruning.
+- **Variance-first weighted $k$-commuting planning & rank-aware precision**
+  ([`clifford_qc/measurement/weighted_planning.py`](clifford_qc/measurement/weighted_planning.py),
+  [WEIGHTED_MEASUREMENT.md](docs/restart/WEIGHTED_MEASUREMENT.md),
+  [WEIGHTED_PRECISION.md](docs/restart/WEIGHTED_PRECISION.md),
+  [arXiv:2611.39733](https://arxiv.org/abs/2611.39733)):
+  - `plan_measurement` defaults to the pure-NumPy `method="graph_state"`
+    readout compiler (no Stim required), combines coefficient- and
+    Ritz-sensitivity-weighted $k$-commuting sorted insertion
+    (`sorted_insertion_partition`, `ritz_sensitivity_weights`) with
+    GALIC-style per-setting two-qubit gate caps (`NoiseGatePolicy`), and
+    reports Crawford shot ratios $\widehat{R}$ alongside covariance-aware
+    variances.
+  - Paired with the density-free rank-aware controller `acquire_ritz_precision`
+    (`sampled_precision`), a preregistered 1,408-acquisition study (3.14B
+    simulated shots, zero failures) showed 2.5–13.6× fewer mean shots vs.
+    unweighted LDF in 8/9 cells, `16/16` true precision stops on stretched 10q
+    LiH (heuristic stopping guards, not finite-sample guarantees), and 5.3–13.4× lower pure-2Q gate bias under tight GALIC budgets—while
+    exposing that unmitigated readout flips (`+62` to `+135 mHa`) dominate
+    every grouping arm.
+- **Calibrated finite-shot subspace studies across four molecular banks**
+  ([MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md),
+  [methods draft](paper_calibrated_subspace/README.md)):
+  - **Where the code lives.** The study pipeline is research code:
+    [`benchmarks/mixed_channel.py`](benchmarks/mixed_channel.py),
+    [`benchmarks/run_mixed_channel.py`](benchmarks/run_mixed_channel.py),
+    [`benchmarks/water_joint.py`](benchmarks/water_joint.py),
+    [`benchmarks/h2o_sector_split.py`](benchmarks/h2o_sector_split.py) and
+    [`paper_calibrated_subspace/covariance.py`](paper_calibrated_subspace/covariance.py).
+    Of the package, it calls the scalable split solver
+    ([`_scalable_split.py`](clifford_qc/measurement/_scalable_split.py)). The
+    package's [`calibrated_readout.py`](clifford_qc/measurement/calibrated_readout.py)
+    ships product assignment only (`ReadoutCalibration`, which rejects detected
+    pair correlations), word-wise splitting, the opt-in bias-aware solver
+    ([`_bias_split.py`](clifford_qc/measurement/_bias_split.py)) and
+    frozen-ratio bounds; learned correlated blocks, mixed-input graph
+    discovery, the TREX-style comparator, gate and spectator corrections and
+    fixed-spin sector constraints are not package APIs.
+  - Combines a two-stage shot-weighted direction-targeted pilot
+    ([H2O_POOLED_PILOT.md](docs/restart/H2O_POOLED_PILOT.md)),
+    degree-1-reduced sparse/matrix-free regularized coefficient splitting
+    removing the 2,048-word dense cap
+    ([H2O_SPLIT_ENDPOINT.md](docs/restart/H2O_SPLIT_ENDPOINT.md): `ridge = 0.10`
+    cuts stretched-H₂O held-out endpoint error by 57.5%), fixed-spin sector
+    conservation $APw = Ac$
+    ([H2O_BASIS_CONSTRAINTS.md](docs/restart/H2O_BASIS_CONSTRAINTS.md): ~81%
+    graph shot-variance cut on stretched H₂O using 4,832 sector equations vs.
+    16,811 words), forward planning (~12% further variance cut,
+    [WATER_PLANNER.md](docs/restart/WATER_PLANNER.md)), pair-correlated
+    readout + concurrent spectator probes
+    ([WATER_JOINT.md](docs/restart/WATER_JOINT.md): `5.867 → 1.084 mHa` RMS
+    on stretched H₂O at 16M), and mixed-input hidden-graph readout discovery
+    with twirled coherent $ZZ$ and a TREX-style randomized-mask comparator
+    ([MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md)).
+  - Using archived IBM Guadalupe readout marginals (no live hardware execution),
+    joint readout + active gate correction reached $\le 1.6\,\mathrm{mHa}$
+    held-out bank-root RMS across all four tested banks: stretched H₂O (10q,
+    12M), stretched H₄ (8q, 8M), LiH (8q, 6M), and BeH₂ (8q, 6M).
+  - In a post hoc comparison, propagating shared calibration covariance
+    through the frozen-direction ratio (zero extra shots, no labeled training
+    families) raised 16M coverage of the bank root from `19/40` to `39/40` on
+    LiH and from `10/40` to `32/40` on BeH₂, still below nominal there. The
+    exchangeable split-conformal intervals covered `38/40` and `39/40`, using
+    39 offline labeled families per bank and method.
+
+---
+
+## Mathematical integration
+
+Every layer of `clifford_qc` sits on one mathematical pipeline, with explicit
+boundaries between algebraic specification, exact operator representation,
+compiled measurement channels, and statistical inference:
+
+```mermaid
+flowchart LR
+    A["Cl(2n, C) & Witt ideal — MV / PauliSoA / Sector"] --> B["Operator-response bank — S, H, K & folded F(w)"]
+    B --> C["Symplectic Clifford compilation & Heisenberg transport"]
+    C --> D["Dual readout inversion B^T t = f & sector splitting"]
+    D --> E["Frozen-direction ratio & shared-covariance / conformal bounds"]
+```
+
+### 1. Clifford algebra $\mathrm{Cl}(2n,\mathbb{C})$, Witt ideal, and the GA / Pauli boundary
+
+The package works in the complexified Clifford algebra
+$\mathrm{Cl}(2n,\mathbb{C}) \cong M(2^n,\mathbb{C})$ generated by the
+Jordan–Wigner Majorana operators
+
+$$
+\gamma_{2j} = Z_0\cdots Z_{j-1} X_j, \qquad
+\gamma_{2j+1} = Z_0\cdots Z_{j-1} Y_j, \qquad
+\{\gamma_a, \gamma_b\} = 2\delta_{ab},
+$$
+
+with fermionic Witt ladders
+$c_j = \tfrac{1}{2}(\gamma_{2j} + i\gamma_{2j+1})$,
+$c_j^\dagger = \tfrac{1}{2}(\gamma_{2j} - i\gamma_{2j+1})$, and
+$c_j^\dagger c_j = \tfrac{1}{2}(I - Z_j)$.
+
+- **Operator vs. state representations:** Sparse operators (`MV`, `PauliSum`,
+  `PauliSoA`) store linear combinations of Pauli words $W_w$ with
+  $\operatorname{Tr}(A) = 2^n\langle A\rangle_0$. Pure states also live in a
+  minimal left ideal $\mathrm{Cl}(2n,\mathbb{C}) P_0$ generated by a primitive
+  idempotent $P_0$; restricting to an invariant $(N, S_z)$ particle–spin
+  sector gives `SectorStatevectorBackend`, while computational determinants
+  (`DeterminantReference`) and stabilizer states avoid materializing a density
+  multivector at all.
+- **Three distinct pairings:** `MV` distinguishes the bilinear reversion
+  pairing `scalar_product` ($\langle A\tilde{B}\rangle_0$), the sesquilinear
+  Hilbert–Schmidt product `hs_product` ($\operatorname{Tr}(A^\dagger B)/2^n$),
+  and the bilinear `trace_pairing` ($\operatorname{Tr}(AB)/2^n$). Projected
+  matrix elements require `trace_pairing` because $A_i^\dagger H A_j$ is not
+  generally Hermitian; see [CONVENTIONS.md](CONVENTIONS.md#the-three-pairings).
+- **GA specifies admissibility; Pauli checks implement it:** Exterior products
+  (`wedge`), reversion contractions (`lcontract`/`rcontract`), Plücker blade
+  checks (`is_blade`), and Clifford grades always refer to the fixed JW
+  Majorana frame. Clifford grade is *not* fermionic excitation rank, and
+  benchmark G1 established that GA structural filters reproduce existing
+  symmetry/sector restrictions via Pauli checks without shrinking the Hilbert
+  space or guaranteeing shot savings ([§3](docs/plan/03-algebra.md),
+  [§12](docs/plan/12-manuscripts.md)).
+
+### 2. Operator-response subspaces, second moments, and folded roots
+
+Given a reference $|\psi\rangle$ and generators $\{A_i\}_{i=0}^{m-1}$, any
+trial state $|\Psi(c)\rangle = \sum_j c_j A_j |\psi\rangle$ reduces to three
+reference-expectation blocks:
+
+$$
+S_{ij} = \langle\psi|A_i^\dagger A_j|\psi\rangle, \qquad
+H_{ij} = \langle\psi|A_i^\dagger H A_j|\psi\rangle, \qquad
+K_{ij} = \langle\psi|A_i^\dagger H^2 A_j|\psi\rangle.
+$$
+
+- **Ritz problem:** Solving $Hc = ESc$ with explicit overlap-cutoff and
+  conditioning checks gives projected roots without preparing separate basis
+  circuits.
+- **Residuals and folded spectrum:** Because projected residuals vanish
+  identically inside the span, `SecondMomentBank` and `FoldedSpectrum` form
+  $F(\omega) = K - 2\omega H + \omega^2 S$ so that
+  $\mu(\omega) = c^\dagger F(\omega) c / (c^\dagger S c) = \|(H-\omega)\Psi\|^2 / \|\Psi\|^2$,
+  yielding signed energy variances $\sigma^2$, Weinstein and target inclusion
+  intervals widened by explicit cancellation floors, and disjoint Kahan
+  multiplicity hulls `ritz_clusters` from $R^\dagger R = Q^\dagger K Q - \Theta^2$
+  ([CONVENTIONS.md](CONVENTIONS.md#second-moments-residuals-and-folded-roots)).
+- **Subspace-level mapping invariance:** Exact projected matrices $(S, H, K)$
+  are invariant across linear fermion-to-qubit encodings (JW, parity,
+  Bravyi–Kitaev); only measurement compilation and Pauli-level noise transport
+  depend on the encoding ([§6](docs/plan/06-resource-accounting.md)).
+
+### 3. Symplectic Clifford compilation, Heisenberg transport, and dual readout inversion
+
+Each measurement setting $g$ diagonalizes a commuting Pauli block (QWC,
+$k$-commuting, or fully commuting) with a compiled Clifford circuit $V_g$
+(`graph_state` by default or Stim tableau `elimination`), mapping each
+readable word $W_w$ to a signed computational-basis parity
+$V_g W_w V_g^\dagger = s_{gw} Z^{m_{gw}}$ ($s_{gw} \in \{\pm 1\}$).
+
+- **Exact Clifford absorption & Heisenberg propagation:** Any IR `Program`
+  factors cleanly into a Clifford frame and non-Clifford Pauli rotors
+  (`absorb_cliffords`). In Heisenberg evolution, Pauli faults conjugate
+  deterministically through the remaining Clifford gates of $V_g$, producing
+  per-parity attenuation factors $\alpha_{gw}$ (XOR convolutions on readout
+  bitstrings). The four-bank study propagates a twirled coherent spectator
+  fault $\mathcal{E}(\rho) = \cos^2(\theta)\,\rho + \sin^2(\theta)\,ZZ\rho ZZ$
+  this way only to *simulate* it; no $ZZ$ correction is fitted, and its
+  uncorrected cost is reported as a diagnostic.
+- **Dual channel inversion on observed strings:** Rather than fitting synthetic
+  non-negative histograms, readout mitigation acts directly on observed
+  bitstrings via the dual of the column-stochastic assignment matrix $B$:
+  for any true-string score vector $f$, the mitigated reported-string score
+  vector $t$ solves
+
+$$
+B^\top t = f.
+$$
+
+  This linear dual covers independent product channels (`ReadoutCalibration`,
+  the shipped package path) and, in the research study code, learned
+  multi-qubit correlated clusters discovered from mixed-input flip covariances
+  and—under uniform random $X$ masks—diagonal Walsh–Hadamard parity division
+  (TREX-style comparator; `benchmarks/mixed_channel.py`). The study code
+  divides each mitigated parity score by fitted active-gate attenuations
+  $\widehat{\alpha}_{gw}$, and by an X-spectator attenuation in
+  [WATER_JOINT.md](docs/restart/WATER_JOINT.md).
+
+### 4. Frozen-direction ratios, shared calibration covariance, and inference
+
+For finite-shot subspace energies, pilot selection and endpoint estimation are
+separated into independent stages. Given a pilot-selected direction $v$ and
+centering shift $s$, define the centered residual and overlap observables
+$R = v^\dagger (H - s S) v$ and $D = v^\dagger S v$, estimated on fresh
+endpoint histograms as $\widehat{E} = s + \widehat{R}/\widehat{D}$. The total
+error against the ideal bank root $E_*$ decomposes cleanly into selection
+bias and conditional estimation error:
+
+$$
+\widehat{E} - E_* = \underbrace{\big(E(v) - E_*\big)}_{\text{pilot selection gap}} + \underbrace{\big(\widehat{E} - E(v)\big)}_{\text{frozen-direction estimation error}}.
+$$
+
+- **Shared calibration covariance:** Because all settings share the same
+  assignment and gate-probe calibration registers $\widehat{\eta}$, calibration
+  errors correlate across every setting and both numerator and denominator.
+  Differentiating every block inverse and attenuation through the shared
+  register yields the $2 \times p$ joint Jacobian
+  $J = \partial(\widehat{R},\widehat{D})/\partial\eta$ and delta-method
+  ratio variance
+
+$$
+\widehat{V} = g^\top \big(V_{\text{shot}} + J \widehat{\Sigma}_\eta J^\top\big) g,
+\qquad g = \begin{pmatrix} 1/\widehat{D} \\ -\widehat{R}/\widehat{D}^2 \end{pmatrix}.
+$$
+
+  The package propagates product-calibration covariance; the learned-block and
+  gate-probe version is the post hoc study code
+  `paper_calibrated_subspace/covariance.py`.
+
+- **Finite-sample and conformal intervals:** `calibrated_readout.py` provides
+  fixed-sample and anytime-valid bounds for the frozen quotient under explicit
+  calibration and gate-bias envelopes; `paper_calibrated_subspace/` additionally
+  evaluates split-conformal intervals calibrated on exchangeable offline
+  labeled families. Only split conformal requires known-root training trials;
+  all other estimators and uncertainty propagators operate strictly without a
+  reference energy oracle.
+
+---
+
+## General resource allocation principle
+
+A recurring result across `clifford_qc`'s benchmark campaigns is that **fewer
+Pauli words or fewer measurement settings do not automatically imply fewer
+shots, lower error, or shorter runtime**. Resource decisions are therefore
+governed by one accuracy-matched accounting principle:
+
+1. **Price the full physical budget on one evidence tier:** Every finite-shot
+   comparison tracks total spent shots across all stages—never endpoint shots
+   alone—under the versioned `clifford_qc.evidence.v1` contract:
+
+$$
+N_{\text{total}} = N_{\text{cal}} + N_{\text{pilot}} + N_{\text{refresh}} + N_{\text{endpoint}}
+$$
+
+   (plus validation/contrast shots whenever direction rescue is enabled).
+2. **Jointly optimize reader weights and shot counts under operator
+   conservation:** For a frozen linear functional with target Pauli-word
+   coefficients $c$, let $w = (w_g)$ assign signed word weights to readable
+   settings $g$ and let $n = (n_g)$ allocate endpoint shots. Measurement
+   planning, overlapping coefficient splitting, sector constraints, shared
+   calibration coupling, and bias-aware regularization are special cases of
+   one constrained risk program:
+
+$$
+\min_{w,\, n}\;
+\sum_g \frac{w_g^\top (C_g + \lambda_g L_g)\, w_g}{n_g}
+\;+\; \|U^\top w\|_F^2
+\;+\; \gamma\,(b^\top |w|)^2
+\qquad \text{s.t.} \quad
+A P w = A c,\quad
+\sum_g n_g = N_{\text{endpoint}},\quad
+n_g \ge n_{\min},
+$$
+
+   where $P$ sums setting weights back to Pauli words ($(Pw)_u = \sum_{g \ni u} w_{gu}$),
+   $C_g$ is the within-setting mitigated score covariance, $\lambda_g L_g$ is
+   a positive score-unit ridge, $U U^\top$ is the shared calibration covariance
+   projected onto reader weights, $b$ is a declared per-setting gate-bias
+   envelope with trade-off weight $\gamma \ge 0$, and $A$ encodes the
+   operator-conservation constraint.
+
+| Allocation mechanism | Term / constraint | Shipped implementation | Empirical scope & tradeoff |
+|---|---|---|---|
+| **Weighted $k$-commuting & GALIC grouping** | Admissible setting set $\{g\}$ with $N_{2\mathrm{q}}(g) \le \lfloor \ln(1-\varepsilon)/\ln(1-p)\rfloor$ | `plan_measurement`, `sorted_insertion_partition`, `NoiseGatePolicy` ([`weighted_planning.py`](clifford_qc/measurement/weighted_planning.py)) | 2.5–13.6× fewer mean shots vs. LDF (8/9 cells); cuts pure-2Q gate bias 5.3–13.4× ([WEIGHTED_PRECISION.md](docs/restart/WEIGHTED_PRECISION.md)). |
+| **Word vs. sector conservation** | $A = I$ (word-wise $Pw=c$) vs. $A = P_{\text{sec}}(\cdot)P_{\text{sec}}$ (fixed-spin sector) | Word-wise in `calibrated_readout.py` and `_scalable_split.py`; fixed-spin sector only in research code [`benchmarks/h2o_sector_split.py`](benchmarks/h2o_sector_split.py) | Fixed-$(N_\alpha, N_\beta)$ equality cuts stretched-H₂O graph shot variance ~81% (4,832 vs. 16,811 constraints); invalid if sector membership fails ([H2O_BASIS_CONSTRAINTS.md](docs/restart/H2O_BASIS_CONSTRAINTS.md)). |
+| **Scalable regularized covariance split** | $\sum_g w_g^\top(C_g + \lambda_g L_g) w_g / n_g$ | `solve_scalable_covariance_split` ([`_scalable_split.py`](clifford_qc/measurement/_scalable_split.py)) | Degree-1 elimination + block Cholesky + Jacobi-PCG with primal–dual gap receipt; `ridge = 0.10` cuts H₂O held-out error 57.5% vs. assigned while `0.001` overfits small pilots ([H2O_SPLIT_ENDPOINT.md](docs/restart/H2O_SPLIT_ENDPOINT.md)). |
+| **Shared calibration coupling** | $\|U^\top w\|_F^2 = (\sum_g J_g^\top w_g)^\top \Sigma_\eta (\sum_g J_g^\top w_g)$ | Low-rank Woodbury update in `_scalable_split.py`, `calibrated_readout.py` | Prevents overweighting noisy readout qubits or shared gate probes across settings ([CALIBRATED_READOUT.md](docs/restart/CALIBRATED_READOUT.md), [MIXED_CHANNEL.md](docs/restart/MIXED_CHANNEL.md)). |
+| **Convex gate-bias envelope** | $\gamma\,(b^\top \lvert w\rvert)^2$ with $b_{gw} = \varepsilon_g$ | `robust_split` ([`_bias_split.py`](clifford_qc/measurement/_bias_split.py)): relaxed ADMM + feature-sign polish + Fenchel dual gap | Opt-in (`bias_weight > 0`); trades shot variance for bounded worst-case gate bias when gate error is declared ([BIAS_AWARE_SPLITTING.md](docs/restart/BIAS_AWARE_SPLITTING.md)). |
+| **Protected Neyman & forward shot allocation** | $n_g \propto \sqrt{w_g^\top(C_g+\lambda_g L_g)w_g}$ with floor/range guard; pilot/endpoint split | `plan_readout_measurement`, `acquire_ritz_precision`; research forward planner [`benchmarks/run_water_planner.py`](benchmarks/run_water_planner.py) ([WATER_PLANNER.md](docs/restart/WATER_PLANNER.md)) | Two-stage shot-weighted direction-targeted pilot cuts H₂O selection error `92.65 → 13.43 mHa`; forward planning cuts paired endpoint variance ~12%; rank-aware stopping blocks false reduced-rank precision stops ([RANK_AWARE_STOP.md](docs/restart/RANK_AWARE_STOP.md)). |
+| **Classical memory & compute admission** | Sparse support, bank row lifetime, and $H^2$ coefficient cap | `PauliSoA` / `GlobalSoABank`, `retain_all` / `stream_recompute`, `SecondMomentStoragePolicy` | Explicit storage preflight (`96,107,619` default $H^2$ coefficient budget) and zero-memo SoA packing (~20–22 B/coeff); bounds tracked coefficients, not process peak RSS ([REPRODUCING.md](REPRODUCING.md#phase-15-runtime-storage-gate)). |
+
+---
 
 ## What you can do
 
 | Task | Implemented features | Start here |
 |---|---|---|
-| Work with operators | Sparse Pauli and fermionic operators, gates, density operators, channels, traces, and entanglement diagnostics | [Operator example](#operator-calculations), [conventions](CONVENTIONS.md) |
-| Build models | Spin chains, Hubbard and other lattice models, restricted real FCIDUMP import, effective-Hamiltonian JSON, orbital rotations — every model declares its encoding and sector under a validated metadata contract | [Model examples](#examples), [conventions](CONVENTIONS.md#model-metadata), `clifford_qc.models` |
-| Run circuits | Parameterized Pauli rotors and Clifford gates, JSON serialization, gradients, OpenQASM 3 export | [Circuit example](#circuit-programs), `clifford_qc.ir` |
-| Compare eigensolvers | VQE, ADAPT-VQE, fixed and adaptive operator-response subspaces, QSCI/SQD (with reference, ADAPT-VQE, and exact or Trotter time-evolved sampling inputs), selected-CI controls, hybrid bases | [Solver guide](#choosing-a-solver), [subspace example](#adaptive-subspaces) |
-| Check a Ritz state against an eigenstate | True Ritz residual norms and energy variances from the second-moment block `⟨A_i†H²A_j⟩`, with automatic coefficient-storage admission for each requested block; exact pairings over a matrix-element bank, validated on the five banks the Phase 15 preflight licensed. The historical banks read `NONE` under both grouping endpoints; a separately declared bounded sampled S/H/K consumer now supplies finite-shot intervals | `clifford_qc.subspace.SecondMomentBank`, [example](#residuals-and-folded-roots), [conventions](CONVENTIONS.md#second-moments-residuals-and-folded-roots), [reproducing](REPRODUCING.md#phase-15-secondmomentbank-and-its-validation) |
-| Find and bound interior roots | Exact folded-spectrum roots of `K − 2ωH + ω²S`, refined Ritz vectors, target and Weinstein intervals that each contain an eigenvalue, and monotone variance minimization; validated on the same five banks | `clifford_qc.subspace.FoldedSpectrum`, [example](#residuals-and-folded-roots), [reproducing](REPRODUCING.md#phase-15-folded-spectrum-roots-and-their-validation) |
-| Count eigenvalues near Ritz roots | Disjoint cluster hulls from the exact block residual `Q'KQ − Θ²`, each holding at least as many eigenvalues as roots, so a degenerate level is counted with its multiplicity; held to dense spectra in the test suite | `clifford_qc.subspace.ritz_clusters`, [example](#residuals-and-folded-roots), [conventions](CONVENTIONS.md#second-moments-residuals-and-folded-roots) |
-| Assess why adaptive growth stopped | Opt-in exact convergence reports over the final retained block, with numerical-resolution and ground-state evidence reported separately; Q17 extrapolation is a diagnostic only | `ConvergenceConfig`, `convergence_report`, [example](examples/acase_convergence.py), [contract](REPRODUCING.md#phase-15-exact-convergence-reporting) |
-| Solve embedding fragments | One callback returning energy plus one- and two-particle density matrices, implemented by sector FCI, QSCI, selected CI, and the QSCI × A-CASE hybrid; the embedding loop itself stays outside the package | `clifford_qc.subspace.fragment`, [conventions](CONVENTIONS.md#density-matrices) |
-| Reuse measurements | QWC and block-commuting grouping, compiled Clifford readouts (default Stim elimination or opt-in NumPy graph-state synthesis), shared caches, covariance, allocation, uncertainty estimates | [Finite-shot examples](#examples), [graph-state readouts](docs/restart/GRAPH_READOUTS.md), [architecture](ARCHITECTURE.md#measurement-and-evidence) |
-| Control classical costs | Cached preparation, optional reference validation, object or packed coefficients, streaming with recomputation | [Pipeline guide](molecular/PIPELINE.md) |
-| Retain execution evidence | Ordered task plans, resumable checkpoints, explicit failures, source-bound receipts and content-addressed artifacts | [Runner contract](docs/restart/RUNNER_ARTIFACTS.md), [validation and CI](#validation) |
-| Use other quantum software | Optional Stim, OpenFermion, pytket, PennyLane, and PyZX bridges | [Optional dependencies](#optional-dependencies) |
+| Work with operators | Sparse `MV` and vectorized `PauliSoA` (`uint16`/`uint32`/`uint64` + multiword $n > 32$, optional CuPy/PyTorch CUDA), fermionic operators, gates, density operators, Kraus channels, traces, entanglement diagnostics | [Operator example](#operator-calculations), [SOA_KERNEL.md](docs/restart/SOA_KERNEL.md), [conventions](CONVENTIONS.md) |
+| Build models | Spin chains, Hubbard and lattice models, restricted real FCIDUMP import, effective-Hamiltonian JSON, orbital rotations — every model validates its encoding and sector metadata | [Examples](#examples), [conventions](CONVENTIONS.md#model-metadata), `clifford_qc.models` |
+| Run & propagate circuits | Parameterized Pauli rotors and Clifford gates, exact `absorb_cliffords` / truncated Heisenberg `propagate_operator` with HS/$\ell_1$ bounds, JSON serialization, gradients, OpenQASM 3 export | [Circuit example](#circuit-programs), `clifford_qc.ir`, `clifford_qc.propagation` |
+| Compare eigensolvers | VQE, ADAPT-VQE, CEO/MORE-ADAPT exact comparators, fixed and adaptive operator-response subspaces (A-CASE), QSCI/SQD (reference, ADAPT-VQE, exact/Trotter time-evolved inputs), selected-CI controls, hybrid bases | [Solver guide](#choosing-a-solver), [subspace example](#adaptive-subspaces) |
+| Check a Ritz state & bound interior roots | True Ritz residuals and energy variances from `SecondMomentBank` ($K_{ij} = \langle A_i^\dagger H^2 A_j\rangle$) with product-free storage preflight, `FoldedSpectrum` roots ($K - 2\omega H + \omega^2 S$) with target/Weinstein intervals, and Kahan `ritz_clusters` multiplicity hulls; bounded sampled S/H/K on declared small banks | [Residuals example](#residuals-and-folded-roots), [conventions](CONVENTIONS.md#second-moments-residuals-and-folded-roots), [Phase 15/16 completion](docs/restart/PHASE15_16_COMPLETION.md) |
+| Assess adaptive stopping | Opt-in exact `ConvergenceConfig` / `convergence_report` separating numerical resolution from optional ground-state reference bounds (Q17 extrapolation diagnostic only) | [acase_convergence.py](examples/acase_convergence.py), [contract](REPRODUCING.md#phase-15-exact-convergence-reporting) |
+| Solve embedding fragments | Unified callback returning energy plus spin-orbital and chemist-order spatial 1- and 2-RDMs (`sector_fci`, QSCI, selected CI, QSCI × A-CASE hybrid); embedding loop stays external | `clifford_qc.subspace.fragment`, [conventions](CONVENTIONS.md#density-matrices) |
+| Plan, calibrate & allocate measurements | QWC, $k$-commuting, and fully commuting grouping; NumPy-only `graph_state` default compiler; weighted sorted insertion & GALIC noise gate; rank-aware `acquire_ritz_precision`; calibrated readout, scalable/bias-aware splitting, frozen-direction ratios, paired contrasts, and shared calibration covariance | [Measurement quick start](#measurement-planning-and-calibrated-precision), [WEIGHTED_MEASUREMENT.md](docs/restart/WEIGHTED_MEASUREMENT.md), [CALIBRATED_READOUT.md](docs/restart/CALIBRATED_READOUT.md), [architecture](ARCHITECTURE.md#measurement-and-evidence) |
+| Control classical costs & retain evidence | Cached FCIDUMP preparation, `ExactProjectedProvider` (density-free determinant), object/packed/streaming rows, `GlobalSoABank`, `clifford_qc.evidence.v1` receipts, resumable shared runner, content-addressed artifacts | [Molecular pipeline](molecular/PIPELINE.md), [Runner contract](docs/restart/RUNNER_ARTIFACTS.md), [Validation](#validation) |
+| Use external quantum frameworks | Explicit optional Stim, OpenFermion, pytket, PennyLane, and PyZX bridges | [Optional dependencies](#optional-dependencies) |
 
-The core representation is a sparse operator `MV` in the Pauli-word basis of
-
-\[
-\mathrm{Cl}(2n,\mathbb C) \cong M(2^n,\mathbb C).
-\]
-
-Models and circuit programs expose `PauliSum`; conversion to `MV` preserves
-word codes and operator semantics. Sparse support can grow rapidly, so this
-representation is not a general speedup over matrix methods.
+---
 
 ## Install from source
 
-Clone the repository, then install the package into your Python environment:
+Clone the repository and install into your Python environment:
 
 ```bash
 git clone https://github.com/gutama/clifford_qc.git
@@ -64,24 +371,26 @@ python -m pip install -e .
 python -m clifford_qc.verify
 ```
 
-NumPy is the only core runtime dependency. The smoke check validates the
-installation; it does not reproduce the full benchmark suite. If you already
-have a checkout, run the last two commands from its root. For reproducible
-experiments, record `git rev-parse HEAD` and the dependency environment.
+NumPy (`>=1.23`) is the only core runtime dependency. `clifford_qc.verify`
+runs a smoke check and prints installed capabilities; it does not replay the
+benchmark suite. For reproducible experiments, record `git rev-parse HEAD` and
+the dependency environment.
 
 ### Optional dependencies
 
-Install only the extras needed for your workflow:
+Install only the extras needed for your workflow (see [`pyproject.toml`](pyproject.toml)):
 
 | Extra | Purpose |
 |---|---|
-| `research` | SciPy reference solvers and research workflows |
-| `chemistry` | PySCF/OpenFermion molecular input generation; reading supported FCIDUMP files needs only the core |
-| `stim` | Stabilizer execution and compiled Clifford measurement/restriction paths |
+| `research` | SciPy reference solvers, sparse/CSR splitting acceleration, and research workflows |
+| `molecular` | SciPy + PySCF for the `molecular/` comparative benchmark suite |
+| `chemistry` | PySCF + OpenFermion molecular input generation (reading supported FCIDUMP files needs only core) |
+| `stim` | Stabilizer execution and legacy Stim tableau elimination measurement/restriction paths |
 | `openfermion`, `pytket`, `pennylane`, `pyzx` | Individual ecosystem bridges |
-| `bridges` | All bridge dependencies, including Stim |
-| `test` | Pytest, property-based checks, coverage tools, and lint |
-| `release` | Distribution build and metadata-check tools |
+| `bridges` | All bridge dependencies (`stim`, `openfermion`, `pytket`, `pennylane`, `pyzx`) |
+| `cupy`, `torch` | Optional CUDA GPU backends for large `PauliSoA` operator products |
+| `test` | Pytest, Hypothesis, coverage, Ruff, and Mypy |
+| `release` | Distribution build and Twine metadata checks |
 
 For example:
 
@@ -89,12 +398,10 @@ For example:
 python -m pip install -e '.[research,stim]'
 ```
 
-Bridge modules are imported explicitly from `clifford_qc.bridges`. Each has a
-supported operation subset; installing a bridge does not make arbitrary
-circuits portable between frameworks.
+Bridge modules are imported explicitly from `clifford_qc.bridges` and support
+documented operation subsets rather than arbitrary cross-framework portability.
 
-To see which capabilities an installation has — without importing any of them,
-so the check is fast and side-effect free:
+Inspect available capabilities without importing optional packages:
 
 ```bash
 python -m clifford_qc.capabilities
@@ -105,18 +412,17 @@ python -m clifford_qc.capabilities
   [no ] pyzx_bridge                    extra=pyzx  (pip install -e '.[pyzx]')
 ```
 
-`--require NAME` exits non-zero when a named capability is absent, so a CI job
-or a script can state the environment it expects instead of discovering the
-answer through a failure further in. `from clifford_qc import capabilities;
-capabilities.capabilities()` returns the same report as a dict, and `python -m clifford_qc.verify` prints it
-alongside the smoke check. Every entry names the extra that supplies it, and so
-does the `ImportError` raised by a feature whose extra is missing.
+`--require NAME` exits non-zero when a named capability is absent.
+`capabilities.capabilities()` returns the same report as a dict, and every
+missing-extra `ImportError` names the extra that provides it.
+
+---
 
 ## Quick start
 
 ### Operator calculations
 
-Prepare a Bell state and evaluate its correlations:
+Prepare a Bell state and evaluate its correlations in $\mathrm{Cl}(2n,\mathbb{C})$:
 
 ```python
 from clifford_qc import CNOT, H, X, Z, evolve, expectation, ket_density
@@ -126,16 +432,21 @@ print(expectation(rho, X(2, 0) * X(2, 1)).real)  # 1.0
 print(expectation(rho, Z(2, 0) * Z(2, 1)).real)  # 1.0
 ```
 
-Qubit zero is the leftmost character in a Pauli label. Multiplication follows
-matrix order: the rightmost gate acts first. See [CONVENTIONS.md](CONVENTIONS.md)
-for word codes, scalar pairings, trace normalization, and rotor signs.
+Qubit `0` is the leftmost character in a Pauli label, and multiplication
+follows matrix order (rightmost gate acts first). For vectorized large-support
+products, `n > 32` multiword codes, or zero-memo bank collation, see
+`clifford_qc.soa_kernel` (`PauliSoA`, `build_soa_bank`) and
+[CONVENTIONS.md](CONVENTIONS.md).
 
 ### Circuit programs
 
-Build a parameterized program, evaluate an observable, and export its gates:
+Build a parameterized program, absorb its Clifford frame, evaluate exact
+gradients, and export OpenQASM 3:
 
 ```python
-from clifford_qc import Parameter, PauliSum, Program, adjoint_gradient, to_qasm3
+from clifford_qc import (
+    Parameter, PauliSum, Program, absorb_cliffords, adjoint_gradient, to_qasm3,
+)
 
 theta = Parameter("theta")
 program = (
@@ -146,14 +457,16 @@ program = (
     .measure_expectation({"XX": 1.0})
     .measure_z(0, 1)
 )
+clifford_prefix, pure_rotors = absorb_cliffords(program, [0.4])
 observable = PauliSum.from_labels({"XX": 1.0})
 print(program.run([0.4]))
 print(adjoint_gradient(program, observable, [0.4]))
 print(to_qasm3(program, [0.4]))
 ```
 
-OpenQASM 3 is an export format. Expectation tasks are evaluated by the package;
-computational-basis sampling tasks become QASM measurement statements.
+For backward Heisenberg evolution of observables with certified Hilbert–Schmidt
+and Pauli-$\ell_1$ truncation bounds, use `propagate_operator` with
+`TruncationPolicy` from `clifford_qc.propagation`.
 
 ### Adaptive subspaces
 
@@ -168,60 +481,57 @@ from clifford_qc.subspace import pauli_orbit, run_acase
 model = tfim(4, J=1.0, h=1.0)
 rho = ExactMVBackend().state(model.reference, ())
 words = [PauliWord.from_label(label) for label in ("ZZII", "IZZI", "IIZZ")]
-result = run_acase(rho, model.hamiltonian, pauli_orbit(words), max_size=3)
-print(result.energy)
-print(result.stopped_reason)
+result = run_acase(
+    rho, model.hamiltonian, pauli_orbit(words), max_size=3, kernel="auto"
+)
+print(result.energy, result.stopped_reason)
 print(result.resources)
 ```
 
-A-CASE forms virtual directions `A_i |psi>` and solves `Hc = ESc`.
-Every projected matrix element is an expectation on the reference; the basis
-states need not be prepared separately.
-The example uses a deliberately small candidate pool and no ground-state oracle.
-`max_size=3` allows up to three additions beyond the initial identity direction.
-This example uses exact classical expectations; finite-shot workflows have
-separate examples below. For new exact calculations, pass `kernel="auto"` or
-`kernel="soa"` to `run_acase`; the prepared-solve and molecular CLI default to
-`--kernel auto`. Historical Python calls retain the dictionary path and replay
-can be pinned with `kernel="mv"` or `--kernel mv`. An exact projected solve does not certify convergence
-to the full ground state.
+The example uses a deliberately small candidate pool and no ground-state
+oracle. `kernel="auto"` (also the default in prepared-solve and molecular CLIs)
+uses the vectorized `PauliSoA` path while historical replay can pin
+`kernel="mv"`. An exact projected solve does not certify full-space
+ground-state convergence. Convergence reporting is off by default; pass
+`convergence=ConvergenceConfig(residual_tolerance=...)` (or see
+[`examples/acase_convergence.py`](examples/acase_convergence.py)) to preflight
+and evaluate the retained `H²` block under an explicit
+`SecondMomentStoragePolicy` (default cap: `96,107,619` sparse coefficient
+occurrences; see [storage-gate contract](REPRODUCING.md#phase-15-runtime-storage-gate)).
+This bounds coefficients rather than peak memory; packed or streaming `(S, H)`
+storage does not pack or evict the `H²` rows.
 
-For a bounded example of full residual reporting, run
-`python examples/acase_convergence.py`. Pass
-`convergence=ConvergenceConfig(residual_tolerance=...)` to `run_acase`, or
-call `convergence_report` on an existing bank solve. The returned
-`convergence_reports` keep the growth stopping reason beside each tracked
-root's true residual, numerical-resolution status and optional ground-state
-assessment. Reporting is off by default and automatically preflights only the
-retained `H²` block before construction, with a default budget of 96,107,619
-sparse coefficient occurrences. `ConvergenceConfig(storage_policy=...)` accepts
-an explicit finite budget. This bounds coefficients rather than peak memory;
-packed or streaming `(S, H)` storage does not pack or evict the `H²` rows.
-See the [storage-gate contract](REPRODUCING.md#phase-15-runtime-storage-gate).
-A supplied `GroundStateReference`
-must describe an independently established spectrum in the state's space.
-Neither a small residual nor a Q17 extrapolated energy alone establishes
-ground-state convergence. See the [reporting contract](REPRODUCING.md#phase-15-exact-convergence-reporting).
+For repeated molecular workflows, [molecular/PIPELINE.md](molecular/PIPELINE.md)
+separates cached FCIDUMP preparation, density-free determinant A-CASE solves
+(`ExactProjectedProvider`), and optional sector validation. The complete
+comparative suite lives in [`molecular/`](molecular/README.md):
 
-For repeated molecular experiments, [molecular/PIPELINE.md](molecular/PIPELINE.md) separates
-FCIDUMP preparation, independent A-CASE solves, and optional sector validation.
-Object storage with `retain_all` is the default. Packed storage and
-`stream_recompute` are explicit alternatives with different memory/time costs.
+```bash
+python -m pip install -e '.[molecular]'
+python -m molecular.run --molecules lih --max-additions 2 --complete-sd off
+```
 
-The complete [molecular simulation suite](molecular/README.md) lives in
-`molecular/`, with its catalog, cached PySCF preparation, isolated per-molecule
-workers, resumable runs, historical results, and reports. Install
-`python -m pip install -e '.[molecular]'` and start with
-`python -m molecular.run --molecules lih --max-additions 2 --complete-sd off`.
-New runs write to `molecular/runs/`; committed evidence remains in `molecular/results/`.
+### Measurement planning and calibrated precision
 
-### Fixed-bank precision acquisition
+**1. Weighted, noise-gated planning (NumPy-only graph-state default):**
 
-Use `acquire_ritz_precision` as the primary measured Ritz controller for an
-independent, fixed subspace bank. It checks the estimated standard error and
-requires the full rank to be statistically separated from the overlap
-cutoff at two consecutive looks; a low-SE but truncated solve cannot qualify.
-For a measured `SharedMeasurement` and sampling backend:
+```python
+from clifford_qc.measurement import NoiseGatePolicy, evaluate_plan_variance, plan_measurement
+
+ham = model.hamiltonian.to_mv()
+codes = sorted(c for c in ham.terms if c != 0)
+gate = NoiseGatePolicy(two_qubit_error=0.005, max_relative_bias=0.05)
+plan = plan_measurement(model.n, codes, block_size=2, weights=ham, noise_gate=gate)
+metrics = evaluate_plan_variance(plan, ham, noise_gate=gate)
+print(metrics.n_settings, metrics.r_hat, metrics.two_qubit_gates_max)
+```
+
+`SampledProjectedProvider` accepts opt-in `grouping="sorted_insertion"`,
+`noise_gate`, `plan_metrics()`, and `with_ritz_plan(...)` without altering
+frozen default circuit identities or elimination replay helpers
+([WEIGHTED_MEASUREMENT.md](docs/restart/WEIGHTED_MEASUREMENT.md)).
+
+**2. Rank-aware adaptive precision on a fixed bank:**
 
 ```python
 from clifford_qc.subspace import acquire_ritz_precision
@@ -229,125 +539,102 @@ from clifford_qc.subspace import acquire_ritz_precision
 groups = len(shared.groups)
 result = acquire_ritz_precision(
     shared, backend, pilot_shots_per_group=250,
-    round_budgets=[250*groups, 1500*groups, 6000*groups, 24000*groups],
+    round_budgets=[250 * groups, 1500 * groups, 6000 * groups, 24000 * groups],
     target_std_error=0.0016,  # Ha for molecular energies
 )
 if result.stopped == "target_met":
     print(result.energy, result.interval)
 ```
 
-For precision work that additionally needs a narrow reported bootstrap
-interval, predeclare `max_bootstrap_half_width=0.0016` and a resampling
-budget such as `bootstrap_replicates=64` in the call. The width guard runs
-only at SE/rank-eligible looks and incurs extra classical solves and possibly
-extra acquisition rounds. By default the primary controller runs no bootstrap.
-An exhausted schedule is not a successful precision stop. These are heuristic
-guards for projected energy, not chemical-accuracy or finite-sample guarantees.
-The lower-level `acquire_ritz` retains its historical semantics for explicit
-SE-only and fixed-budget comparisons. See the [rank-aware study and usage](docs/restart/RANK_AWARE_STOP.md).
+`acquire_ritz_precision` requires full rank to stay separated from the overlap
+cutoff across two consecutive looks before stopping. An exhausted schedule is
+not a successful precision stop, and these are heuristic guards for projected
+energy, not chemical-accuracy or finite-sample guarantees. Predeclare
+`max_bootstrap_half_width` and `bootstrap_replicates` to add an opt-in
+bootstrap-width guard ([RANK_AWARE_STOP.md](docs/restart/RANK_AWARE_STOP.md)).
+In the unified workflow, use `run_workflow(..., path="sampled_precision",
+precision_config=PrecisionAcquisitionConfig(...))` (and optionally
+`FiniteShotPolicy` for repair, rotation, constrained-ratio, sector control
+variates, or anytime full-span intervals; see
+[UNIFIED_WORKFLOW.md](docs/restart/UNIFIED_WORKFLOW.md),
+[FINITE_SHOT_FRAMEWORK.md](docs/restart/FINITE_SHOT_FRAMEWORK.md)).
 
-Density-free sampled execution keeps its single-batch full-pencil contract
-by default. The guarded [automatic fixed-budget policy](docs/restart/AUTO_SAMPLED.md)
-is opt-in: `run_workflow(provider, problem=..., unit=..., total_budget=...,
-seed=..., sampled_policy="auto")`, or pass `auto_options`. It reports a
-separately scoped independent frozen quotient rather than a spectrum.
-Calibration and ideal/noise envelopes are explicit declarations.
+**3. Calibrated readout, scalable/bias-aware splitting, and guarded auto policy:**
 
-For the separate adaptive precision contract, pass a `PrecisionAcquisitionConfig` to
-`run_workflow(..., path="sampled_precision", precision_config=config, seed=...)`
-on a `SampledProjectedProvider`. The same primary controller targets compiled
-joint-shot settings, retains the observations and actual resource ledger, and
-can opt into the bootstrap-width guard. See the [unified workflow guide](docs/restart/UNIFIED_WORKFLOW.md).
-
-For nonlinear pencil repair, fixed rotation, constrained-ratio estimation,
-conditional sector control variates (raw estimator) and a conservative anytime full-span
-interval, opt in with `FiniteShotPolicy` on the same config. See the
-[finite-shot estimator framework](docs/restart/FINITE_SHOT_FRAMEWORK.md).
-
-For a fixed-direction quotient without pilot reuse, see the opt-in
-[frozen Ritz direction workflow](docs/restart/FROZEN_DIRECTIONS.md).
-It separates pilot direction selection from independent centered ratio
-estimation; its intervals target the frozen quotient, not the bank root.
-For discarded overlap modes, the opt-in
-[paired energy contrasts](docs/restart/DIRECTION_CONTRASTS.md) compare frozen
-equal-reference quotients on independent shared histograms, with a separate
-untouched endpoint and no reference anchor.
-The [calibrated readout workflow](docs/restart/CALIBRATED_READOUT.md) also
-supports asymmetric finite calibration, shared calibration covariance,
-overlapping coefficient splitting, protected allocation, and shorter
-validation. Its product-channel and gate-bias assumptions are explicit.
-An opt-in [bias-aware coefficient split](docs/restart/BIAS_AWARE_SPLITTING.md)
-jointly accounts for pilot covariance and a declared gate-error envelope;
-the guarded auto workflow can request it with positive `bias_weight`.
-
-For new measurement plans, `clifford_qc.measurement.plan_measurement` defaults
-to the NumPy-only `method="graph_state"` readout compiler (no Stim required),
-supports coefficient- and Ritz-sensitivity-weighted $k$-commuting sorted
-insertion (`sorted_insertion_partition`, `ritz_sensitivity_weights`) and
-GALIC-style per-setting two-qubit gate budgets (`NoiseGatePolicy`), and reports
-variance-first shot ratios (`evaluate_plan_variance`, `compare_block_rungs`).
-`SampledProjectedProvider` exposes opt-in `grouping="sorted_insertion"`,
-`noise_gate`, `plan_metrics()`, and `with_ritz_plan(...)` without changing
-frozen default circuit identities or elimination replay helpers. See the
-[weighted measurement guide](docs/restart/WEIGHTED_MEASUREMENT.md).
+- **Guarded fixed-budget workflow:** `run_workflow(provider, problem=...,
+  unit=..., total_budget=..., seed=..., sampled_policy="auto",
+  auto_options=SampledAutoOptions(calibration=..., gate_bias=...,
+  bias_weight=1.0))` enforces pre-shot checks, independent pilot/endpoint
+  separation, and frozen-quotient reporting
+  ([AUTO_SAMPLED.md](docs/restart/AUTO_SAMPLED.md),
+  [BIAS_AWARE_SPLITTING.md](docs/restart/BIAS_AWARE_SPLITTING.md)).
+- **Lower-level calibrated pipeline:** `plan_readout_measurement`,
+  `optimize_coefficient_split`, and `acquire_readout_ritz` support asymmetric
+  finite calibration, shared calibration covariance, degree-1-reduced scalable
+  covariance splitting (`ridge`), bias-aware splitting (`bias_weight`,
+  `validation_bias_weight`), paired-contrast direction rescue
+  ([DIRECTION_CONTRASTS.md](docs/restart/DIRECTION_CONTRASTS.md)), and
+  independent frozen-direction ratios
+  ([FROZEN_DIRECTIONS.md](docs/restart/FROZEN_DIRECTIONS.md),
+  [CALIBRATED_READOUT.md](docs/restart/CALIBRATED_READOUT.md)).
 
 ### Residuals and folded roots
 
-A projected solve has zero projected residual by construction. The true
-residual of a Ritz state needs the second-moment block `K = ⟨A_i†H²A_j⟩`,
-which `SecondMomentBank` pairs exactly beside `S` and `H`. Continuing the
-transverse-field Ising example:
+Compute true Ritz residuals, folded-spectrum inclusion intervals, and
+eigenvalue-counting Kahan clusters from `SecondMomentBank`:
 
 ```python
 from clifford_qc.subspace import (
-    FoldedSpectrum, MatrixElementBank, SecondMomentBank, identity_generator,
-    ritz_clusters)
+    FoldedSpectrum, MatrixElementBank, SecondMomentBank,
+    identity_generator, ritz_clusters,
+)
 
-bank = MatrixElementBank(rho, model.hamiltonian,
-                         [identity_generator(model.n), *pauli_orbit(words)])
+bank = MatrixElementBank(
+    rho, model.hamiltonian, [identity_generator(model.n), *pauli_orbit(words)]
+)
 moments = SecondMomentBank(bank)
 ritz = bank.solve()
-print(moments.residual(ritz).residual_norm)          # true residual of the Ritz root
+print(moments.residual(ritz).residual_norm)           # true residual norm
 root = FoldedSpectrum(moments).refined_ritz(ritz.energies[0])
-print(root.residual_norm, root.weinstein_interval())  # an eigenvalue lies inside
+print(root.residual_norm, root.weinstein_interval())  # contains an eigenvalue
 for cluster in ritz_clusters(ritz, moments=moments).clusters:
-    print(cluster.roots, cluster.interval())         # >= len(roots) eigenvalues inside
+    print(cluster.roots, cluster.interval())          # >= len(roots) eigenvalues
 ```
 
-`FoldedSpectrum.roots(w)` returns the states of the span closest, by residual,
-to an eigenvalue near a target `w`.
-`refined_ritz` sets `w` to a Ritz value, and its residual never exceeds the
-Ritz vector's. `minimize_variance` iterates `w ← E` to a variance-stationary
-state. Each root carries a target interval and a Weinstein interval, and an
-eigenvalue of `H` lies in each. Neither says which eigenvalue, and overlapping
-intervals may share one. `ritz_clusters(ritz)` counts instead: it merges roots
-until their hulls are disjoint, and each hull holds at least as many
-eigenvalues as roots, so a degenerate level is counted with its multiplicity.
-Variances are
-reported signed and count as resolved only above a rounding floor, as
-[CONVENTIONS.md](CONVENTIONS.md#second-moments-residuals-and-folded-roots)
-defines. These are exact pairings. Q18-S1 and Q18-S4 found that, under uniform
-allocation, measuring the residual to the energy's standard error costs more
-than ten times the energy's shots on every historical bank tested. The
-separately declared [bounded Phase 15/16 completion](docs/restart/PHASE15_16_COMPLETION.md)
-now supplies sampled S/H/K, convergence intervals and folded-direction inclusion
-on TFIM2/TFIM3/Hubbard dimer, plus explicitly budgeted real-time responses.
-Those capabilities make no cost-saving claim for the historical banks.
+Exact pairings do not establish affordable finite-shot residual estimation on
+the historical molecular banks (Q18-S1 and Q18-S4 read `NONE` under uniform
+allocation). The separately declared
+[Phase 15/16 completion](docs/restart/PHASE15_16_COMPLETION.md) provides
+bounded sampled S/H/K and truncated Taylor real-time response families on
+explicitly scoped small banks.
+
+---
 
 ## Choosing a solver
 
-For a small exact comparison of generalized qubit-excitation and CEO pools,
-`clifford_qc.algorithms.exchange` provides `exchange_pools` and
-`run_exchange_adapt` with QE, OVP-only and mixed-CEO arms. It stores dense
-matrices in a declared particle-number/spin sector and records every optimizer
-call. This is an exact comparison path with unmeasured quantum-shot costs;
-the [Phase 17 declaration](benchmarks/PHASE17_CEO_DECLARATION.md) states its
-scope and the separate generic Pauli-ladder resource upper bounds.
+| Workflow | What changes during the calculation | Main tradeoff |
+|---|---|---|
+| VQE | Parameters of a fixed circuit | Repeated objective and gradient evaluations |
+| ADAPT-VQE | Circuit generators and optimized parameters | Pool screening, optimization, and growing circuit depth |
+| A-CASE | Virtual operator-response basis $A_i\lvert\psi\rangle$ | Projected matrix construction, overlap conditioning, subspace bias |
+| QSCI / SQD | Determinants retained from computational-basis samples | Sampling coverage and classical projected diagonalization |
+| Selected CI | Determinants selected classically | Classical control separating selection from quantum sampling |
 
-For an exact multi-root calculation, `clifford_qc.algorithms.run_more_adapt`
-applies one QE unitary to several orthogonal occupation references. It minimizes
-their mean energy and returns sorted Rayleigh--Ritz roots, with optimizer traces
-and separate resource ledgers. Install `.[research]`. For example:
+Use A-CASE when expanding around an existing reference without preparing a
+separate circuit for each basis direction (`workflows.adapt_warm_start` can
+supply an ADAPT-VQE warm start). Compare total selection, measurement,
+calibration, optimization, and classical costs at a matched accuracy target;
+no method is uniformly preferable.
+
+Two dedicated exact comparators also ship in `clifford_qc.algorithms`:
+- **Exchange / CEO pools** (`exchange_pools`, `run_exchange_adapt`): exact
+  sector comparison of generalized QE, OVP-only, and mixed-CEO pools with
+  unmeasured quantum-shot costs and separate generic Pauli-ladder upper bounds
+  ([Phase 17 CEO declaration](benchmarks/PHASE17_CEO_DECLARATION.md)).
+- **Multi-root MORE-ADAPT** (`run_more_adapt`, requires `.[research]`):
+  applies one QE unitary to multiple orthogonal occupation references and
+  minimizes their mean energy
+  ([Phase 17 MORE declaration](benchmarks/PHASE17_MORE_DECLARATION.md)).
 
 ```python
 from clifford_qc.algorithms import run_more_adapt
@@ -357,31 +644,13 @@ result = run_more_adapt(hubbard(2), [3, 6], max_iterations=4, max_parameters=4)
 print(result["root_energies"])
 ```
 
-Occupation integers encode computational-basis states in the declared N/Sz
-sector. The [MORE breadth declaration](benchmarks/PHASE17_MORE_DECLARATION.md)
-defines the separate comparison with native mean-root A-CASE; reproduction and
-execution provenance are documented in [REPRODUCING.md](REPRODUCING.md).
-
-| Workflow | What changes during the calculation | Main tradeoff |
-|---|---|---|
-| VQE | Parameters of a fixed circuit | Repeated objective and gradient evaluations |
-| ADAPT-VQE | Circuit generators and their optimized parameters | Pool screening, optimization, and growing circuit depth |
-| A-CASE | A basis of virtual operator-response directions | Projected matrix construction, overlap conditioning, and subspace bias |
-| QSCI/SQD | Determinants retained from computational-basis samples | Sampling coverage and classical projected diagonalization |
-| Selected CI | Determinants selected classically | A classical control for separating selection effects from quantum sampling |
-
-Use A-CASE when you want to expand around an existing reference without
-preparing a separate circuit for every basis direction. An ADAPT-VQE warm
-start can supply that reference through `workflows.adapt_warm_start`.
-Compare total selection, measurement, optimization, and classical costs at a
-matched accuracy target; no method is uniformly preferable.
-
 The prepared-input CLI exposes exact A-CASE with determinant-excitation
-candidates; other methods use Python APIs and examples. For benchmark outcomes,
-tradeoffs and reproduction commands, follow the [research evidence index](docs/README.md#research-evidence-and-reproduction).
-In particular, residual-packet results show tradeoffs between columns, Hamiltonian
-actions, time and memory; the declared packet line is closed. No general speedup
-or ground-root guarantee follows from those studies.
+candidates; other methods use Python APIs. For benchmark outcomes and negative
+results (including the closed residual-packet line), follow the
+[research evidence index](docs/README.md#research-evidence-and-reproduction).
+No general speedup or ground-root guarantee follows from those studies.
+
+---
 
 ## Examples
 
@@ -390,73 +659,60 @@ After installation, run these scripts from the repository root:
 | Example | Demonstrates |
 |---|---|
 | [bell_chsh.py](examples/bell_chsh.py) | Bell-state correlations and diagnostics |
-| [grover_2q.py](examples/grover_2q.py) | A small circuit expressed as operators |
+| [grover_2q.py](examples/grover_2q.py) | Small circuit expressed as operators |
 | [fermion_car.py](examples/fermion_car.py) | Fermionic anticommutation relations |
 | [noisy_channel.py](examples/noisy_channel.py) | Density operators and Kraus channels |
-| [tfim_exact.py](examples/tfim_exact.py) | A small exact spin-model reference |
+| [tfim_exact.py](examples/tfim_exact.py) | Small exact spin-model reference |
 | [acase_adaptive.py](examples/acase_adaptive.py) | Adaptive growth and fixed-basis comparisons |
+| [acase_convergence.py](examples/acase_convergence.py) | Exact `SecondMomentBank` convergence and residual reporting |
 | [acase_effective_model.py](examples/acase_effective_model.py) | Effective-Hamiltonian import, correlations, and response |
 | [acase_finite_shot.py](examples/acase_finite_shot.py) | Shared measurements and finite-shot subspaces |
-| [acase_precision_acquisition.py](examples/acase_precision_acquisition.py) | Primary rank-aware acquisition and opt-in bootstrap half-width guard |
-| [sampled_precision_molecules.py](examples/sampled_precision_molecules.py) | Density-free unified precision workflow, opt-in molecular integration smoke |
-| [measurement_planning_upgrade.py](examples/measurement_planning_upgrade.py) | NumPy-only graph-state default, weighted $k$-commuting rungs, GALIC noise gate, and Ritz replanning |
-| [acase_finite_shot_response.py](examples/acase_finite_shot_response.py) | Response bootstrap and its heuristic intervals |
+| [acase_precision_acquisition.py](examples/acase_precision_acquisition.py) | Rank-aware precision acquisition and opt-in bootstrap width guard |
+| [sampled_precision_molecules.py](examples/sampled_precision_molecules.py) | Density-free unified precision workflow on molecular banks |
+| [measurement_planning_upgrade.py](examples/measurement_planning_upgrade.py) | NumPy-only graph-state default, weighted $k$-commuting rungs, GALIC noise gate, Ritz replanning |
+| [acase_finite_shot_response.py](examples/acase_finite_shot_response.py) | Response bootstrap and heuristic intervals |
 | [acase_materials.py](examples/acase_materials.py) | Lattice models, projected observables, and excited states |
 | [acase_sector_backend.py](examples/acase_sector_backend.py) | Sector statevectors and matrix-free reference calculations |
 | [acase_premise_check.py](examples/acase_premise_check.py) | Subspace identities and resource accounting |
 
-```bash
-python examples/acase_effective_model.py
-```
+The bundled Wannier–Hubbard dimer input is synthetic and demonstrates the
+effective-model interface rather than a completed DFT/Wannier calculation.
+Some examples require optional extras; frozen benchmark environments are
+documented in [REPRODUCING.md](REPRODUCING.md).
 
-The bundled Wannier-Hubbard dimer input is synthetic. It demonstrates an
-upstream effective-model interface, not a completed DFT/Wannier calculation.
-The loader labels energy units but does not convert them. Some examples need
-optional extras; benchmark-specific environments are in [REPRODUCING.md](REPRODUCING.md).
+---
 
 ## Interpreting results
 
-- **Evidence:** exact, asymptotic, finite-sample, and heuristic results have
-  different meanings. A fixed-functional certificate does not automatically
-  certify a nonlinear Ritz eigenvalue or total ground-state error. A new
-  benchmark record must declare a tier and a scope for each quantity under the
-  versioned `clifford_qc.evidence.v1` contract. Older records predate it and
-  are frozen by digest rather than relabelled, so labels are not yet uniform
-  across all records.
-- **Residuals:** a small true residual places some eigenvalue nearby; it does
-  not say which one. Ground-state claims need a separately established
-  spectrum. A variance at the rounding floor is reported as unresolved, not as
-  converged. Exact and sampled residual reports use different assumptions and uncertainty
-  boundaries; see the [Phase 15/16 completion](docs/restart/PHASE15_16_COMPLETION.md).
-- **Memory:** streaming bounds persistent overlap/Hamiltonian coefficient rows,
-  not total process memory. Histories, references, generators, and observables
-  have separate lifetimes; recomputation can increase runtime. The process-wide
-  Pauli-product and blade-mask memos are outside every bank's ledger; see
-  [CONVENTIONS.md](CONVENTIONS.md#coefficient-storage-and-equality) for how to
-  read, clear, and resize them.
-- **Cost:** fewer Pauli words or settings need not mean fewer shots or less
-  device time. Device cards are illustrative accounting models, not hardware
-  measurements. QSCI's classically built projected matrix still incurs sampling
-  and classical computation costs.
-- **Scale:** the committed studies support small-system method comparisons.
-  They establish neither general scaling nor an advantage over other packages.
+- **Evidence tiers:** Exact, asymptotic, finite-sample, and heuristic claims
+  carry distinct meanings. Every new benchmark record declares a tier and
+  scope per quantity under `clifford_qc.evidence.v1`; historical records are
+  frozen by digest rather than relabeled. A frozen-direction quotient interval
+  bounds $E(v)$, not automatically the bank root $E_*$ or full-space ground
+  energy.
+- **Residuals:** A small true residual places *some* eigenvalue nearby without
+  identifying which one; variances at the rounding floor stay marked
+  unresolved. Exact and sampled residual reports carry different assumptions
+  ([PHASE15_16_COMPLETION.md](docs/restart/PHASE15_16_COMPLETION.md)).
+- **Memory & memos:** Streaming bounds persistent `(S, H)` coefficient rows,
+  not total process RSS. Legacy `MV` word-product and blade-mask memos live
+  outside bank ledgers (`kernel_cache_info()`, `clear_kernel_caches()`; see
+  [CONVENTIONS.md](CONVENTIONS.md#coefficient-storage-and-equality)); `PauliSoA`
+  never populates them.
+- **Cost & device cards:** Fewer words or settings do not guarantee fewer
+  shots or lower device time. Device cards are illustrative accounting models,
+  not calibrated hardware telemetry.
+- **Scale & scope:** Committed studies cover small-system simulated banks
+  (up to 10–12 qubits in calibrated finite-shot / molecular screens) and
+  archived readout marginals; they establish neither general scaling nor live
+  hardware performance.
+- **Opt-in phase pivots:** For explicit complex state vectors,
+  `deterministic_phase_pivot` and `canonical_phase_tolerant` (also exposed via
+  `phase_tie_tolerance` on `ActionSpace` and `orthogonal_direction`) select
+  the lowest index within a relative band of the maximum amplitude; see
+  [CONVENTIONS.md](CONVENTIONS.md#state-vector-phase-pivots).
 
-For explicit complex state vectors, an opt-in phase convention keeps the first
-component within a relative tolerance of the largest magnitude as the pivot:
-
-```python
-from clifford_qc.subspace import canonical_phase_tolerant, deterministic_phase_pivot
-
-v = [1, 1j * (1 + 1e-14)]
-assert deterministic_phase_pivot(v, tie_tolerance=1e-12) == 0
-representative = canonical_phase_tolerant(v, tie_tolerance=1e-12)
-```
-
-`ActionSpace` and `orthogonal_direction` accept `phase_tie_tolerance=1e-12`
-to enable it. Their default zero retains the historical strict phase rule.
-See [CONVENTIONS.md](CONVENTIONS.md#state-vector-phase-pivots) for boundary and
-input rules. This changes only the ray's representative, with no normalization
-or convergence claim.
+---
 
 ## Validation
 
@@ -469,80 +725,58 @@ ruff check clifford_qc molecular tests benchmarks
 python -m mypy
 ```
 
-CI runs the pinned suite, the minimum-Python NumPy-only suite and the full
-bridge/chemistry suite on every PR. The complete supported-Python matrix runs
-weekly and on explicit dispatch. A test whose optional dependency is absent skips and names it, and
-`python -m pip install -e '.[test]'` alone is enough to run the rest. Two kinds
-of test have a precondition in the environment rather than in the code, and
-skip with the reason when it does not hold:
-
-- record-chronology tests need a full Git clone, not a `--depth` clone or a
-  source archive;
-- one test asserts the exact stack a frozen record named.
-
-The record-environment CI job sets `CLIFFORD_QC_STRICT_TEST_ENVIRONMENT=1`,
-which turns those skips into failures, so they cannot go unnoticed where the
-precondition is supposed to hold. Replaying frozen scientific records
-additionally requires the dependency versions documented in
-[REPRODUCING.md](REPRODUCING.md); an arbitrary current installation is not that
-environment.
-
-Tests cover algebra, dense-reference equivalence, circuit serialization and
-lowering, gradients, solvers, storage policies, and installed bridges. Benchmark
-checks have different roles: some rebuild numerical records, while others check
-configuration, provenance, or documentation. Not every record has a numerical
-rebuild gate. Legacy sampled instruments require manual CI dispatch; the
-restart numerical replays follow the policy below.
+Tests whose optional dependency is absent skip and name the missing extra, so
+`pip install -e '.[test]'` runs the core suite. Two environment-precondition
+skips (full Git history for record chronology, and pinned stack matching for a
+frozen record) become hard failures when
+`CLIFFORD_QC_STRICT_TEST_ENVIRONMENT=1` is set in CI. Replaying frozen
+scientific records requires the exact dependency stacks listed in
+[REPRODUCING.md](REPRODUCING.md).
 
 ### CI and execution receipts
 
 The [CI gate registry](benchmarks/ci_gates.json) is the single inventory of
-commands, environment records, input dependencies, timeouts and log allowances.
-The [workflow](.github/workflows/ci.yml) executes gates through the shared runner:
+commands, environments, input dependencies, and timeouts executed by
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 | Trigger | Validation |
 |---|---|
-| Every pull request and main push | Full tests, lint and type check in the record environment; all deterministic gates; global environment consistency |
-| Every pull request and main push | The full suite on each other advertised Python version, on a NumPy-only install, and with every bridge and chemistry extra, all against current dependencies |
+| Every pull request and `main` push | Full tests, lint, and Mypy in the record environment; all deterministic gates; global environment consistency |
+| Every pull request and `main` push | Full test suite across advertised Python versions, NumPy-only install, and full bridge/chemistry extras |
 | Affected restart inputs or shared runner/CI changes | Applicable restart full-seed recorded numerical replays |
 | Sunday 09:17 Asia/Jakarta | All deterministic gates and both restart numerical replays |
 | Manual workflow dispatch | All registered gates, including the 11 legacy sampled instruments |
 
-Inspect the complete gate plan without executing benchmarks:
+Inspect the gate plan or execute one gate locally into a fresh directory:
 
 ```bash
 python -m benchmarks.ci_gates --plan --event workflow_dispatch
-```
-
-To run a gate locally, first install its declared environment from
-[REPRODUCING.md](REPRODUCING.md), then choose a fresh output directory:
-
-```bash
 python -m benchmarks.ci_gates --gate check_sampled_ratio --output .ci-receipts/sampled-check
 ```
 
-Receipts retain every scheduled task, including failures, interruptions and
-blocked work. Artifacts are addressed by their exact payload hashes; final
-receipts are immutable. CI uploads receipts and logs for 14 days, including
-failed gates. See the [runner contract](docs/restart/RUNNER_ARTIFACTS.md) for
-resume rules, input closure and the POSIX execution boundary.
+Receipts retain every scheduled task (including failures and interruptions)
+with content-addressed artifacts ([RUNNER_ARTIFACTS.md](docs/restart/RUNNER_ARTIFACTS.md)).
+**A recorded numerical replay pass is distinct from a strict replay pass:**
+original tolerances and observation checks stay enforced while execution-plan
+fingerprint drift is reported explicitly
+([REPLAY_VERIFICATION.md](docs/restart/REPLAY_VERIFICATION.md)).
 
-Both restart verification paths replay their complete 2,304-outcome records.
-**A recorded numerical replay pass is distinct from a strict replay pass.**
-Original numerical tolerances and count/status/observation checks remain in
-force. Plan-fingerprint and validated worker-source-manifest differences are
-reported explicitly; `original_strict_replay_passed` remains false when those
-fingerprints differ. This mode does not establish byte-identical unrecorded
-plans or new scientific evidence. The original strict commands remain
-available under the [replay verification contract](docs/restart/REPLAY_VERIFICATION.md).
+---
 
 ## Documentation and papers
 
-The [documentation guide](docs/README.md) maps the user guides, API boundaries,
-research records, reproducibility instructions and papers. Cite the method
-used and identify the software revision; a paper citation does not identify a
-particular code snapshot. Use [CITATION.cff](CITATION.cff) for the software
-citation and include the commit used for your experiment. Package changes are
-listed in [CHANGELOG.md](CHANGELOG.md).
+Start with the [documentation guide](docs/README.md) for architecture,
+conventions, workflow contracts, and benchmark records. Repository manuscripts:
+
+- **A-CASE:** [arXiv:2608.00560](https://arxiv.org/abs/2608.00560) ([`paper_acase/`](paper_acase/README.md))
+- **DA-CASE:** [arXiv:2608.08739](https://arxiv.org/abs/2608.08739) ([`paper_dacase/`](paper_dacase/README.md))
+- **Software architecture & evidence:** [arXiv:2609.23059](https://arxiv.org/abs/2609.23059) ([`paper_architecture/`](paper_architecture/README.md))
+- **Weighted measurement & rank-aware precision:** [arXiv:2611.39733](https://arxiv.org/abs/2611.39733) ([`paper_weighted_precision/`](paper_weighted_precision/README.md))
+- **Calibrated finite-shot subspace estimation (methods draft):** [`paper_calibrated_subspace/`](paper_calibrated_subspace/README.md)
+- **Additional drafts:** [Measurement/ADAPT (`paper/`)](paper/README.md), [Residual-packet compactness (`paper_compactness/`)](paper_compactness/README.md)
+
+Cite the specific method and include the software revision (`git rev-parse HEAD`);
+use [CITATION.cff](CITATION.cff) for software citation metadata. Package
+changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 Licensed under [Apache-2.0](LICENSE).
