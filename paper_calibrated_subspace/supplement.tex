@@ -1,7 +1,7 @@
 \newpage
 \lhead{\small\color{accent}SUPPLEMENTARY METHODS}
 \head{S1\quad Molecular banks and classical costs}
-All four systems use STO-3G, a restricted Hartree--Fock (HF) reference, interleaved $\alpha,\beta$ spin orbitals, a Jordan--Wigner encoding and equal spin populations. Distances are in \AA. Indexing starts at zero. The first $N_{\rm e}$ spin orbitals of the active register are occupied. The HF bit string, with qubit zero at the left, is $1111110000$ on water and $11110000$ otherwise. Nuclear and frozen-core offsets are included in the supplied Hamiltonians.
+All four systems use STO-3G, a restricted Hartree--Fock (HF) reference, interleaved $\alpha$ and $\beta$ spin orbitals, a Jordan--Wigner encoding and equal spin populations. Distances are in \AA. Indexing starts at zero. The first $N_{\rm e}$ spin orbitals of the active register are occupied. The HF bit string, with qubit zero at the left, is $1111110000$ on water and $11110000$ otherwise. Nuclear and frozen-core offsets are included in the supplied Hamiltonians.
 
 \textbf{Stretched water.} O is at the origin. The H coordinates are $(0.5548,1.7858,0.5088)$ and $(1.2136,-0.4766,-1.4338)$. Freeze spatial orbitals 0 and 1. Retain six electrons in orbitals 2 through 6. The fixed-spin sector dimension is $\binom53^2=100$.
 
@@ -19,17 +19,16 @@ The shift grid in Ha is $0,0.01,0.025,0.05,0.1,0.25,0.5,1,2$. Selection minimize
 \head{S2\quad Intervals and independent validation}
 \textbf{Ratio curvature.} Writing $R,D$ for local means, the leading contribution of centered fluctuations to ratio bias is
 \[
- \frac{R}{D^3}\operatorname{Var}(\widehat D)
- -\frac{\operatorname{Cov}(\widehat R,\widehat D)}{D^2}.
+ \frac{R\,\operatorname{Var}(\widehat D)-D\,\operatorname{Cov}(\widehat R,\,\widehat D)}{D^3}.
 \]
 We substitute measured moments and propagate the denominator and quotient gradients through the same calibration frequencies. This estimates curvature of the division only. It omits nonlinear bias of fitted inverses and dependence on selection. Across 1,120 original learned-block evaluations, none failed the $\widehat D>0.05$ check. The smallest denominator was 0.9877. The largest relative SE was 0.417\% and the largest absolute estimated ratio bias was 0.00578 mHa.
 \begin{center}\small
-\begin{tabular}{lrrrrrr}\toprule
+\setlength{\tabcolsep}{4.8pt}\begin{tabular}{lrrrrrr}\toprule
 Bank & Min & 5th & Median & 95th & RMSE 95\% CI & Hit rate 95\% CI\\\midrule
-\water & .9912 & .9939 & .9982 & 1.0043 & $[.883,1.355]$ & $[.644,.909]$\\
-\hf & .9911 & .9960 & .9997 & 1.0043 & $[.715,1.047]$ & $[.796,.984]$\\
-LiH & .9998 & .9999 & 1.0000 & 1.0001 & $[.348,.579]$ & $[.912,1]$\\
-\bh & .9994 & .9996 & 1.0000 & 1.0004 & $[.279,.419]$ & $[.912,1]$\\\bottomrule
+\water & 0.9912 & 0.9939 & 0.9982 & 1.0043 & $[0.883,1.355]$ & $[0.644,0.909]$\\
+\hf & 0.9911 & 0.9960 & 0.9997 & 1.0043 & $[0.715,1.047]$ & $[0.796,0.984]$\\
+LiH & 0.9998 & 0.9999 & 1.0000 & 1.0001 & $[0.348,0.579]$ & $[0.912,1]$\\
+\bh & 0.9994 & 0.9996 & 1.0000 & 1.0004 & $[0.279,0.419]$ & $[0.912,1]$\\\bottomrule
 \end{tabular}
 \end{center}
 At 16M, the first four columns summarize $\widehat D$. The final columns give family bootstrap bounds on RMSE (mHa) and exact binomial bounds on $\Pr(|\widehat E-E_*|\le1.6\,\mathrm{mHa})$. All bootstrap intervals use 10,000 percentile resamples. Budgets within a family share the pilot and calibration.
@@ -39,15 +38,15 @@ For each fixed bank and budget, let $s_i=\max(0.01\,\mathrm{mHa},\sqrt{\widehat 
 \begin{center}\small
 \begin{tabular}{lrrrrr}\toprule
 Bank & Cov. hits & Absolute & Scaled & Width change & 95\% interval\\\midrule
-\water & 36 & 38 / 4.227 & 37 / 4.162 & $-.064$ & $[-.087,-.041]$\\
-\hf & 38 & 39 / 3.330 & 39 / 3.270 & $-.059$ & $[-.075,-.043]$\\
-LiH & 38 & 34 / 2.108 & 38 / 2.440 & $+.333$ & $[.178,.490]$\\
-\bh & 36 & 40 / 1.442 & 40 / 1.500 & $+.059$ & $[.009,.110]$\\\bottomrule
+\water & 36 & 38 / 4.227 & 37 / 4.162 & $-0.064$ & $[-0.087,-0.041]$\\
+\hf & 38 & 39 / 3.330 & 39 / 3.270 & $-0.059$ & $[-0.075,-0.043]$\\
+LiH & 38 & 34 / 2.108 & 38 / 2.440 & $+0.333$ & $[0.178,0.490]$\\
+\bh & 36 & 40 / 1.442 & 40 / 1.500 & $+0.059$ & $[0.009,0.110]$\\\bottomrule
 \end{tabular}
 \end{center}
 Conformal entries give root hits out of 40 / mean full width in mHa. The paired width intervals condition on the training scores. The two variants share the same calibration data. The LiH gain came with wider intervals. Neither variant uniformly dominated.
 
-\textbf{Allocation details.} For a pilot in $[1,10]$M we divide remaining shots in proportion to the square roots of the fitted coefficients, fixing any binding floors and repeating. Floors are 1M endpoint, 160k assignment and 5k per refresh branch. We minimize over the pilot, round to four equal stages and pay integer counts from the remaining endpoint budget. The original inner planner is rescaled to this count. Both policies share hidden conditions and early probes. The scaled interval above was evaluated only on the original policy.
+\textbf{Allocation details.} For a pilot in $[1,10]$M we divide remaining shots in proportion to the square roots of the fitted coefficients, fixing any binding floors and repeating. Floors are 1M endpoint, 160k assignment and 5k per refresh branch. We minimize over the pilot, round to four equal stages and pay integer counts from the remaining endpoint budget. S5 checks the effect of fitting at the paid endpoint count. Both policies share hidden conditions and early probes. The scaled interval above was evaluated only on the original policy.
 
 \newpage
 \head{S3\quad Controlled interventions on \bh}
@@ -55,20 +54,20 @@ Conformal entries give root hits out of 40 / mean full width in mHa. The paired 
 
 \textbf{Readout stress.} Here we hold the original pilot, plan, refresh counts and endpoint allocation fixed. We draw a new assignment register and endpoints for each row. These are conditional stress tests outside the common-cost comparison. P and R are pooled edge precision and recall. Exact counts recovered partitions. The condition number is the worst fitted block 2-norm condition number. The final columns give learned, singleton and ideal-mask RMSE (mHa), then learned covariance hits out of 40.
 \begin{center}\small
-\begin{tabular}{lrrrrrrrr}\toprule
+\footnotesize\setlength{\tabcolsep}{4.5pt}\begin{tabular}{lrrrrrrrr}\toprule
 Scenario & P & R & Exact & Cond. & Learned & Single & Mask & Hits\\\midrule
-Original & 1 & 1 & 40 & 1.29 & .313 & 1.239 & .252 & 35\\
-Edges $\times0.25$ & -- & 0 & 0 & 1.16 & .422 & .422 & .193 & 16\\
-Edges $\times0.5$ & 1 & .965 & 34 & 1.29 & .395 & .696 & .210 & 29\\
-Edges $\times1.5$ & 1 & 1 & 40 & 1.28 & .355 & 1.799 & .245 & 34\\
-Four + four & 1 & .667 & 0 & 1.28 & .776 & 1.194 & .199 & 13\\
-Five + three & 1 & .800 & 0 & 1.29 & .823 & 1.241 & .225 & 21\\
-Six + two & 1 & .763 & 0 & 1.28 & .745 & 1.295 & .195 & 19\\
-External bit & 1 & .833 & 0 & 1.29 & .356 & 1.224 & .204 & 31\\
-Rate drift & 1 & 1 & 40 & 1.29 & 3.760 & 4.308 & 6.500 & 0\\
-40k register & 1 & 1 & 40 & 1.29 & .674 & 1.275 & .521 & 37\\
-80k register & 1 & 1 & 40 & 1.29 & .613 & 1.182 & .405 & 35\\
-160k register & 1 & 1 & 40 & 1.29 & .412 & 1.230 & .239 & 34\\\bottomrule
+Original & 1.000 & 1.000 & 40 & 1.29 & 0.313 & 1.239 & 0.252 & 35\\
+Edges $\times0.25$ & -- & 0.000 & 0 & 1.16 & 0.422 & 0.422 & 0.193 & 16\\
+Edges $\times0.5$ & 1.000 & 0.965 & 34 & 1.29 & 0.395 & 0.696 & 0.210 & 29\\
+Edges $\times1.5$ & 1.000 & 1.000 & 40 & 1.28 & 0.355 & 1.799 & 0.245 & 34\\
+Four + four & 1.000 & 0.667 & 0 & 1.28 & 0.776 & 1.194 & 0.199 & 13\\
+Five + three & 1.000 & 0.800 & 0 & 1.29 & 0.823 & 1.241 & 0.225 & 21\\
+Six + two & 1.000 & 0.763 & 0 & 1.28 & 0.745 & 1.295 & 0.195 & 19\\
+External bit & 1.000 & 0.833 & 0 & 1.29 & 0.356 & 1.224 & 0.204 & 31\\
+Rate drift & 1.000 & 1.000 & 40 & 1.29 & 3.760 & 4.308 & 6.500 & 0\\
+40k register & 1.000 & 1.000 & 40 & 1.29 & 0.674 & 1.275 & 0.521 & 37\\
+80k register & 1.000 & 1.000 & 40 & 1.29 & 0.613 & 1.182 & 0.405 & 35\\
+160k register & 1.000 & 1.000 & 40 & 1.29 & 0.412 & 1.230 & 0.239 & 34\\\bottomrule
 \end{tabular}
 \end{center}
 No edge survived at quarter strength. Doubling the original perturbation gave negative probabilities for some triples. For chains longer than three, an equal mixture of alternating pair matchings with doubled pair perturbations preserves each edge marginal. The six-site chain bridges both triples. The external bit triggers a 0.004 extra flip in another block when set. Drift raises endpoint readout rates by 20\% after calibration. Omitting each requested mask $X$ independently with probability 0.001 raises original-row mask RMSE to 0.850 mHa and yields zero covariance hits.

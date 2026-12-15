@@ -1,0 +1,27 @@
+\newpage
+\head{S5\quad Allocation and baseline sensitivity}
+\textbf{Which baseline?} Table 1 uses families 343--382. Section 8 uses families 500--539 with new draws under the same original policy. The registered producer samples assignment before early probes and draws the lower-budget endpoints before 16M. The validation routine draws early probes first and goes directly to 16M. Even the same family key gives different realizations. After aligning those streams, energy errors, counting SEs, denominators and selection errors matched the producer to absolute tolerance $10^{-8}$ on all 40 LiH and 40 \bh{} validation keys.
+\begin{center}\small
+\begin{tabular}{lrrrrr}\toprule
+LiH, original policy & RMSE & Mean & Median $|e|$ & Max $|e|$ & Top three\\\midrule
+343--382, registered & 0.466 & $+0.017$ & 0.276 & 1.249 & 43.7\%\\
+500--539, validation & 0.740 & $+0.234$ & 0.502 & 2.384 & 44.6\%\\
+500--539, registered order & 0.572 & $+0.053$ & 0.353 & 1.519 & 39.5\%\\\bottomrule
+\end{tabular}
+\end{center}
+Here $e=\widehat E-E_*$ in mHa. The largest three absolute errors account for similar shares of squared error in the first two cohorts. The median also increased. The largest validation misses (511, 525 and 512) all recovered the graph and had selection errors below 0.081 mHa. Excluding these three pairs gives 0.573 versus 0.396 mHa for the original and rescaled policies. This descriptive check addresses sensitivity to extreme observations. The S2 bootstrap interval estimates uncertainty in RMSE and is not a prediction interval for another cohort.
+
+\smallhead{Fitting the weights at the paid endpoint count}
+In Section 8 the original solver subtracts fixed calibration costs from the available budget before the three updates. For LiH this fits at 11.156M and rescales to 6.732M. For \bh{} the corresponding counts are 13.940M and 8.223M. Rescaling changes the balance of counting and calibration costs. We repeated the allocation with the paid endpoint count throughout. Each arm costs 16M, including the 80k early probes.
+\begin{center}\small
+\begin{tabular}{lrrrr}\toprule
+Bank & Original RMSE & Refit RMSE & $\Delta\mathrm{MSE}$ & 95\% interval\\\midrule
+\water & 1.248 & 0.803 & $-0.911$ & $[-1.643,-0.290]$\\
+\hf & 0.791 & 0.823 & $+0.053$ & $[-0.330,+0.438]$\\
+LiH & 0.740 & 0.402 & $-0.386$ & $[-0.713,-0.138]$\\
+\bh & 0.314 & 0.189 & $-0.063$ & $[-0.097,-0.032]$\\\bottomrule
+\end{tabular}
+\end{center}
+Units follow Section 8. The water interval now excludes zero. Changing counts also changes the sampled endpoint histograms, so the difference between 0.994 and 0.803 cannot be attributed to weight fitting alone. Against the registered-order baseline on the same new keys the paired MSE intervals were $[-0.340,-0.022]$ for LiH and $[-0.143,-0.039]$ for \bh. We report interval coverage only for the original allocation. The 39 labeled training families used to fit the allocation coefficients are an additional offline cost shared with the conformal exercise.
+
+\textbf{Replay limits.} The archive includes shot receipts and per-family digests. Strict replay can depend on floating-point libraries and processor behavior. Dense finite differences on a four-qubit case check numerator and denominator propagation and ratio curvature for all four arms. Site order in the Guadalupe extract is $0,1,2,3,4,5,7,8,9,10$, truncated to eight for the smaller systems.

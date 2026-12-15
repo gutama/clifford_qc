@@ -1,0 +1,36 @@
+\newpage
+\head{S4\quad From a bank to measured scores}
+\textbf{Matrix elements.} Write $|F\rangle$ for the Hartree--Fock determinant and $G_j|F\rangle$ for each bank vector, with $G_0=I$. Expand the following operators classically in Pauli words $W_\ell$, including the identity.
+\[
+ G_i^\dagger H_{\rm mol}G_j=\sum_\ell h_{ij\ell}W_\ell,\qquad
+ G_i^\dagger G_j=\sum_\ell s_{ij\ell}W_\ell .
+\]
+Here $H_{\rm mol}$ acts on the active register. Multiplying the common real expectations $\langle F|W_\ell|F\rangle$ by the complex coefficients gives every entry of $H$ and $S$, including the off-diagonals. Thus the trial vectors and their superpositions need no separate preparation. Contracting the coefficient arrays with $v$ gives the endpoint targets.
+
+\textbf{A setting and its readers.} Start in $|0^n\rangle$, apply $X$ on the first $N_{\rm e}$ sites, apply a Clifford $C_g$ and measure all sites in $Z$. Sorted insertion groups words that commute within each two-site block. Local basis changes and CZ gates on pairs $(0,1),(2,3),\ldots$ diagonalize the group. A reader $(g,\ell)$ exists when
+$C_gW_\ell C_g^\dagger=\sigma_{g\ell}Z^{m_{g\ell}}$.
+Its ideal score is $\sigma_{g\ell}(-1)^{m_{g\ell}\cdot y}$ on outcome $y$. All readers of a setting use the same shots. For example, setting zero of \bh{} applies $H$ on the odd site, CZ, then $H$ on both sites of each pair. The file \texttt{beh2\_settings.json} lists all 32 circuits, signs and parity masks with qubit zero first.
+
+\textbf{Active probes.} An anchor is a location sampled before planning, here site zero and pair $(0,1)$. Refresh repeats the probes at every site and pair. We simulate two binomial branches per location, preparing the observed site in zero or one and reading it in $Z$ after a nominal identity sequence. For a pair the observed site is the even one. At local rate $\gamma$ the contrast survival is $(1-4\gamma/3)^{128}$ for 128 one-site gates and $(1-16\gamma/15)^{128}$ for 64 CZ gates. Each CZ carries two attenuation factors as a routing cost model. No physical route or pulse sequence is simulated.
+
+With survival $u$, $f=(1-u)/2$ and preparation loss $\ell=0.001/N_{\rm e}$, the branch error probabilities are $a_i+d_i f$ and $b_i+d_i(f+\ell u)$. Fit the inverse log attenuation as $\widehat\lambda=L^{-1}\log[\widehat d_i/(1-\widehat e_0-\widehat e_1)]$ for depth $L=128$ or 64. A nonpositive contrast or determinant invalidates the fit. A reader with exposure counts $h$ gets factor $\exp(h^\top\widehat\lambda)$, counting gates intersecting its backward Pauli support.
+
+\textbf{Planning matrix.} Let $\theta$ collect the $2n$ singleton rates and four early branch error frequencies. Let $\mu_r(\theta)$ be the mean signed, product-corrected reader score including the exposure factor, with the forward outcome law held fixed. Then
+\[
+ U_{rk}=\sqrt{\theta_k(1-\theta_k)/M_k}\,\partial_{\theta_k}\mu_r,
+ \qquad U\in\mathbb R^{n_{\rm readers}\times(2n+4)} .
+\]
+The derivative includes the dependence of both anchor fits on the first site. We use $M_k=160{,}000$ per singleton rate and 20,000 per early branch in the original design. This diagonal approximation guides planning. Section 5 uses the full register covariance and refreshed local fits for inference.
+
+\begin{center}\footnotesize
+\begin{tabular}{lll}\toprule
+Fixed choice & Value & Purpose\\\midrule
+Pilot & $4\times980$k, 25\% range guard & Protect small estimated variances\\
+Gap floor & 0.05 Ha & Cap near-degenerate transition weights\\
+Ridge bounds & $[0.025,0.35]$ & Limit rank noise and shrinkage\\
+Endpoint guard & 2 per setting, 5\% of surplus & Retain support across three updates\\
+Edge rule & Covariance $>0.00052$, cap 3 & Limit block size and spurious merges\\
+Single loss & 0.001 per HF preparation & Test sensitivity outside the sector\\
+\bottomrule\end{tabular}
+\end{center}
+{\small These are design choices. S3 tests weak and oversized clusters. We did not tune the thresholds on the held-out families or establish optimality.}
