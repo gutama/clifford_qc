@@ -589,21 +589,22 @@ def verify_epoch(
             probe_info["spatial_fit"],
         )
         stored = rec["scoring"]["arms"][arm_name]
+        # Cross-CPU OpenBLAS kernels shift directions()/build() weights by ~2e-8 mHa.
         np.testing.assert_allclose(
-            row["err_root_mha"], stored["error_vs_bank_root_mha"], atol=1e-8, rtol=0
+            row["err_root_mha"], stored["error_vs_bank_root_mha"], atol=1e-7, rtol=0
         )
         np.testing.assert_allclose(
-            row["err_sel_mha"], stored["error_vs_selected_mha"], atol=1e-8, rtol=0
+            row["err_sel_mha"], stored["error_vs_selected_mha"], atol=1e-7, rtol=0
         )
-        np.testing.assert_allclose(row["shot_se_mha"], stored["shot_se_mha"], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(row["shot_se_mha"], stored["shot_se_mha"], atol=1e-7, rtol=0)
         np.testing.assert_allclose(
-            row["reg_se_mha"], stored["register_cal_se_mha"], atol=1e-8, rtol=0
+            row["reg_se_mha"], stored["register_cal_se_mha"], atol=1e-7, rtol=0
         )
         np.testing.assert_allclose(
-            row["probe_se_mha"], stored["probe_cal_se_mha"], atol=1e-8, rtol=0
+            row["probe_se_mha"], stored["probe_cal_se_mha"], atol=1e-7, rtol=0
         )
-        np.testing.assert_allclose(row["total_se_mha"], stored["total_se_mha"], atol=1e-8, rtol=0)
-        np.testing.assert_allclose(row["denominator"], stored["denominator"], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(row["total_se_mha"], stored["total_se_mha"], atol=1e-7, rtol=0)
+        np.testing.assert_allclose(row["denominator"], stored["denominator"], atol=1e-7, rtol=0)
         assert row["covers_root_95"] == stored["covers_bank_root_95"]
         assert row["covers_sel_95"] == stored["covers_selected_95"]
         arms[arm_name] = row
@@ -993,6 +994,36 @@ def assemble(work_root: Path) -> None:
     ARCHIVE.write_bytes(gzip.compress(raw, mtime=0))
 
 
+_SUMMARY_FLOAT_COLS = frozenset(
+    {
+        "err_root_mha",
+        "err_sel_mha",
+        "shot_se_mha",
+        "cal_se_mha",
+        "total_se_mha",
+        "denominator",
+        "model_mask_sd_mha",
+    }
+)
+
+
+def _assert_summary_csv_close(expected_text: str, actual_text: str, atol: float = 1.1e-6) -> None:
+    """Check kingston_summary.csv with exact discrete columns and 1-ULP float tolerance."""
+    exp_rows = list(csv.reader(io.StringIO(expected_text)))
+    act_rows = list(csv.reader(io.StringIO(actual_text)))
+    assert exp_rows and act_rows and exp_rows[0] == act_rows[0], "stale artifact: kingston_summary.csv"
+    header = exp_rows[0]
+    assert len(exp_rows) == len(act_rows), "stale artifact: kingston_summary.csv"
+    for r_idx, (erow, arow) in enumerate(zip(exp_rows[1:], act_rows[1:], strict=True), start=1):
+        assert len(erow) == len(arow) == len(header), f"stale artifact row {r_idx}"
+        for col, ev, av in zip(header, erow, arow, strict=True):
+            if col in _SUMMARY_FLOAT_COLS and (ev != "" or av != ""):
+                assert ev != "" and av != "", f"stale artifact col {col} row {r_idx}"
+                np.testing.assert_allclose(float(av), float(ev), atol=atol, rtol=0)
+            else:
+                assert av == ev, f"stale artifact col {col} row {r_idx}: {av!r} != {ev!r}"
+
+
 def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """Verify archive digests, rescore both epochs, check Jacobians and committed tables."""
     assert __debug__
@@ -1036,6 +1067,9 @@ def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     for path, content in targets:
         if write:
             path.write_text(content, encoding="utf-8")
+        elif path == SUMMARY:
+            # One 6-decimal entry sits 3.6e-9 from a half-way rounding point.
+            _assert_summary_csv_close(path.read_text(encoding="utf-8"), content)
         else:
             assert path.read_text(encoding="utf-8") == content, f"stale artifact: {path.name}"
     return ep1, ep2
