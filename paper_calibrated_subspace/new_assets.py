@@ -59,7 +59,15 @@ def main():
         ax.set_xticks(x, labels)
         ax.tick_params(length=0, pad=4)
     ax = axes[0]
-    ax.bar(x - 0.18, values(rows, "selection"), 0.36, label="Selection", color="#365cad")
+    ax.bar(
+        x - 0.18,
+        values(rows, "selection"),
+        0.36,
+        label="Selection",
+        color="#365cad",
+        yerr=values(rows, "selection_sd") / np.sqrt(40),
+        error_kw=dict(elinewidth=0.95, capsize=2),
+    )
     ax.bar(
         x + 0.18,
         values(rows, "endpoint"),
@@ -112,7 +120,7 @@ def main():
 
 
 def draw_kingston_hardware():
-    """Draw Figure 5: IBM Kingston two-epoch comparison and Epoch 2 2-depth ablation."""
+    """Draw the hardware figure for IBM Kingston two-epoch comparison and Epoch 2 2-depth ablation."""
     import sys
 
     root = HERE.parent

@@ -413,6 +413,30 @@ For parallel acquisition use disjoint `--families` subsets from 304
 through 382 after initializing the shared water cache. The producer
 resumes from existing results with the same producer SHA.
 
+## Recent-device readout transfer
+
+`benchmarks/run_recent_device.py` reruns the mixed-input study with the
+readout marginals of qubits 0–9 of the 17 April 2026 ibm_boston snapshot
+(`benchmarks/configs/boston_marginals.json`, taken from qiskit-ibm-runtime
+0.52.1). It reuses the registered `trial()` and caps each planted edge at
+half of its admissible shift, because the registered additive correlations
+produce negative probabilities at these lower error rates. The registered
+producer and records are unchanged. This run is exploratory and unregistered.
+Use NumPy 2.5.5 and SciPy 1.18.1. The water bank skips the producer's exact
+interpreter pin.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+work=$(mktemp -d)
+for system in water h4 lih beh2; do
+  python benchmarks/run_recent_device.py --device boston --system "$system" --cache "$work/cache" --dest "$work/rows"
+done
+python paper_calibrated_subspace/transfer.py intervals "$work/rows" "$work/cache" "$work/components"
+python paper_calibrated_subspace/transfer.py pack "$work/rows" "$work/components"
+python paper_calibrated_subspace/transfer.py summarize
+```
+
 ## Water joint assignment and spectator probes
 
 The [protocol](docs/restart/WATER_JOINT_PROTOCOL.md) fixes the four

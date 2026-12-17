@@ -84,9 +84,9 @@ def _fit_oa(oa_patterns: np.ndarray, oa_hist: np.ndarray) -> dict[str, Any]:
     totals = oa_hist.sum(axis=1)
     labels = oa_patterns @ (1 << np.arange(n - 1, -1, -1))
     probs = oa_hist / totals[:, None]
-    xor_dist = np.take_along_axis(
-        probs, np.arange(1 << n)[None, :] ^ labels[:, None], axis=1
-    ).mean(axis=0)
+    xor_dist = np.take_along_axis(probs, np.arange(1 << n)[None, :] ^ labels[:, None], axis=1).mean(
+        axis=0
+    )
     states = bits(n)
     mu = xor_dist @ states
     cov = (states.T * xor_dist) @ states - np.outer(mu, mu)
@@ -151,6 +151,7 @@ def fit_probes(
     extra_1q_short: float | None = None,
     probe_2q_target: str = "even",
     probe_model: str = "auto",
+    median_q1: bool = False,
 ) -> dict[str, Any]:
     """Fit 1-depth (4-row) or 2-depth (6-row) spatial probes with exact Jacobians."""
     n = N_QUBITS
@@ -173,6 +174,13 @@ def fit_probes(
 
     raw_log_1q = np.log(det / c_1q) / depth_1q
     log_1q = np.maximum(raw_log_1q, 0.0)
+    if median_q1:
+        # Local derivative of the order statistic on the observed, untied branch.
+        donors = np.delete(np.arange(n), 1)
+        donor = donors[np.argsort(log_1q[donors])[len(donors) // 2]]
+        if np.count_nonzero(log_1q[donors] == log_1q[donor]) != 1:
+            raise ValueError("ambiguous derivative at a tied median")
+        log_1q[1] = log_1q[donor]
     L_long = np.log(det[tgt] / c_2q) - extra_1q_long * log_1q[tgt]
     single_log_2q = L_long / depth_2q
 
@@ -241,6 +249,8 @@ def fit_probes(
         if raw_log_1q[q] > 0.0:
             jac[q, [q, q + n]] = -1.0 / (depth_1q * det[q])
             jac[q, 2 * n + 2 * q : 2 * n + 2 * q + 2] = 1.0 / (depth_1q * c_1q[q])
+    if median_q1:
+        jac[1] = jac[donor]
     for k, q in enumerate(tgt):
         row_idx = n + k
         if raw_log_2q[k] > 0.0:
@@ -249,8 +259,7 @@ def fit_probes(
             if has_short and c_2q_short is not None and w_short != 0.0:
                 short_off = 2 * n + 2 * n + n + 2 * k
                 jac[row_idx, short_off : short_off + 2] = w_short / c_2q_short[k]
-            if raw_log_1q[q] > 0.0:
-                jac[row_idx] -= (w_short * e_short + w_long * extra_1q_long) * jac[q]
+            jac[row_idx] -= (w_short * e_short + w_long * extra_1q_long) * jac[q]
 
     early_log = np.array([float(np.mean(log_1q)), float(np.mean(log_2q))], dtype=float)
     if not has_short:
@@ -426,12 +435,46 @@ def _row_to_msb_dict(row: np.ndarray) -> dict[str, int]:
     return {format(i, "08b"): int(v) for i, v in enumerate(row) if int(v) > 0}
 
 
-def verify_epoch(rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: Any) -> dict[str, Any]:
+def mask_diagnostic(bank, hist, masks, shots_per_mask, weights, loc, fit, cal, const):
+    """Between-mask SD of the linearized ratio under ideal HF and fitted product readout.
+
+    Only setting totals survived collection. This is a model sensitivity, not
+    a cluster SE or a variance to add directly to the pooled estimate.
+    """
+    settings = np.array([m["setting"] for m in masks])
+    labels = np.array([m["mask_msb"] for m in masks])
+    assert 0 <= labels.min() and labels.max() < 1 << bank.n
+    counts = np.bincount(settings, minlength=len(hist))
+    np.testing.assert_array_equal(counts * shots_per_mask, hist.sum(1))
+    assert counts.min() > 0
+    w = rescale(weights, loc, fit.log_inverse)
+    tables = bank.score_tables(w, lambda x: walsh(x / cal["walsh_attenuation"]))
+    (r, d), _ = estimate(hist, tables, const)
+    scores = 1000 * (tables[0] / d - tables[1] * r / d**2)
+    # Each row is a different mask, applied before readout and undone on output.
+    states = np.arange(1 << bank.n)
+    ix = states[:, None] ^ states[None, :]
+    means = np.array(
+        [
+            (apply(p[ix], cal["sites"]) * score[ix]).sum(axis=1)
+            for p, score in zip(bank.probs, scores, strict=True)
+        ]
+    )
+    return float(np.sqrt(np.sum(means.var(axis=1) / counts)))
+
+
+def verify_epoch(
+    rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: Any
+) -> dict[str, Any]:
     """Independently re-verify digests, zero-SWAP audits, and all 5 arms of one epoch."""
     raw = rec["raw_data"]
     cfg = rec["config"]
     assert rec["transpilation_audit"]["zero_swap_verified"] is True
-    assert all(a["swap_count"] == 0 for a in rec["transpilation_audit"]["settings"])
+    audit = rec["transpilation_audit"]
+    assert len(audit["settings"]) == 32
+    for a in audit["settings"] + audit["probes"]:
+        assert a["swap_count"] == 0 and a["isa_cz"] == a["logical_cz"]
+    assert sum(a["isa_cz"] for a in audit["settings"]) == 36
     oa_pat = np.asarray(raw["oa32_patterns"], dtype=np.int64)
     oa_hist = np.asarray(raw["oa32_hist"], dtype=np.int64)
     probe_hist = np.asarray(raw["probe_hist"], dtype=np.int64)
@@ -448,6 +491,10 @@ def verify_epoch(rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: 
     ):
         assert array_digest(arr) == raw[key], f"digest mismatch on {key}"
 
+    totals = [int(h.sum()) for h in (oa_hist, probe_hist, pilot_hist, end_hist, trex_hist)]
+    assert totals == [x["total_shots"] for x in rec["usage_summary"]["stages"]]
+    assert sum(totals) == rec["usage_summary"]["total_shots"]
+    np.testing.assert_array_equal(oa_pat, bits(5) @ bits(5)[16:24].T % 2)
     # Verify HF endianness peak on setting 1
     hf_idx = int(HF_BITSTRING, 2)
     assert int(np.argmax(pilot_hist[1])) == hf_idx and int(np.argmax(end_hist[1])) == hf_idx
@@ -504,25 +551,53 @@ def verify_epoch(rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: 
             probe_info["spatial_fit"],
         )
         stored = rec["scoring"]["arms"][arm_name]
-        np.testing.assert_allclose(row["err_root_mha"], stored["error_vs_bank_root_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["err_sel_mha"], stored["error_vs_selected_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["shot_se_mha"], stored["shot_se_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["reg_se_mha"], stored["register_cal_se_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["probe_se_mha"], stored["probe_cal_se_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["total_se_mha"], stored["total_se_mha"], atol=1e-10)
-        np.testing.assert_allclose(row["denominator"], stored["denominator"], atol=1e-10)
+        np.testing.assert_allclose(
+            row["err_root_mha"], stored["error_vs_bank_root_mha"], atol=1e-8, rtol=0
+        )
+        np.testing.assert_allclose(
+            row["err_sel_mha"], stored["error_vs_selected_mha"], atol=1e-8, rtol=0
+        )
+        np.testing.assert_allclose(row["shot_se_mha"], stored["shot_se_mha"], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(
+            row["reg_se_mha"], stored["register_cal_se_mha"], atol=1e-8, rtol=0
+        )
+        np.testing.assert_allclose(
+            row["probe_se_mha"], stored["probe_cal_se_mha"], atol=1e-8, rtol=0
+        )
+        np.testing.assert_allclose(row["total_se_mha"], stored["total_se_mha"], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(row["denominator"], stored["denominator"], atol=1e-8, rtol=0)
         assert row["covers_root_95"] == stored["covers_bank_root_95"]
         assert row["covers_sel_95"] == stored["covers_selected_95"]
         arms[arm_name] = row
 
     # Pilot-on-endpoint-weights drift diagnostic
     pilot_nogate = score_arm(
-        "no_gate", bank, pilot_hist, weights, const, shift, selected_energy,
-        loc, oa_pat, oa_hist, cal_info, probe_info["spatial_fit"],
+        "no_gate",
+        bank,
+        pilot_hist,
+        weights,
+        const,
+        shift,
+        selected_energy,
+        loc,
+        oa_pat,
+        oa_hist,
+        cal_info,
+        probe_info["spatial_fit"],
     )
     pilot_prod = score_arm(
-        "product", bank, pilot_hist, weights, const, shift, selected_energy,
-        loc, oa_pat, oa_hist, cal_info, probe_info["spatial_fit"],
+        "product",
+        bank,
+        pilot_hist,
+        weights,
+        const,
+        shift,
+        selected_energy,
+        loc,
+        oa_pat,
+        oa_hist,
+        cal_info,
+        probe_info["spatial_fit"],
     )
 
     out: dict[str, Any] = {
@@ -541,11 +616,20 @@ def verify_epoch(rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: 
         "pilot_prod_sel_mha": pilot_prod["err_sel_mha"],
     }
 
+    out["mask_sd_mha"] = mask_diagnostic(
+        bank,
+        trex_hist,
+        raw["trex_masks"],
+        cfg["shot_chunk"] // cfg["trex_masks_per_chunk"],
+        weights,
+        loc,
+        probe_info["spatial_fit"],
+        cal_info,
+        const,
+    )
     # 2-depth ablation + q1 coherent 1Q-probe sensitivity check (when 6-row probes exist)
     if probe_hist.shape[0] == 6:
         ablation: dict[str, dict[str, Any]] = {}
-        med_1q = float(np.median([probe_info["clipped_log_inverse"][i] for i in range(8) if i != 1]))
-        det = cal_info["determinants"]
         e_long = float(cfg["extra_1q_per_2q_probe"])
         e_short = float(cfg["extra_1q_per_2q_short"])
         for tag, use_med_q1 in (("measured", False), ("q1_median", True)):
@@ -560,27 +644,36 @@ def verify_epoch(rec: dict[str, Any], bank: Any, loc: list[np.ndarray], sector: 
                     extra_1q_short=e_short,
                     probe_2q_target=str(cfg["probe_2q_target"]),
                     probe_model=m_name,
+                    median_q1=use_med_q1,
                 )
                 sfit = pi["spatial_fit"]
-                if use_med_q1:
-                    log_inv = sfit.log_inverse.copy()
-                    log_inv[1] = med_1q
-                    L_l0 = float(np.log(det[1] / pi["contrast_2q"][0]) - e_long * med_1q)
-                    L_s0 = float(np.log(det[1] / pi["contrast_2q_short"][0]) - e_short * med_1q)
-                    if m_name == "single":
-                        log_inv[8] = max(L_l0 / 64.0, 0.0)
-                    elif m_name == "slope":
-                        log_inv[8] = max((L_l0 - L_s0) / 62.0, 0.0)
-                    else:
-                        log_inv[8] = max((63.0 * L_s0 - L_l0) / 62.0, 0.0)
-                    sfit = GateFit(log_inv, sfit.gradient, sfit.variances)
                 p_row = score_arm(
-                    "product", bank, end_hist, weights, const, shift, selected_energy,
-                    loc, oa_pat, oa_hist, cal_info, sfit,
+                    "product",
+                    bank,
+                    end_hist,
+                    weights,
+                    const,
+                    shift,
+                    selected_energy,
+                    loc,
+                    oa_pat,
+                    oa_hist,
+                    cal_info,
+                    sfit,
                 )
                 t_row = score_arm(
-                    "trex", bank, trex_hist, weights, const, shift, selected_energy,
-                    loc, oa_pat, oa_hist, cal_info, sfit,
+                    "trex",
+                    bank,
+                    trex_hist,
+                    weights,
+                    const,
+                    shift,
+                    selected_energy,
+                    loc,
+                    oa_pat,
+                    oa_hist,
+                    cal_info,
+                    sfit,
                 )
                 ablation[f"{tag}:{m_name}"] = {"product": p_row, "trex": t_row}
         out["ablation"] = ablation
@@ -623,11 +716,18 @@ def check_probe_jacobians() -> None:
 
     h0 = make_h(p1)
     eps = 1e-6
-    for model in ("single", "slope", "eff1"):
+    for model, median in ((m, flag) for m in ("single", "slope", "eff1") for flag in (False, True)):
         base = fit_probes(
-            cal, h0, 128, 64, depth_2q_short=2,
-            extra_1q_long=34.21875, extra_1q_short=3.484375,
-            probe_2q_target="odd", probe_model=model,
+            cal,
+            h0,
+            128,
+            64,
+            depth_2q_short=2,
+            extra_1q_long=34.5,
+            extra_1q_short=3.59375,
+            median_q1=median,
+            probe_2q_target="odd",
+            probe_model=model,
         )
         jac = base["spatial_fit"].gradient
         assert jac.shape == (12, 48)
@@ -639,13 +739,20 @@ def check_probe_jacobians() -> None:
                     ci["determinants"][q] -= sgn * eps
                     vals.append(
                         fit_probes(
-                            ci, h0, 128, 64, depth_2q_short=2,
-                            extra_1q_long=34.21875, extra_1q_short=3.484375,
-                            probe_2q_target="odd", probe_model=model,
+                            ci,
+                            h0,
+                            128,
+                            64,
+                            depth_2q_short=2,
+                            extra_1q_long=34.5,
+                            extra_1q_short=3.59375,
+                            median_q1=median,
+                            probe_2q_target="odd",
+                            probe_model=model,
                         )["spatial_fit"].log_inverse
                     )
                 np.testing.assert_allclose(
-                    (vals[0] - vals[1]) / (2 * eps), jac[:, q + 8 * is_beta], atol=1e-9
+                    (vals[0] - vals[1]) / (2 * eps), jac[:, q + 8 * is_beta], atol=1e-9, rtol=0
                 )
         for blk, rbase, qs in ((0, 0, range(8)), (1, 2, (1, 3, 5, 7)), (2, 4, (1, 3, 5, 7))):
             off = 16 if blk == 0 else (32 if blk == 1 else 40)
@@ -657,13 +764,23 @@ def check_probe_jacobians() -> None:
                         m[rbase + kind, q] += sgn * eps * (1 if kind == 0 else -1)
                         vals.append(
                             fit_probes(
-                                cal, make_h(m), 128, 64, depth_2q_short=2,
-                                extra_1q_long=34.21875, extra_1q_short=3.484375,
-                                probe_2q_target="odd", probe_model=model,
+                                cal,
+                                make_h(m),
+                                128,
+                                64,
+                                depth_2q_short=2,
+                                extra_1q_long=34.5,
+                                extra_1q_short=3.59375,
+                                median_q1=median,
+                                probe_2q_target="odd",
+                                probe_model=model,
                             )["spatial_fit"].log_inverse
                         )
                     np.testing.assert_allclose(
-                        (vals[0] - vals[1]) / (2 * eps), jac[:, off + 2 * k + kind], atol=1e-9
+                        (vals[0] - vals[1]) / (2 * eps),
+                        jac[:, off + 2 * k + kind],
+                        atol=1e-9,
+                        rtol=0,
                     )
 
 
@@ -684,6 +801,8 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
             "denominator",
             "covers_root_95",
             "covers_sel_95",
+            "se_scope",
+            "model_mask_sd_mha",
         ]
     )
     for ep_name, mode, data in (
@@ -705,6 +824,8 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
                     f"{r['denominator']:.6f}",
                     int(r["covers_root_95"]),
                     int(r["covers_sel_95"]),
+                    "fixed_randomizations",
+                    f"{data['mask_sd_mha']:.6f}" if arm == "trex" else "",
                 ]
             )
 
@@ -755,34 +876,67 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
     return buf.getvalue(), "\n".join(rows_tex) + "\n", "\n".join(ab_tex) + "\n"
 
 
+def reconcile_usage(bundle):
+    """Distinguish the recorded account total from attributable job usage."""
+    account = bundle["account_usage_summary"]
+    jobs = [bundle["smoke"]["stage"], bundle["epoch1_untwirled_probes"]["meta"]]
+    for key in ("epoch1_adjacent", "epoch2_disjoint"):
+        usage = bundle[key]["usage_summary"]
+        stages = usage["stages"]
+        assert math.isclose(sum(s["actual_ru"] for s in stages), usage["actual_ru"])
+        assert sum(s["actual_seconds"] for s in stages) == usage["actual_qpu_seconds"]
+        jobs.extend(stages)
+    ids = [j for s in jobs for j in s["job_ids"]]
+    assert len(ids) == len(set(ids)) == 14
+    assert all(s["backend_name"] == bundle["backend"] for s in jobs)
+    assert all(s["shots_per_circuit"] * s["n_circuits"] == s["total_shots"] for s in jobs)
+    # The early smoke receipt still read zero. Use the separately recorded final value.
+    ru = account["smoke_finalized_ru"] + sum(s["actual_ru"] for s in jobs[1:])
+    seconds = account["smoke_finalized_seconds"] + sum(s["actual_seconds"] for s in jobs[1:])
+    return dict(
+        jobs=len(ids),
+        shots=sum(s["total_shots"] for s in jobs),
+        attributed_ru=round(ru, 6),
+        seconds=seconds,
+        unattributed_ru=round(account["total_consumed_ru"] - ru, 6),
+        unattributed_seconds=account["total_consumed_seconds"] - seconds,
+    )
+
+
 def assemble(work_root: Path) -> None:
     """Package live ibm_kingston provenance into kingston_hardware.json.gz."""
     smoke = json.loads((work_root / "beh2_smoke_kingston" / "smoke_record.json").read_text())
     ep1 = json.loads((work_root / "beh2_kingston_epoch1_adjacent" / "run_record.json").read_text())
     untw = json.loads(
         (
-            work_root / "beh2_kingston_epoch1_adjacent" / "raw_stage2_probes_untwirled_coherent.json"
+            work_root
+            / "beh2_kingston_epoch1_adjacent"
+            / "raw_stage2_probes_untwirled_coherent.json"
         ).read_text()
     )
     ep2 = json.loads((work_root / "beh2_kingston_epoch2_disjoint" / "run_record.json").read_text())
+    # Account-level and finalized smoke receipts are external observations.
+    # Never infer them by summing the (partly provisional) stage metadata.
+    receipt = json.loads((work_root / "kingston_account.json").read_text())
     bundle = {
         "schema": "clifford_qc.kingston_hardware.v1",
         "backend": "ibm_kingston",
         "date_utc": "2026-12-17",
         "account_usage_summary": {
-            "smoke_finalized_ru": 0.0886,
-            "smoke_finalized_seconds": 6.0,
+            "smoke_finalized_ru": float(receipt["smoke_finalized_ru"]),
+            "smoke_finalized_seconds": float(receipt["smoke_finalized_seconds"]),
             "untwirled_probe_ru": float(untw["meta"]["actual_ru"]),
             "epoch1_ru": float(ep1["usage_summary"]["actual_ru"]),
             "epoch2_ru": float(ep2["usage_summary"]["actual_ru"]),
-            "total_consumed_ru": 9.488776,
-            "total_consumed_seconds": 570.0,
+            "total_consumed_ru": float(receipt["total_consumed_ru"]),
+            "total_consumed_seconds": float(receipt["total_consumed_seconds"]),
         },
         "smoke": smoke,
         "epoch1_untwirled_probes": untw,
         "epoch1_adjacent": ep1,
         "epoch2_disjoint": ep2,
     }
+    reconcile_usage(bundle)
     raw = json.dumps(bundle, allow_nan=False, separators=(",", ":")).encode("utf-8")
     ARCHIVE.write_bytes(gzip.compress(raw, mtime=0))
 
@@ -791,6 +945,15 @@ def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """Verify archive digests, rescore both epochs, check Jacobians and committed tables."""
     assert __debug__
     bundle = json.loads(gzip.decompress(ARCHIVE.read_bytes()).decode("utf-8"))
+    usage = reconcile_usage(bundle)
+    assert usage == dict(
+        jobs=14,
+        shots=2035712,
+        attributed_ru=9.392467,
+        seconds=570,
+        unattributed_ru=0.096309,
+        unattributed_seconds=0,
+    )
     manifest_sha = hashlib.sha256(MANIFEST.read_bytes()).hexdigest()
     for key in ("smoke", "epoch1_adjacent", "epoch2_disjoint"):
         assert bundle[key]["manifest"]["sha256"] == manifest_sha
@@ -808,6 +971,7 @@ def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
 
     ep1 = verify_epoch(bundle["epoch1_adjacent"], bank, loc, sector)
     ep2 = verify_epoch(bundle["epoch2_disjoint"], bank, loc, sector)
+    ep2["usage"] = usage
     check_probe_jacobians()
 
     csv_text, rows_tex, ab_tex = render_outputs(ep1, ep2)
@@ -832,6 +996,7 @@ if __name__ == "__main__":
     if ns.assemble is not None:
         assemble(ns.assemble)
     e1, e2 = check(write=bool(ns.assemble or ns.write))
+    print("Usage reconciliation", e2["usage"])
     print(
         f"Verified ibm_kingston archive: Epoch 1 (adjacent, {e1['total_shots']:,} shots) "
         f"prod={e1['arms']['product']['err_root_mha']:+.3f}, trex={e1['arms']['trex']['err_root_mha']:+.3f} mHa | "

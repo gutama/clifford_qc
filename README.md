@@ -29,27 +29,49 @@ that measures one target Pauli word.
 The [reader audit](paper_calibrated_subspace/readers.csv) verified all
 123,964 available target parities, including signs and masks.
 [Reweighting the records](paper_calibrated_subspace/README.md#reader-and-calibration-audit)
-reduced sensitivity to shared calibration errors. On BeH₂, protecting the
-estimator against electron loss also mattered. In 40 fresh simulations
-at 16M shots, the combined change lowered predicted RMSE from 0.298 to
-0.191 mHa relative to the original plan.
+reduced sensitivity to shared calibration errors. We combined it with
+constraints on single-electron loss and rescored the same histograms in
+40 fresh simulations per eight-qubit bank at 16M shots.
+
+| Bank | Original RMSE (mHa) | Combined RMSE (mHa) | Original 95% interval hits | Combined 95% interval hits |
+|---|---:|---:|---:|---:|
+| H₄ | 0.736 | 0.694 | 39/40 | 39/40 |
+| LiH | 0.729 | 0.254 | 37/40 | 38/40 |
+| BeH₂ | 0.301 | 0.192 | 35/40 | 38/40 |
+
+RMSE uses the sampled estimates. On BeH₂, reweighting alone covered
+only 22/40 roots. In a separate water study, averaging over endpoint
+noise removed the apparent benefit of reallocating shots.
+The [follow-up checks](paper_calibrated_subspace/README.md#endpoint-noise-and-interval-coverage)
+report both results and test calibration reuse. The molecular measurements
+all start from a Hartree–Fock determinant.
 
 In the [original study](docs/restart/MIXED_CHANNEL.md), the first tested
 budgets to reach 1.6 mHa RMSE against the noiseless bank root were 12M
 shots for stretched H₂O, 8M for stretched H₄ and 6M for LiH and BeH₂.
 That four-bank coverage study used archived IBM Guadalupe readout rates
-and simulated correlations, drift and loss. Section 8.2 of the
-[manuscript](paper_calibrated_subspace/manuscript.pdf) adds an
-exploratory two-epoch live test of the 32-setting BeH₂ bank on IBM
-Kingston (zero SWAPs, OA-32 readout calibration, software Pauli-twirled
-CZ probes and paired TREX): an adjacent chain with a 14-minute pause and
-single-depth probes left `+5.969 ± 0.224 mHa` (product/learned) and
-`+3.325 ± 0.283 mHa` (TREX), whereas an uninterrupted epoch on four
-graph-isolated pairs with two-depth odd-target probes reached
-`-0.405 ± 0.296 mHa` and `-0.165 ± 0.318 mHa` relative to the bank root,
-covering both targets at 95% confidence. Two epochs on one device test
-hardware failure modes and calibration transfer rather than population
-coverage.
+and simulated correlations, drift and loss.
+
+We also ran the 32-setting BeH₂ bank [twice on IBM Kingston](paper_calibrated_subspace/README.md#ibm-kingston-hardware-test).
+The table gives signed errors relative to the bank root, with one conditional
+standard error in mHa.
+
+| Kingston run | Product inversion | TREX |
+| --- | ---: | ---: |
+| 1 · Adjacent pairs | +5.969 ± 0.224 | +3.325 ± 0.283 |
+| 2 · Separated pairs | −0.405 ± 0.296 | −0.165 ± 0.318 |
+
+Layout, timing, probe design and shot counts changed together. Two runs
+cannot establish which change mattered or how often intervals cover the
+root. The error bars condition on the realized randomizations because
+the archive pools counts across masks.
+
+A [rerun with 2026 ibm_boston readout rates](paper_calibrated_subspace/README.md#recent-device-readout-rates)
+caps the planted correlations, which the original additive form cannot
+carry at those lower error rates. Learned-block RMSE changed within paired
+uncertainty on all four banks, but BeH₂ covariance intervals covered only
+15/40 bank roots because the mean error did not shrink with the calibration
+noise.
 
 The installed package supports [product readout calibration](clifford_qc/measurement/calibrated_readout.py).
 The [study code](benchmarks/run_mixed_channel.py) also learns correlated blocks

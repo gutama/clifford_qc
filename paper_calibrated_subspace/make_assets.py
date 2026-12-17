@@ -21,7 +21,8 @@ LINES = [
 
 
 def write_table(name, rows, heading):
-    text = [r"\begin{tabular}{l" + "r"*(len(heading)-1) + "}", r"\toprule",
+    align = "lrrrrrcccc" if name == "costs.tex" else "l" + "r"*(len(heading)-1)
+    text = [r"\begin{tabular}{" + align + "}", r"\toprule",
             " & ".join(heading)+r" \\", r"\midrule"]
     text.extend(" & ".join(row)+r" \\" for row in rows)
     text.extend([r"\bottomrule", r"\end{tabular}"])

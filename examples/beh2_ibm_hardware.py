@@ -29,6 +29,7 @@ Re-score any saved raw archive offline without Qiskit or hardware access::
     python examples/beh2_ibm_hardware.py --mode rescore \\
         --input work/beh2_epoch1/run_record.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -289,7 +290,7 @@ def assert_hf_endianness(hf_row: np.ndarray, *, min_prob: float = 0.5) -> dict[s
     if top_bits != HF_BITSTRING or hf_prob < min_prob:
         raise RuntimeError(
             f"HF endianness/preparation check failed: modal outcome={top_bits!r} "
-            f"(p={hf_row[top_idx]/total:.4f}), P({HF_BITSTRING})={hf_prob:.4f}, "
+            f"(p={hf_row[top_idx] / total:.4f}), P({HF_BITSTRING})={hf_prob:.4f}, "
             f"P({HF_BITSTRING[::-1]})={rev_hf_prob:.4f}"
         )
     return {
@@ -360,9 +361,7 @@ def build_setting_circuit(
 ) -> Any:
     """Build one logical BeH2 setting circuit with optional software CZ Pauli twirl and X mask."""
     QuantumCircuit, _ = _import_qiskit()
-    qc = QuantumCircuit(
-        N_QUBITS, N_QUBITS, name=name or f"beh2_s{setting['index']:02d}"
-    )
+    qc = QuantumCircuit(N_QUBITS, N_QUBITS, name=name or f"beh2_s{setting['index']:02d}")
     for gate_name, sites in setting["gates"]:
         if gate_name == "CZ" and twirl_rng is not None:
             pa, pb = int(twirl_rng.integers(4)), int(twirl_rng.integers(4))
@@ -398,9 +397,7 @@ def build_trex_setting_circuit(
     twirl_rng: np.random.Generator | None = None,
 ) -> Any:
     """Append a software-tracked pre-readout X mask (``q0``-MSB) with optional CZ Pauli twirl."""
-    return build_setting_circuit(
-        setting, name=name, twirl_rng=twirl_rng, trex_mask=mask_int
-    )
+    return build_setting_circuit(setting, name=name, twirl_rng=twirl_rng, trex_mask=mask_int)
 
 
 def build_probe_circuits(
@@ -595,7 +592,7 @@ def select_four_pair_layout(
             )
             if edge not in cz_edges:
                 raise ValueError(
-                    f"requested pair ({explicit_layout[k]}, {explicit_layout[k+1]}) "
+                    f"requested pair ({explicit_layout[k]}, {explicit_layout[k + 1]}) "
                     f"is not a native CZ edge on {backend.name}"
                 )
         return list(explicit_layout)
@@ -669,9 +666,7 @@ def select_four_pair_layout(
         t2u, _ = _safe_prop(props, u, "T2")
         t1v, _ = _safe_prop(props, v, "T1")
         t2v, _ = _safe_prop(props, v, "T2")
-        coherence_ok = all(
-            val is None or val >= 60e-6 for val in (t1u, t2u, t1v, t2v)
-        )
+        coherence_ok = all(val is None or val >= 60e-6 for val in (t1u, t2u, t1v, t2v))
         scored.append((0 if coherence_ok else 1, e_cz + eu + ev, u, v))
     scored.sort()
 
@@ -718,7 +713,9 @@ def capture_backend_snapshot(backend: Any, layout: list[int]) -> dict[str, Any]:
             {
                 "logical": logical,
                 "physical": phys,
-                "readout_error": float(m_info.error) if m_info and m_info.error is not None else None,
+                "readout_error": float(m_info.error)
+                if m_info and m_info.error is not None
+                else None,
                 "readout_duration_s": (
                     float(m_info.duration) if m_info and m_info.duration is not None else None
                 ),
@@ -987,6 +984,28 @@ def apply_synthetic_correlated_readout(
     return out
 
 
+def finalized_usage(job):
+    """Keep pending receipts distinct from zero usage."""
+    for attempt in range(6):
+        try:
+            usage = (job.metrics() or {}).get("usage") or {}
+            if usage.get("status") == "complete":
+                return float(usage["qpu_charge_time_seconds"]), float(usage["value"])
+        except Exception:
+            # The result is still usable if metering is temporarily unavailable.
+            pass
+        if attempt < 5:
+            time.sleep(1.0)
+    return None, None
+
+
+def complete_usage(values):
+    """Never present a partial set of job or stage receipts as the total."""
+    if not values or any(v is None or not math.isfinite(v) or v < 0 for v in values):
+        return None
+    return math.fsum(values)
+
+
 class OpenPlanExecutor:
     """Unified Open Plan execution wrapper (AerSimulator offline OR IBM live QPU).
 
@@ -1105,17 +1124,13 @@ class OpenPlanExecutor:
         for start in range(0, len(exec_circuits), self.max_pubs_per_job):
             sub_circs = exec_circuits[start : start + self.max_pubs_per_job]
             sub_audits = audits[start : start + self.max_pubs_per_job]
-            est_seconds += SUB_JOB_OVERHEAD_S + sum(
-                a.per_shot_seconds * shots for a in sub_audits
-            )
+            est_seconds += SUB_JOB_OVERHEAD_S + sum(a.per_shot_seconds * shots for a in sub_audits)
             jobs.append(self._sampler.run(sub_circs, shots=int(shots)))
 
         rows = np.zeros((len(isa_circuits), 1 << N_QUBITS), dtype=np.int64)
         job_ids: list[str] = []
-        actual_sec_total = 0.0
-        actual_ru_total = 0.0
-        have_sec = False
-        have_ru = False
+        seconds = []
+        resource_units = []
 
         cursor = 0
         for job in jobs:
@@ -1126,25 +1141,11 @@ class OpenPlanExecutor:
                 rows[cursor] = qiskit_counts_to_msb_row(counts, N_QUBITS)
                 cursor += 1
             if self.live:
-                # IBM Quantum finalizes RU metering asynchronously ~1-5 s after result()
-                for _ in range(6):
-                    try:
-                        status = (job.metrics() or {}).get("usage", {}).get("status")
-                        if status == "complete":
-                            break
-                    except Exception:
-                        break
-                    time.sleep(1.0)
-                try:
-                    actual_sec_total += float(job.usage())
-                    have_sec = True
-                except Exception:
-                    pass
-                try:
-                    actual_ru_total += float(job.usage(resource_units=True))
-                    have_ru = True
-                except Exception:
-                    pass
+                # Read both quantities from one finalized receipt. The SDK can
+                # otherwise return a provisional zero while metering is pending.
+                sec, ru = finalized_usage(job)
+                seconds.append(sec)
+                resource_units.append(ru)
 
         assert cursor == len(isa_circuits)
         if self.synthetic_correlated_readout:
@@ -1159,8 +1160,8 @@ class OpenPlanExecutor:
             shots_per_circuit=int(shots),
             total_shots=int(len(isa_circuits) * shots),
             estimated_seconds=float(est_seconds),
-            actual_seconds=actual_sec_total if have_sec else None,
-            actual_ru=actual_ru_total if have_ru else None,
+            actual_seconds=complete_usage(seconds),
+            actual_ru=complete_usage(resource_units),
             wall_seconds=float(time.monotonic() - t0),
             started_utc=started,
             finished_utc=utc_now(),
@@ -1244,9 +1245,7 @@ def fit_oa_register(
         np.maximum(beta * (1.0 - beta), 0.25 / (n1 + 1.0)) / n1,
     ]
     cal = Calibration(
-        SimpleNamespace(
-            n=n, alpha=alpha, beta=beta, determinants=det, parameter_variance=pvar
-        )
+        SimpleNamespace(n=n, alpha=alpha, beta=beta, determinants=det, parameter_variance=pvar)
     )
 
     return {
@@ -1534,6 +1533,40 @@ def _register_variance(oa_hist: np.ndarray, grad: np.ndarray) -> float:
     return float((np.einsum("ij,ij,ij->i", z, z, p) / sizes).sum())
 
 
+def trex_cluster_variance(hist, pubs, tables, gradient):
+    """Estimate endpoint variance from independent mask draws, including within-PUB noise.
+
+    Each PUB is one uniform-shot mask draw. Repeat mask values are valid draws.
+    The numerator and denominator share the same mask and the same shots.
+    """
+    grouped = [[] for _ in hist]
+    for pub in pubs:
+        g = pub["setting"]
+        row = np.asarray(pub["unmasked_counts"])
+        if not (0 <= g < len(hist) and 0 <= pub["mask_msb"] < hist.shape[1]):
+            raise ValueError("invalid TREX setting or mask")
+        if row.shape != hist[g].shape or row.dtype.kind not in "iu" or row.min() < 0:
+            raise ValueError("invalid TREX PUB counts")
+        grouped[g].append(row)
+    variance = np.zeros(2)
+    for g, draws in enumerate(grouped):
+        if len(draws) < 2:
+            raise ValueError("TREX requires at least two mask draws per setting")
+        counts = np.stack(draws)
+        size = counts.sum(axis=1)
+        if (
+            size.min() <= 0
+            or size.min() != size.max()
+            or not np.array_equal(counts.sum(0), hist[g])
+        ):
+            raise ValueError("inconsistent TREX PUB totals")
+        means = counts @ np.stack([t[g] for t in tables], axis=1) / size[:, None]
+        variance += np.var(np.column_stack((means @ gradient, means[:, 1])), axis=0, ddof=1) / len(
+            draws
+        )
+    return variance
+
+
 def score_arm_with_covariance(
     *,
     arm_name: str,
@@ -1548,6 +1581,7 @@ def score_arm_with_covariance(
     oa_hist: np.ndarray,
     cal_info: dict[str, Any],
     probe_info: dict[str, Any],
+    trex_pubs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Score one mitigation arm with both shot-only and full calibration-propagated SE."""
     n = bank.n
@@ -1590,6 +1624,15 @@ def score_arm_with_covariance(
     shot_var_ha2 = float(max(0.0, grad_ratio @ cov.sum(axis=2) @ grad_ratio))
     denom_se = float(math.sqrt(max(0.0, float(cov[1, 1].sum()))))
 
+    se_scope = "fixed_randomizations"
+    if is_trex and trex_pubs is not None:
+        # Replace the pooled shot term. Adding the cluster estimate would double count.
+        shot_var_ha2, denom_var = trex_cluster_variance(
+            endpoint_hist, trex_pubs, tables, grad_ratio
+        )
+        denom_se = math.sqrt(denom_var)
+        se_scope = "independent_endpoint_mask_pubs"
+
     # Calibration variance propagation (OA assignment register + gate refresh probes)
     reg_var_ha2 = 0.0
     probe_var_ha2 = 0.0
@@ -1630,9 +1673,7 @@ def score_arm_with_covariance(
         if use_gates:
             # Propagate gate-probe dependence on BOTH the assignment marginals and probe errors.
             sens = (moments_flat @ loc_flat) @ sfit.gradient
-            gate_mats = [
-                ([q], np.array([[0.0, sens[n + q]], [sens[q], 0.0]])) for q in range(n)
-            ]
+            gate_mats = [([q], np.array([[0.0, sens[n + q]], [sens[q], 0.0]])) for q in range(n)]
             oa_grad = oa_grad + _lift_oa(gate_mats, oa_patterns)
             probe_sens = sens[2 * n :]
             probe_var_ha2 = float(np.sum((probe_sens**2) * sfit.variances[2 * n :]))
@@ -1657,6 +1698,7 @@ def score_arm_with_covariance(
         "error_vs_exact_ground_mha": err_fci_mha,
         "denominator": float(d),
         "denominator_relative_se": denom_se / float(d),
+        "se_scope": se_scope,
         "shot_se_mha": shot_se_mha,
         "register_cal_se_mha": reg_se_mha,
         "probe_cal_se_mha": probe_se_mha,
@@ -1776,6 +1818,7 @@ def score_full_epoch(
     cov_threshold: float,
     endpoint_target_shots: int,
     reference_label: str,
+    trex_pubs: list[dict[str, Any]] | None = None,
     count_virtual_phase: bool = False,
     extra_1q_per_2q_probe: float = 2.0,
     depth_2q_short: int | None = None,
@@ -1843,6 +1886,7 @@ def score_full_epoch(
     if trex_hist is not None:
         arms["trex"] = score_arm_with_covariance(
             arm_name="trex",
+            trex_pubs=trex_pubs,
             bank=bank,
             endpoint_hist=trex_hist,
             weights=weights,
@@ -1874,10 +1918,11 @@ def score_full_epoch(
             m_arms: dict[str, Any] = {}
             for a_name, h_use in (
                 ("product", endpoint_hist),
-                *( [("trex", trex_hist)] if trex_hist is not None else [] ),
+                *([("trex", trex_hist)] if trex_hist is not None else []),
             ):
                 m_arms[a_name] = score_arm_with_covariance(
                     arm_name=a_name,
+                    trex_pubs=trex_pubs,
                     bank=bank,
                     endpoint_hist=h_use,
                     weights=weights,
@@ -1970,7 +2015,8 @@ def load_fake_backend(name: str) -> Any:
         available = sorted(
             attr
             for attr in dir(fake_provider)
-            if attr.startswith("Fake") and ("Kingston" in attr or "Fez" in attr or "Marrakesh" in attr)
+            if attr.startswith("Fake")
+            and ("Kingston" in attr or "Fez" in attr or "Marrakesh" in attr)
         )
         raise ValueError(f"unknown fake backend {name!r}; Heron options include {available}")
     return cls()
@@ -2057,6 +2103,72 @@ def _stage_from_dict(d: dict[str, Any]) -> StageExecution:
     )
 
 
+def checkpoint_context(snapshot, manifest_sha, args, live):
+    """Bind calibration and pilot data to the ordered physical patch and experiment."""
+    return dict(
+        schema=2,
+        live=live,
+        backend=snapshot["backend_name"],
+        layout=snapshot["layout"],
+        calibration_time=snapshot["last_update_date"],
+        snapshot_sha256=sha256_bytes(json.dumps(snapshot, sort_keys=True).encode()),
+        manifest_sha256=manifest_sha,
+        seed=args.seed,
+        optimization_level=args.optimization_level,
+        enable_dd=args.enable_dd,
+        cal_shots=args.cal_shots,
+        pilot_shots=args.pilot_shots,
+        oa_sha256=array_digest(oa32_inputs(N_QUBITS)),
+    )
+
+
+def checkpoint(context, meta, key, hist, oa_job_ids):
+    return {
+        "context": context,
+        "oa_job_ids": list(oa_job_ids),
+        "meta": _stage_to_dict(meta),
+        "hist_sha256": array_digest(hist),
+        key: hist.tolist(),
+    }
+
+
+def load_checkpoints(oa_path, pilot_path, context):
+    """Reject incomplete or incompatible records before opening a batch or spending RUs."""
+    if not context["live"] or not context["calibration_time"]:
+        raise ValueError("cannot verify live calibration timestamp for resume")
+    loaded = []
+    for path, stage, key, shots in (
+        (oa_path, "oa32_calibration", "oa_hist", context["cal_shots"]),
+        (pilot_path, "pilot", "pilot_hist", context["pilot_shots"]),
+    ):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("context") != context:
+            raise ValueError(f"{path}: missing or incompatible checkpoint provenance")
+        meta = _stage_from_dict(data["meta"])
+        hist = np.asarray(data[key])
+        if (
+            meta.backend_name != context["backend"]
+            or meta.stage != stage
+            or not meta.job_ids
+            or meta.n_circuits != 32
+            or meta.shots_per_circuit != shots
+            or meta.total_shots != 32 * shots
+            or hist.shape != (32, 256)
+            or hist.dtype.kind not in "iu"
+            or hist.min() < 0
+            or not np.all(hist.sum(1) == shots)
+            or data.get("hist_sha256") != array_digest(hist.astype(np.int64))
+        ):
+            raise ValueError(f"{path}: invalid checkpoint metadata or counts")
+        if not loaded:
+            oa_ids = list(meta.job_ids)
+        if data.get("oa_job_ids") != oa_ids:
+            raise ValueError(f"{path}: pilot and calibration come from different acquisitions")
+        loaded.append((hist.astype(np.int64), meta))
+    assert_hf_endianness(loaded[1][0][1])
+    return loaded
+
+
 def run_epoch(
     *,
     backend: Any,
@@ -2073,9 +2185,13 @@ def run_epoch(
             "Runtime twirling.enable_gates=True has a 0-CZ zero-fill bug on qiskit-ibm-runtime "
             "0.52.1; use the built-in software CZ Pauli twirling (--software-pauli-twirl, default on)."
         )
-    explicit_layout = (
-        [int(x.strip()) for x in args.layout.split(",")] if args.layout else None
-    )
+    if live and args.synthetic_correlated_readout:
+        raise ValueError("synthetic correlated readout is only for offline runs")
+    if args.include_trex and (
+        args.trex_masks_per_chunk < 2 or args.shot_chunk % args.trex_masks_per_chunk
+    ):
+        raise ValueError("TREX needs at least two masks per chunk dividing the shot count")
+    explicit_layout = [int(x.strip()) for x in args.layout.split(",")] if args.layout else None
     layout = select_four_pair_layout(backend, explicit_layout, layout_mode=args.layout_mode)
     snapshot = capture_backend_snapshot(backend, layout)
 
@@ -2085,6 +2201,12 @@ def run_epoch(
     if resuming and not (resume_oa_path.exists() and resume_pilot_path.exists()):
         raise FileNotFoundError(
             f"--resume-oa-pilot requires existing {resume_oa_path} and {resume_pilot_path}"
+        )
+
+    context = checkpoint_context(snapshot, manifest_sha, args, live)
+    if resuming:
+        (oa_hist, meta_oa), (pilot_hist, meta_pilot) = load_checkpoints(
+            resume_oa_path, resume_pilot_path, context
         )
 
     # 1. Build logical circuits and transpile with strict zero-SWAP / exact-CZ audit
@@ -2115,9 +2237,7 @@ def run_epoch(
         seed=args.seed,
     )
     extra_1q_long = float(extra_1q_info["long"])
-    extra_1q_short = (
-        float(extra_1q_info["short"]) if extra_1q_info["short"] is not None else None
-    )
+    extra_1q_short = float(extra_1q_info["short"]) if extra_1q_info["short"] is not None else None
     n_probe_rows = 6 if depth_2q_short is not None else 4
     probe_min_sx = [N_QUBITS * args.probe_depth_1q, N_QUBITS * args.probe_depth_1q] + [0] * (
         len(probe_logical) - 2
@@ -2147,9 +2267,7 @@ def run_epoch(
         probe_pub_rows.append(probe_row_idx[idx])
 
     setting_logical = build_setting_circuits(manifest)
-    setting_cz = [
-        sum(1 for g, _ in s["gates"] if g == "CZ") for s in manifest["settings"]
-    ]
+    setting_cz = [sum(1 for g, _ in s["gates"] if g == "CZ") for s in manifest["settings"]]
     setting_isa, setting_audits = transpile_and_enforce_zero_swap(
         setting_logical,
         setting_cz,
@@ -2178,8 +2296,7 @@ def run_epoch(
     est_end_chunks = max(32, int(round(args.endpoint_shots / args.shot_chunk)))
     est_end_jobs = math.ceil(est_end_chunks / args.max_pubs_per_job)
     est_end_s = (
-        est_end_jobs * SUB_JOB_OVERHEAD_S
-        + est_end_chunks * args.shot_chunk * mean_setting_per_shot
+        est_end_jobs * SUB_JOB_OVERHEAD_S + est_end_chunks * args.shot_chunk * mean_setting_per_shot
     )
     est_trex_s = 0.0
     if args.include_trex:
@@ -2201,6 +2318,7 @@ def run_epoch(
     stages_meta: list[StageExecution] = []
     trex_hist: np.ndarray | None = None
     trex_masks_record: list[dict[str, Any]] = []
+    trex_pub_records = []
     use_sw_twirl = bool(getattr(args, "software_pauli_twirl", True))
 
     with OpenPlanExecutor(
@@ -2222,9 +2340,6 @@ def run_epoch(
 
         # Stage 1: OA-32 assignment register
         if resuming:
-            d1 = json.loads(resume_oa_path.read_text(encoding="utf-8"))
-            oa_hist = np.asarray(d1["oa_hist"], dtype=np.int64)
-            meta_oa = _stage_from_dict(d1["meta"])
             stages_meta.append(meta_oa)
             print(
                 f"[stage 1/5] oa32_calibration RESUMED from checkpoint: {meta_oa.total_shots:,} "
@@ -2238,7 +2353,7 @@ def run_epoch(
             stages_meta.append(meta_oa)
             _save_json(
                 resume_oa_path,
-                {"meta": _stage_to_dict(meta_oa), "oa_hist": oa_hist.tolist()},
+                checkpoint(context, meta_oa, "oa_hist", oa_hist, meta_oa.job_ids),
             )
             print(
                 f"[stage 1/5] oa32_calibration done: {meta_oa.total_shots:,} shots, "
@@ -2276,9 +2391,6 @@ def run_epoch(
 
         # Stage 3: Complete-bank pilot (32 settings, uniform shots)
         if resuming:
-            d3 = json.loads(resume_pilot_path.read_text(encoding="utf-8"))
-            pilot_hist = np.asarray(d3["pilot_hist"], dtype=np.int64)
-            meta_pilot = _stage_from_dict(d3["meta"])
             stages_meta.append(meta_pilot)
             print(
                 f"[stage 3/5] pilot RESUMED from checkpoint: {meta_pilot.total_shots:,} shots, "
@@ -2292,7 +2404,7 @@ def run_epoch(
             stages_meta.append(meta_pilot)
             _save_json(
                 resume_pilot_path,
-                {"meta": _stage_to_dict(meta_pilot), "pilot_hist": pilot_hist.tolist()},
+                checkpoint(context, meta_pilot, "pilot_hist", pilot_hist, meta_oa.job_ids),
             )
             print(
                 f"[stage 3/5] pilot done: {meta_pilot.total_shots:,} shots, "
@@ -2328,9 +2440,7 @@ def run_epoch(
         )
         gates = [s.clifford.gates for s in bank.b["settings"]]
         loc = [
-            physical_location_hits(
-                g, m, bank.n, count_virtual_phase=args.count_virtual_phase
-            )
+            physical_location_hits(g, m, bank.n, count_virtual_phase=args.count_virtual_phase)
             for g, m in zip(gates, bank.masks, strict=True)
         ]
         sector = restrictions(bank.words, bank.n, blocks(bank.n)[:1])
@@ -2412,8 +2522,6 @@ def run_epoch(
 
         # Stage 5 (optional): Paired TREX endpoint with software-tracked X masks (+ CZ twirl)
         if args.include_trex:
-            if args.shot_chunk % args.trex_masks_per_chunk != 0:
-                raise ValueError("--shot-chunk must be divisible by --trex-masks-per-chunk")
             shots_per_mask = args.shot_chunk // args.trex_masks_per_chunk
             mask_rng = np.random.default_rng(args.seed + 991)
             trex_twirl_rng = np.random.default_rng(args.seed + 1103) if use_sw_twirl else None
@@ -2453,7 +2561,11 @@ def run_epoch(
             states_idx = np.arange(1 << N_QUBITS)
             for row, (g_idx, mask_int) in zip(trex_raw_rows, trex_meta_rows, strict=True):
                 # Software XOR unmasking in q0-MSB convention
-                trex_hist[g_idx] += row[states_idx ^ mask_int]
+                unmasked = row[states_idx ^ mask_int]
+                trex_hist[g_idx] += unmasked
+                trex_pub_records.append(
+                    dict(setting=g_idx, mask_msb=mask_int, unmasked_counts=unmasked.tolist())
+                )
                 trex_masks_record.append({"setting": g_idx, "mask_msb": mask_int})
             assert np.array_equal(trex_hist.sum(axis=1), quantized_shots)
             _save_json(
@@ -2462,6 +2574,7 @@ def run_epoch(
                     "meta": _stage_to_dict(meta_trex),
                     "shots_per_mask": shots_per_mask,
                     "masks": trex_masks_record,
+                    "trex_pubs": trex_pub_records,
                     "trex_hist": trex_hist.tolist(),
                 },
             )
@@ -2480,6 +2593,7 @@ def run_epoch(
         pilot_hist=pilot_hist,
         endpoint_hist=endpoint_hist,
         trex_hist=trex_hist,
+        trex_pubs=trex_pub_records or None,
         depth_1q=args.probe_depth_1q,
         depth_2q=args.probe_depth_2q,
         cov_threshold=args.cov_threshold,
@@ -2493,11 +2607,12 @@ def run_epoch(
         probe_model=probe_model,
     )
 
-    total_actual_s = [s.actual_seconds for s in stages_meta if s.actual_seconds is not None]
-    total_actual_ru = [s.actual_ru for s in stages_meta if s.actual_ru is not None]
+    total_actual_s = [s.actual_seconds for s in stages_meta]
+    total_actual_ru = [s.actual_ru for s in stages_meta]
     record = {
         "schema": SCHEMA,
         "status": "live_hardware" if live else "offline_aer_validation",
+        "checkpoint_context": context,
         "timestamp_utc": utc_now(),
         "git": git_provenance(),
         "environment": package_versions(),
@@ -2547,8 +2662,8 @@ def run_epoch(
             "total_shots": int(sum(s.total_shots for s in stages_meta)),
             "estimated_qpu_seconds": float(sum(s.estimated_seconds for s in stages_meta)),
             "estimated_ru": float(sum(s.estimated_seconds for s in stages_meta) / 60.0),
-            "actual_qpu_seconds": float(sum(total_actual_s)) if total_actual_s else None,
-            "actual_ru": float(sum(total_actual_ru)) if total_actual_ru else None,
+            "actual_qpu_seconds": complete_usage(total_actual_s),
+            "actual_ru": complete_usage(total_actual_ru),
             "stages": [_stage_to_dict(s) for s in stages_meta],
         },
         "raw_data": {
@@ -2565,6 +2680,10 @@ def run_epoch(
             "endpoint_hist": endpoint_hist.tolist(),
             "trex_hist": trex_hist.tolist() if trex_hist is not None else None,
             "trex_masks": trex_masks_record if trex_hist is not None else None,
+            "trex_pubs": trex_pub_records or None,
+            "trex_pubs_sha256": sha256_bytes(json.dumps(trex_pub_records, sort_keys=True).encode())
+            if trex_pub_records
+            else None,
         },
         "scoring": scoring,
     }
@@ -2581,9 +2700,7 @@ def run_smoke_hardware(
     manifest_sha: str,
 ) -> dict[str, Any]:
     """Run a 3-circuit live smoke job (~0.2-0.4 RUs) to verify timing, endianness, & readout."""
-    explicit_layout = (
-        [int(x.strip()) for x in args.layout.split(",")] if args.layout else None
-    )
+    explicit_layout = [int(x.strip()) for x in args.layout.split(",")] if args.layout else None
     layout = select_four_pair_layout(backend, explicit_layout, layout_mode=args.layout_mode)
     snapshot = capture_backend_snapshot(backend, layout)
 
@@ -2602,9 +2719,7 @@ def run_smoke_hardware(
 
     # 3 smoke circuits: 00000000, 11111111, and BeH2 setting index=1 (HF state)
     smoke_patterns = np.array([[0] * N_QUBITS, [1] * N_QUBITS], dtype=np.int64)
-    smoke_logical = build_basis_prep_circuits(smoke_patterns, prefix="smoke") + [
-        setting_logical[1]
-    ]
+    smoke_logical = build_basis_prep_circuits(smoke_patterns, prefix="smoke") + [setting_logical[1]]
     smoke_isa, smoke_audits = transpile_and_enforce_zero_swap(
         smoke_logical,
         [0, 0, 0],
@@ -2695,8 +2810,8 @@ def print_epoch_summary(record: dict[str, Any]) -> None:
         f"Est. QPU: {usage['estimated_qpu_seconds']:.1f} s ({usage['estimated_ru']:.2f} RUs)"
         + (
             f" | Actual: {usage['actual_qpu_seconds']:.1f} s ({usage['actual_ru']:.3f} RUs)"
-            if usage["actual_ru"] is not None
-            else ""
+            if usage["actual_ru"] is not None and usage["actual_qpu_seconds"] is not None
+            else (" | Usage incomplete" if record["status"].startswith("live_hardware") else "")
         )
     )
     print(
@@ -2728,7 +2843,9 @@ def print_epoch_summary(record: dict[str, Any]) -> None:
             f"boundary={[round(x, 5) for x in sp['boundary_log_2q']]}, "
             f"eff1={[round(x, 5) for x in sp['eff1_log_2q']]}"
         )
-    print("\nArm       | Err vs Root | Err vs Sel | Shot SE | Cal SE | Total SE | Denom | 95% Root")
+    if "trex" in sc["arms"]:
+        print("TREX endpoint SE scope:", sc["arms"]["trex"].get("se_scope", "fixed_randomizations"))
+    print("\nArm       | Err vs Root | Err vs Sel | Endp SE | Cal SE | Total SE | Denom | 95% Root")
     print("-" * 86)
     for arm_name, row in sc["arms"].items():
         if not row["resolved"]:
@@ -2753,7 +2870,10 @@ def print_epoch_summary(record: dict[str, Any]) -> None:
                     parts.append(
                         f"{a_name}={a_row['error_vs_selected_mha']:+.3f}±{a_row['total_se_mha']:.3f}"
                     )
-            print(f"  {m_name:<6s} (log2q={[round(x, 4) for x in pmc[m_name]['clipped_log_2q']]}): " + ", ".join(parts))
+            print(
+                f"  {m_name:<6s} (log2q={[round(x, 4) for x in pmc[m_name]['clipped_log_2q']]}): "
+                + ", ".join(parts)
+            )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -2877,7 +2997,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Reuse existing raw_stage1_oa32.json and raw_stage3_pilot.json in --output-dir",
     )
-    ap.add_argument("--cov-threshold", type=float, default=DEFAULT_COV_THRESHOLD)
+    ap.add_argument("--cov-threshold", type=float, help="Override the recorded threshold on replay")
     ap.add_argument(
         "--count-virtual-phase",
         action="store_true",
@@ -2906,7 +3026,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Skip the mandatory offline AerSimulator preflight before live hardware",
     )
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    if args.cov_threshold is None and args.mode != "rescore":
+        args.cov_threshold = DEFAULT_COV_THRESHOLD
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2919,6 +3042,24 @@ def main(argv: list[str] | None = None) -> int:
         saved = json.loads(args.input.read_text(encoding="utf-8"))
         raw = saved["raw_data"]
         cfg = saved["config"]
+        if saved["manifest"]["sha256"] != manifest_sha:
+            raise ValueError("saved settings differ from the current manifest")
+        for key in ("oa32_hist", "probe_hist", "pilot_hist", "endpoint_hist", "trex_hist"):
+            if raw.get(key) is not None:
+                hist = np.asarray(raw[key])
+                if (
+                    hist.dtype.kind not in "iu"
+                    or array_digest(hist.astype(np.int64)) != raw[key + "_sha256"]
+                ):
+                    raise ValueError(f"invalid saved counts for {key}")
+        if raw.get("trex_pubs_sha256") is not None and not raw.get("trex_pubs"):
+            raise ValueError("missing saved TREX mask records")
+        if raw.get("trex_pubs") is not None:
+            pubs = raw["trex_pubs"]
+            if raw.get("trex_pubs_sha256") != sha256_bytes(
+                json.dumps(pubs, sort_keys=True).encode()
+            ):
+                raise ValueError("invalid saved TREX mask records")
         scoring = score_full_epoch(
             bank=bank,
             oa_patterns=np.asarray(raw["oa32_patterns"], dtype=np.int64),
@@ -2931,9 +3072,14 @@ def main(argv: list[str] | None = None) -> int:
                 if raw.get("trex_hist") is not None
                 else None
             ),
+            trex_pubs=raw.get("trex_pubs"),
             depth_1q=int(cfg["probe_depth_1q"]),
             depth_2q=int(cfg["probe_depth_2q"]),
-            cov_threshold=float(args.cov_threshold),
+            cov_threshold=float(
+                args.cov_threshold
+                if args.cov_threshold is not None
+                else cfg.get("cov_threshold", DEFAULT_COV_THRESHOLD)
+            ),
             endpoint_target_shots=int(cfg["endpoint_target_shots"]),
             reference_label=f"rescore:{args.input.name}",
             count_virtual_phase=bool(cfg.get("count_virtual_phase", False)),

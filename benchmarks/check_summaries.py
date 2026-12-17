@@ -48,7 +48,7 @@ SUMMARIZERS = {"acase_ladder": ROOT / "benchmarks" / "summarize_ladder.py"}
 # Protocol-bound input data that is neither a sweep declaration nor a versioned
 # bespoke record. Declared by stem, never inferred, and checked below so that a
 # sweep or schema key added to one cannot hide a summary requirement.
-DATA_FILES = {"guadalupe_marginals"}
+DATA_FILES = {"guadalupe_marginals", "boston_marginals"}
 
 
 def required_stems() -> set[str]:

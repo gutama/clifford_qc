@@ -4,7 +4,7 @@ We compare two ways of estimating the same numerator and denominator. Wordwise s
 
 \textbf{Paired design.} In each of the 40 held-out families per bank we freeze the same pilot, direction, shift, learned assignment blocks, gate estimates and eligible readers. Both plans start from a uniform endpoint allocation and use the same three weight and allocation updates. Only the endpoint equality constraint changes. Each plan pays 16M shots including its own share of all calibration and pilot costs. This comparison includes the redistribution of endpoint shots induced by the constraint. It does not ablate sector projection in the pilot.
 
-\textbf{Removing the last sampling draw.} For each plan we evaluate the exact noisy endpoint distribution in simulation. Let $\bar E=s+\bar R/\bar D$ be the ratio estimate formed from its expectations at the fitted calibration. Section 5 gives the first-order counting and calibration variances. We use the population score covariance for counting and retain the observed calibration frequencies for uncertainty propagation. We then remove endpoint loss alone, leaving the plan and calibration fixed, to obtain $\bar E_0$.
+\textbf{Removing the last sampling draw.} For each plan we evaluate the exact noisy endpoint distribution in simulation. Let $\bar{E}=s+\bar R/\bar D$ be the ratio estimate formed from its expectations at the fitted calibration. Section 5 gives the first-order counting and calibration variances. We use the population score covariance for counting and retain the observed calibration frequencies for uncertainty propagation. We then remove endpoint loss alone, leaving the plan and calibration fixed, to obtain $\bar{E}_0$.
 \begin{center}\small
 \setlength{\tabcolsep}{5.5pt}
 \begin{tabular}{llrrrrr}
@@ -25,8 +25,8 @@ LiH & Word & 0.0592 & 0.6139 & $+1.317$ & $+0.957$ & 1.226\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{Constraint ablation.} The first two numerical columns are mean variances (mHa$^2$). Loss shift and endpoint bias are means of $\bar E-\bar E_0$ and $\bar E-E(v)$ (mHa). Predicted RMSE is $\sqrt{\mathrm{mean}[(\bar E-E_*)^2+V_{\rm shot}]}$ in mHa. The errors already include calibration fluctuations across families. Adding calibration variance again would count them twice.}\par
+{\small\textbf{\tabno{ablation} Constraint ablation.} The first two numerical columns are mean variances (mHa$^2$). Loss shift and endpoint bias are means of $\bar{E}-\bar{E}_0$ and $\bar{E}-E(v)$ (mHa). Predicted RMSE is $\sqrt{\mathrm{mean}[(\bar{E}-E_*)^2+V_{\rm shot}]}$ in mHa. The errors already include calibration fluctuations across families. Adding calibration variance again would count them twice.}\par
 
 The ratio of mean counting variances (word over sector) is 4.86 on water, 6.02 on \hf, 3.39 on LiH and 7.37 on \bh. Paired 95\% percentile intervals from 10,000 family resamples are $[4.79,4.93]$, $[5.94,6.11]$, $[3.26,3.54]$ and $[7.24,7.50]$, respectively. These are conditional variance gains. They cannot be read as total shot savings when calibration dominates.
 
-The mean loss shift decreases on all four banks. The residual $+0.279$ mHa on \bh{} is therefore smaller than the shift with full wordwise conservation. Spin-sector equality alone gives no protection on a lost-electron determinant. Section 7.1 tests explicit constraints on those determinants.
+Why is the loss shift larger under $Pw=c$? For $G=\sum_jv_jG_j$, the estimator must reproduce $G^\dagger(H_{\rm mol}-s)G$ and $G^\dagger G$ even on an ionized input (S4). The neutral shift leaves a large positive residual there. At the noiseless \bh{} root the four residual diagonals are 0.422--0.465 Ha. Sector equality frees these diagonals. The optimized weights reduce the mean shift in all four banks, but the remaining $+0.279$ mHa on \bh{} motivates explicit protection (Section 7.1).

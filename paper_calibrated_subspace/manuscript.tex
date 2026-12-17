@@ -1,6 +1,6 @@
 \documentclass[11pt]{article}
 \usepackage[a4paper,left=25mm,right=25mm,top=23mm,bottom=24mm,headheight=14pt]{geometry}
-\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,xcolor,fancyhdr}
+\usepackage{amsmath,amssymb,array,booktabs,graphicx,microtype,xcolor,fancyhdr}
 \definecolor{accent}{HTML}{005E5A}
 \definecolor{ink}{HTML}{142C3A}
 \usepackage[colorlinks=true,allcolors=accent]{hyperref}
@@ -21,20 +21,22 @@
 \newcommand{\hf}{H$_4$}
 \newcommand{\repo}{https://github.com/gutama/clifford_qc/blob/d07fa70acb54a07fb62c1712ec370529574b309c}
 \newcommand{\record}[2]{\href{\repo/docs/restart/#1.md}{#2}}
+\newcounter{tabno}
+\newcommand{\tabno}[1]{\refstepcounter{tabno}\label{tab:#1}Table~\thetabno.}
+\newcounter{figno}
+\newcommand{\fignum}[1]{\refstepcounter{figno}\label{fig:#1}Figure~\thefigno.}
 \begin{document}
 \color{ink}
-{\setlength{\parskip}{3.6pt plus 0.5pt}
 {\fontsize{24.88}{28}\selectfont\bfseries\raggedright Calibrated finite-shot energy\\estimation in molecular subspaces\par}
-\vspace{2pt}
+\vspace{3pt}
 {\color{accent}Shared Calibration Uncertainty, Measurement Allocation, and Statistical Coverage\par}
 {\bfseries\href{mailto:ginanjar.utama@gmail.com}{Ginanjar Utama}
 and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 \normalfont\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
 \textbf{Abstract.}
-Shared calibration errors can make uncertainty intervals for molecular energies too narrow. We use a two-stage pilot to select a state in a fixed molecular subspace, then estimate its energy from fresh measurements. We distribute Pauli coefficients across measurement settings while preserving the target operators within a fixed spin sector.
-We simulated correlated readout errors, gate drift and electron loss using archived IBM Guadalupe readout rates. We measured error relative to the lowest noiseless energy in each subspace. With learned readout corrections, root mean square error (RMSE) first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 compared with preserving each Pauli coefficient separately.
-In a post hoc analysis at 16 million shots, including shared calibration uncertainty widened nominal 95\% intervals and raised empirical coverage from 19/40 to 39/40 for LiH and from 10/40 to 32/40 for \bh.
-A circuit audit confirmed that all 123,964 measurable target word--setting pairs were already catalogued. Reweighting the same records reduced calibration sensitivity, but electron loss could offset the gain. In 40 fresh \bh{} simulations at the same budget, combining reweighting with explicit loss constraints reduced predicted RMSE from 0.298 to 0.191 mHa and sampled RMSE from 0.301 to 0.192 mHa. In an exploratory IBM Kingston \bh{} test, a paused adjacent chain left $+5.969\pm0.224$ mHa (product/learned) and $+3.325\pm0.283$ mHa (TREX); an uninterrupted disjoint run with two-depth twirled probes reached $-0.405\pm0.296$ and $-0.165\pm0.318$ mHa.
+Ignoring shared calibration errors can make molecular energy intervals too narrow. We select a direction in a fixed subspace with a two-stage pilot and estimate its energy with fresh shots. Redistributing Pauli coefficients within a fixed spin sector reduced counting variance by factors of 3.39 to 7.37 relative to wordwise conservation.
+In simulations with archived IBM Guadalupe readout rates, correlated errors, gate drift and loss, root mean square error (RMSE) against the noiseless bank root first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. At 16 million shots, propagating calibration covariance raised nominal 95\% interval hits from 19 to 39 of 40 for LiH and from 10 to 32 for \bh. With 2026 IBM Boston rates, \bh{} coverage fell to 15/40.
+All 123,964 measurable target word--setting pairs were already catalogued. In 40 fresh simulations per eight-qubit bank, reweighting and loss constraints reduced sampled RMSE from 0.736 to 0.694 mHa on \hf, 0.729 to 0.254 on LiH and 0.301 to 0.192 on \bh, with 39, 38 and 38 interval hits. In two exploratory \bh{} runs on IBM Kingston, signed errors with product readout and gate correction were $+5.969$ and $-0.405$ mHa. The runs differed in layout, timing and probe design.
 
 \smallhead{1\quad What controls accuracy?}
 Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
@@ -51,11 +53,12 @@ The second term includes calibration, state preparation and counting errors. Its
 
 \textbf{Contribution.} We build on operator subspaces, shared word banks, a simulation toolkit and weighted precision planning~\cite{acase,dacase,package,weighted}. Here we allow coefficient transfers preserving the entire spin block, propagate common calibration errors through a separate endpoint, and test how those errors change coverage and the value of another shot. We make no claim of an advantage in classical basis construction.
 
-A family draws a new graph, rates, drift, calibrations, pilot and endpoints on one classically selected bank per molecule, pairing methods within families. The four-bank study is simulated; Section~8.2 adds an exploratory two-epoch IBM Kingston \bh{} test (failure modes, not coverage).\par}
+Each simulated family pairs methods on one graph, set of rates, drift, calibration, pilot and endpoint realization. Each bank uses a Hartree--Fock reference with classically known ideal Pauli expectations (Section~9). Section~8.2 reports the separate hardware experiment.
 
+\input{pipeline.tex}
 \newpage
 \head{2\quad Choosing a direction and measuring its energy}
-\textbf{Pilot.} Each of two independent pilot halves first distributes 980,000 shots uniformly over settings. A rank-aware Ritz solve on those observations supplies the transition functionals $v_j^\dagger(H-sS)v_0$ for the retained excited directions. Their real and imaginary parts are weighted by $1/\sqrt{\max(E_j-E_0,0.05\,\mathrm{Ha})}$. Estimated within-setting covariance guides another 980,000 shots per half. A quarter of the adaptive surplus protects against unreliable variance estimates using score ranges. We pool the two stages and both halves by their shot counts. This adaptive pooling guides selection only. The direction is frozen before the endpoint is sampled.
+\textbf{Pilot.} Each of two independent pilot halves first distributes 980,000 shots uniformly over settings. A rank-aware Ritz solve on those observations supplies the transition functionals $v_j^\dagger(H-sS)v_0$ for the retained excited directions. Their real and imaginary parts are weighted by $1/\sqrt{\max(E_j-E_0,0.05\,\mathrm{Ha})}$. Estimated within-setting covariance guides another 980,000 shots per half. A quarter of the adaptive surplus protects against unreliable variance estimates using score ranges. We pool the two stages and both halves by their shot counts. In the original plan, pooling guides selection only. The direction is frozen before the endpoint is sampled.
 
 \textbf{Projection.} Each setting (S4) can read several Pauli words, and a word can be read in several settings. Let $P$ sum reader coefficients into words and $A$ have orthonormal rows spanning the word-to-matrix map restricted to the reference sector of fixed spin occupations. We build $A$ by grouping Pauli words by bit-flip mask and decomposing their real and imaginary matrix actions. For pooled word counts $N$ and signed totals $t$, the pilot uses
 \[
@@ -71,7 +74,7 @@ The fitted Pauli expectations $m$ minimize $\sum_i N_i(m_i-t_i/N_i)^2$ over $\ma
 \]
 Here $C_g$ is the joint score covariance, $n_g$ is the setting allocation and $L_g$ is diagonal with entries equal to the larger of one and the squared half-range. The ridge is $\lvert g\rvert/[4(N_g-1)]$ clipped to $[0.025,0.35]$, with $\lvert g\rvert$ the number of readers and $N_g$ the pilot count. $U$ scales early planning sensitivities by calibration standard errors. A sparse dual solve uses setting-local precision blocks and a low-rank update. Three refits redistribute shots by linearized ratio standard deviation with a two-shot floor and 5\% protection from the preceding allocation.
 
-A forward model uses the intended Hartree--Fock (HF) determinant, early gate fits and product readout for planning. The joint endpoint mitigation is deliberately absent from this model. Each refit checks the projected target. On water, 16,811 words produce 108,019 reader occurrences over 1,344 settings.
+The original planner computes moments from the known ideal Hartree--Fock (HF) determinant with fitted early gate noise and product readout. It omits joint endpoint mitigation. Each refit checks the projected target. On water, 16,811 words produce 108,019 reader occurrences over 1,344 settings.
 
 \smallhead{What the sector constraint permits}
 Fluid fermionic fragments redistribute operator contributions to reduce variance~\cite{fluid}. Krylov methods also optimize fragmentation, allocation and operator shifts~\cite{lee}. Here $Pw=c$ is sufficient. We can also add any vector in $\ker A$ if it is realizable by the readers. The shared plan isolates mitigation effects under one allocation. It need not optimize each method.
@@ -88,37 +91,35 @@ For a disjoint pair with input-independent excess double flips $\epsilon$, its j
 
 \textbf{Mixed registers.} We spread 320,000 assignment shots over all binary strings, weighting each intended input equally. Each family hides a new random permutation with two three-site chains and remaining pairs. For every edge we increase the double-flip and no-flip probabilities by $(0.0004,0.0012,0.0016,0.0020)$ for inputs $(00,01,10,11)$, respectively, subtracting the same amount from each single flip. In a triple each edge perturbation is multiplied by the third site's marginal and both are added to the product channel.
 
-The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. A continuous-time Markov process (CTMP) instead models transitions through local rates~\cite{ctmp}. Matrix-free measurement mitigation (M3) solves a reduced assignment problem on observed strings~\cite{m3}. We benchmark neither solver here.
+The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. We benchmark neither continuous-time Markov (CTMP) mitigation through local rates~\cite{ctmp} nor matrix-free (M3) mitigation on observed strings~\cite{m3}.
 
 \textbf{Scaling.} The main comparison uses all $2^n$ inputs. For fixed cluster size $k$, covering arrays or uniform random strings can expose every local input in $O(2^k\log n)$ settings~\cite{arrays,clusters}. With $m$ strings the probability of missing any pattern is at most $\binom nk 2^k\exp(-m/2^k)$. This counts settings. Learning each column to a given precision requires repeated samples and control of unmodeled spectator dependence.
 
 \textbf{Gate drift and spectators.} Initial per-location depolarization strengths are 0.001 for one-qubit gates and 0.003 for two-qubit gates, with factors 0.7 or 1.3 away from two anchor locations. The endpoint multiplies all rates by a factor chosen uniformly from $0.8$, $1.0$ and $1.2$. Repeated active contrasts of depth 128 or 64 estimate local log attenuation. A score receives the exponential of its summed attenuation along the backward-propagated Pauli support.
 
-After each logical CZ, a coherent rotation couples the even active site to the next spectator around the ring. For $Q=Z_iZ_j$ and $\theta=0.08$ radians, averaging independent signs in $\exp(\pm i\theta Q/2)$ gives
+After each logical CZ, a $ZZ$ rotation of random sign couples the even active site to the next spectator around the ring. For $Q=Z_iZ_j$ and $\theta=0.08$ radians, averaging independent signs in $\exp(\pm i\theta Q/2)$ gives
 \[
  \rho\longmapsto \cos^2(\theta/2)\rho+\sin^2(\theta/2)Q\rho Q.
 \]
-We simulate this average exactly via Clifford propagation. For each parity the propagated two-site error changes the measured sign only on odd overlap. The active-only fits omit this component. Sign control is ideal. A persistent coherent phase could have different effects.
+This sign average is a stochastic $ZZ$ channel that attenuates an odd-overlap parity by $\cos\theta$ (0.32\%). We simulate it exactly via Clifford propagation. For each parity the propagated two-site error changes the measured sign only on odd overlap. The active-only fits omit this component. Sign control is ideal. A persistent coherent phase could have different effects.
 
-\textbf{Device provenance.} We use asymmetric single-qubit assignment rates from a 2021 IBM Guadalupe snapshot~\cite{ibm}. Synthetic correlations preserve those marginals. HF loses at most one electron with probability 0.001. Each intended calibration one has loss probability $0.001/N_{\mathrm{e}}$, with $N_{\mathrm{e}}$ the HF electron count. This extra stress can compound preparation effects already present in the snapshot.
-
-Probe circuits, exposure counts and planning derivatives are specified in S4.
+\textbf{Device provenance.} We use asymmetric single-qubit assignment rates from a 2021 IBM Guadalupe snapshot~\cite{ibm}. Synthetic correlations preserve those marginals. HF loses at most one electron with probability 0.001. Each intended calibration one has loss probability $0.001/N_{\mathrm{e}}$, with $N_{\mathrm{e}}$ the HF electron count. This extra stress can compound preparation effects already present in the snapshot. These additive edges fail where a single flip is rarer than its shift, as on the omitted site 6 and many recent devices (Section 9.2). S4 specifies probe circuits, exposure counts and planning derivatives.
 
 \newpage
 \head{4\quad Accuracy at a common shot cost}
 We compare the learned blocks with singleton inversion, learned blocks without active gate correction, and randomized readout following the TREX principle~\cite{trex}. A uniform mask before measurement and its classical reversal produce the XOR noise law $q(e)=2^{-n}\sum_x B_{x\oplus e,x}$. Each parity is divided by the associated Walsh coefficient of $q$, estimated from the mixed calibration. We average ideal masks before multinomial sampling. Zero error on the mask $X$ gates favors this arm (S3). The masked method uses its own endpoint draws. The other methods rescore identical histograms.
 
 \begin{center}
-\includegraphics[width=.92\linewidth]{curves.pdf}
+\includegraphics[width=.86\linewidth]{curves.pdf}
 \end{center}
-{\small\textbf{Figure 1.} Held-out error relative to each bank root over 40 families at each budget. Both axes are logarithmic. The horizontal reference marks 1.6 mHa. Segments connect sampled budgets. Rates, calibrations and directions are shared across budgets within a family.}\par
+{\small\textbf{\fignum{curves}} Held-out error relative to each bank root over 40 families at each budget. Both axes are logarithmic. The horizontal reference marks 1.6 mHa. Segments connect sampled budgets. Rates, calibrations and directions are shared across budgets within a family. Only endpoint shots grow with the budget, so flat curves mark a calibration or loss floor (Section 8).}\par
 
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}\input{costs.tex}
 \end{center}
-{\small\textbf{Table 1.} RMS errors in mHa at 16M. Hits count learned-block errors within 1.6 mHa out of 40. B, M, P and N give the first tested cost (millions of shots) meeting the RMS threshold for blocks, masks, product and no gate correction, respectively. A dash means no crossing up to 64M.}\par
+{\small\textbf{\tabno{costs}} RMS errors in mHa at 16M. Hits count learned-block errors within 1.6 mHa out of 40. B, M, P and N give the first tested cost (millions of shots) meeting the RMS threshold for blocks, masks, product and no gate correction, respectively. A dash means no crossing up to 64M. Masks have ideal $X$ gates here. With 0.1\% gate omission, tested only on \bh, they lose their advantage (S3).}\par
 
-Each budget pays 3.92M pilot shots, 320k assignment, 80k early probes and 60k per qubit for refresh. At 16M this leaves 11.08M endpoint shots on water and 11.20M on the other banks. We rescale the 16M endpoint allocation at other budgets. Even 6M allows more than one million endpoint shots.
+Each budget pays 3.92M pilot shots, 320k assignment, 80k early probes and 60k per qubit for refresh. At 16M this leaves 11.08M endpoint shots on water and 11.20M on the other banks. We rescale the 16M endpoint allocation at other budgets. Even 6M allows more than one million endpoint shots. The crossings describe this policy, not an optimized allocation.
 
 The first crossing measures chemical-accuracy-level RMSE relative to the frozen bank root. It gives no per-run guarantee. For instance, 32 of 40 water estimates met the target at 16M. A crossing can reverse, as for \hf{} without gate correction at 16M.
 
@@ -127,7 +128,7 @@ The first crossing measures chemical-accuracy-level RMSE relative to the frozen 
 \begin{center}\small
 \input{contrasts.tex}
 \end{center}
-{\small\textbf{Table 2.} Learned minus randomized mean squared error at 16M (mHa$^2$). Exploratory percentile intervals resample the 40 paired families 10,000 times. Final columns show learned RMS (mHa) with the indicated endpoint stress removed. Marginal only removes both added correlations and ZZ.}\par
+{\small\textbf{\tabno{contrasts}} Learned minus randomized mean squared error at 16M (mHa$^2$). Exploratory percentile intervals resample the 40 paired families 10,000 times. Final columns show learned RMS (mHa) with the indicated endpoint stress removed. Marginal only removes both added correlations and ZZ.}\par
 
 All 160 held-out graphs were recovered exactly. The synthetic edges were therefore easy to separate at this calibration budget. Learned inversion reduced mean squared error against independent inversion on every bank. The paired differences against randomized masks straddled zero on three banks. On \bh{} the randomized method had smaller error. These intervals are pointwise and unadjusted. In the marginal-only diagnostic we replace the endpoint assignment fit with a fresh register while holding the stressed pilot and plan fixed. This diagnostic is outside the cost comparison.
 
@@ -155,21 +156,21 @@ This uses observed frequencies alone. Scoring the interval requires a reference 
 
 \newpage
 \head{6\quad Does covariance restore coverage?}
-At each fixed bank, method and budget, split conformal prediction instead uses the 38th smallest of 39 independent absolute calibration errors as the radius $q$. Exchangeability gives a uniform randomized rank among 40 positions. Including ties yields at least 95\% marginal coverage for $\widehat E\pm q$~\cite{conformal}. This oracle benchmark needs 39 known-root trials per bank and method, costing 624M simulated shots at 16M before reuse. Covariance needs no labels or extra shots.
+At each fixed bank, method and budget, split conformal prediction instead uses the 38th smallest of 39 independent absolute calibration errors as the radius $q$. Exchangeability gives a uniform randomized rank among 40 positions. Including ties yields at least 95\% marginal coverage for $\widehat E\pm q$~\cite{conformal}. This oracle benchmark needs 39 known-root trials per bank and method, costing 624M simulated shots at 16M before reuse. Covariance needs no labels or extra shots. The 40 test families share one calibration set, so their split hits are not independent. Given that set, coverage follows $\mathrm{Beta}(38,2)$, with mean 0.95 and SD 0.034.
 
 \begin{center}\small
 \input{coverage.tex}
 \end{center}
-{\small\textbf{Table 3.} Learned-block coverage counts out of 40 and mean full widths in mHa at 16M. Each width follows its count. Cov.\ includes assignment and gate covariance. Split denotes conformal calibration. The last column gives exact pointwise 95\% binomial bounds for covariance coverage.}\par
+{\small\textbf{\tabno{coverage}} Learned-block coverage counts out of 40 and mean full widths in mHa at 16M. Each width follows its count. Cov.\ includes assignment and gate covariance. Split denotes conformal calibration. The last column gives exact pointwise 95\% binomial bounds for covariance coverage.}\par
 
 \begin{center}
 \includegraphics[width=.96\linewidth]{intervals.pdf}
 \end{center}
-{\small\textbf{Figure 2.} Coverage across budgets for learned blocks. The dashed reference is 38 out of 40. Curves share families across budgets. A point on the reference line is compatible with a range of population coverages.}\par
+{\small\textbf{\fignum{intervals}} Coverage across budgets for learned blocks. The dashed reference is 38 out of 40. Curves share families across budgets. A point on the reference line is compatible with a range of population coverages.}\par
 
 On LiH, assignment fluctuations dominate at 16M. The root mean square of the assignment SE is 0.591 mHa versus 0.132 for counting noise. Covariance restores 39 hits, with slightly wider intervals than split conformal. On \bh{}, covariance recovers 22 hits yet leaves eight misses. The observed $+0.235$ mHa mean signed error is comparable to its 0.227 mHa assignment SE.
 
-\textbf{Which quantity is covered?} The independent endpoint estimates $E(v)$ for the selected $v$. The eigensolver targets $E_*$. The pilot and endpoint share assignment data, so independent endpoint shots do not imply independent selection and calibration errors. We score the same intervals twice in Section 7.
+\textbf{Which quantity is covered?} The independent endpoint estimates $E(v)$ for the selected $v$. The eigensolver targets $E_*$. The pilot and endpoint share assignment data, so independent endpoint shots do not imply independent selection and calibration errors. We score the same intervals twice in Section 7. Since $E(v)\ge E_*$, an upper limit above $E(v)$ also lies above $E_*$, so the upper limit is a valid one-sided bound on $E_*$ whenever it covers $E(v)$. Only the lower limit would need an allowance for selection error, which we do not estimate.
 
 \newpage
 \head{7\quad Selection and endpoint error}
@@ -177,13 +178,13 @@ For an admissible direction with $v^\dagger Sv>0$, the variational principle giv
 \begin{center}\small
 \input{two_targets.tex}
 \end{center}
-{\small\textbf{Paired coverage.} Each cell counts bank roots / selected energies inside the learned-block covariance interval, out of the same 40 families. M denotes millions of total shots.}\par
+{\small\textbf{\tabno{targets} Paired coverage.} Each cell counts bank roots / selected energies inside the learned-block covariance interval, out of the same 40 families. M denotes millions of total shots.}\par
 
 At 64M, mean selection and endpoint errors in mHa are $0.317,+0.170$ on \water, $0.151,+0.172$ on \hf, $0.064,-0.025$ on LiH and $0.005,+0.226$ on \bh. On water the net difference is seven trials. At 24M the order reverses (37/36) because negative endpoint error can cancel positive selection error and cover $E_*$ while missing $E(v)$. On \hf{} it is three, with residual endpoint bias still visible. On \bh{} changing targets has almost no effect.
 \begin{center}
 \includegraphics[width=.96\linewidth]{components.pdf}
 \end{center}
-{\small\textbf{Figure 3.} Learned blocks at 16M. Left, sample means with one standard error for the endpoint mean. Right, square roots of mean variance estimates. Calibration includes assignment and refresh. These quantities do not add to the total mean squared error.}\par
+{\small\textbf{\fignum{components}} Learned blocks at 16M. Left, sample means with one standard error. Right, square roots of mean variance estimates. Calibration includes assignment and refresh. These quantities do not add to the total mean squared error.}\par
 
 \smallhead{What shifts the \bh{} energy?}
 At 16M, the squared mean error accounts for 45\% of observed MSE. Replacing the direction by the exact Ritz vector and refitting scores on the same counts changes the mean from $+0.235$ to $+0.230$ mHa. Replacing endpoint histograms by their expectations with the original fit gives $+0.234$ mHa. Removing endpoint loss alone then gives $-0.044$ mHa. The paired loss effect of $+0.279$ mHa is partly offset by preparation errors absorbed into assignment calibration.
@@ -200,11 +201,11 @@ At 16M on LiH, assignment variance is roughly 20 times counting variance. If the
   \frac{u}{P^2}+\frac{a}{N_{\rm end}}+\frac{c}{N_c}+\frac{h}{N_g},
   \qquad P+N_{\rm end}+N_c+N_g=15.92\mathrm{M}.
 \]
-Here $P$ is the pilot budget, $N_{\rm end}$ the endpoint count, $N_c$ assignment shots and $N_g$ gate refresh shots. Early probes cost 80k. We estimate $u$ from mean squared selection error times $P^2$ and each remaining coefficient from mean component variance times its shot count on families 304--342 at 16M. With fixed rank, well-conditioned $S$ and an isolated lowest root, $O_p(P^{-1/2})$ matrix noise gives direction error of the same order. Stationarity of the Rayleigh quotient makes the selection error quadratic, hence $O_p(P^{-1})$. Its square motivates $u/P^2$ given bounded scaled moments. Near degeneracy, rank changes or a calibration floor can invalidate this model. It omits bias and interactions.
+Here $P$ is the pilot budget, $N_{\rm end}$ the endpoint count, $N_c$ assignment shots and $N_g$ gate refresh shots. Early probes cost 80k. We estimate $u$ from mean squared selection error times $P^2$ and each remaining coefficient from mean component variance times its shot count on families 304--342 at 16M. With fixed rank, well-conditioned $S$ and an isolated lowest root, $O_p(P^{-1/2})$ matrix noise gives direction error of the same order. Stationarity of the Rayleigh quotient makes the selection error quadratic, hence $O_p(P^{-1})$. Its square motivates $u/P^2$ given bounded scaled moments. Near degeneracy, rank changes or a calibration floor can invalidate this model. It omits bias and interactions. We estimate $u$ at one pilot size, 3.92M, so the $P^{-2}$ scaling is assumed rather than tested. The \bh{} allocation extrapolates it to 1.18M.
 \begin{center}
 \includegraphics[width=.97\linewidth]{budgets.pdf}
 \end{center}
-{\small\textbf{Figure 4.} Model-based allocations in millions of shots. We apply floors on each resource and round to feasible counts (S2). A minimum of 5,000 shots per refresh branch binds for water and \hf.}\par
+{\small\textbf{\fignum{budgets}} Model-based allocations in millions of shots. We apply floors on each resource and round to feasible counts (S2). A minimum of 5,000 shots per refresh branch binds for water and \hf. Unlabeled segments are assignment 0.39M and refresh 0.15M for water, 0.41M and 0.12M for \hf, and refresh 0.17M for LiH.}\par
 
 \textbf{Fresh validation.} For each bank, 40 new families compare the original 16M design with the proposed allocation. Paired percentile intervals resample families 10,000 times. These exploratory intervals are pointwise.
 \begin{center}\small
@@ -216,42 +217,48 @@ LiH & 0.740 & 0.400 & $-0.388$ & $[-0.726,-0.135]$\\
 \bh & 0.314 & 0.215 & $-0.052$ & $[-0.086,-0.022]$\\\bottomrule
 \end{tabular}
 \end{center}
-The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. Only the refit resolves a water gain. Changes in the endpoint draws limit the interpretation of that difference. On LiH the baseline also changes from 0.740 to 0.572 mHa under the registered draw order on the same keys. S5 examines the largest errors.
+{\small\textbf{\tabno{allocation}} Original and rescaled allocations on families 500--539 at 16M. RMSE in mHa, MSE in mHa$^2$.}\par
+
+Table~\ref{tab:allocation} retains the first validation. Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. The apparent water gain disappears after averaging over endpoint draws. Predicted RMSE is 1.0817 mHa for Original and 1.0823 for the refit (S5.1). The LiH baseline changes to 0.572 mHa with the registered draw order on the same keys.
 
 \input{cancellation.tex}
 \input{hardware_results.tex}
 \newpage
-\head{9\quad Interpretation and reproducibility}
+\input{scope.tex}
+\newpage
+\head{9.1\quad Calibration limits and transfer}
 \textbf{When calibration fails.} Graph recovery was perfect in the primary test. In the conditional \bh{} tests of S3, covariance intervals covered only 16/40 roots at quarter-strength edges and 13--21/40 when chains exceeded the three-site cap. Raising readout rates by 20\% after calibration left all 40 partitions correct but gave zero hits. RMSE rose to 3.760, 4.308 and 6.500 mHa for blocks, product and ideal masks. Masks also depend on the extra gates. A 0.001 omission probability per requested $X$ raised mask RMSE from 0.252 to 0.850 mHa with zero hits. These tests motivate fresh rate checks and explicit mask characterization.
 
 \textbf{Can 32 inputs replace 1,024?} On water we use a strength-three orthogonal array. For each five-bit row $r$ prepare the ten bits $r\cdot j\bmod 2$, $j=16,\ldots,25$. Any three columns are independent over the binary field. Every triple pattern receives $4\times10{,}000=40{,}000$ shots, close to the full design (39,936--40,064 with integer rounding). All 40 graphs were recovered. Sampled RMSE fell from 1.128 to 0.812 mHa, paired $\Delta\mathrm{MSE}=-0.612$ with 95\% interval $[-1.229,-0.056]$ mHa$^2$.
 
-Holding each design's calibration and pilot plan fixed, we integrated over the final endpoint draw as in Section 2.1. The RMS errors of the population ratios were 0.562 and 0.556 mHa and RMS counting SDs were 0.967 and 0.966 mHa. Predicted RMSE was 1.119 versus 1.115 mHa, paired MSE change $-0.010$ $[-0.120,+0.100]$ mHa$^2$. The apparent gain largely disappears after averaging over endpoint noise. This supports feasibility under local channels. It establishes neither superiority nor equivalence.
+Holding each design's calibration and pilot plan fixed, we integrated over the final endpoint draw as in Section 2.1. The RMS errors of the population ratios were 0.562 and 0.556 mHa and RMS counting SDs were 0.967 and 0.966 mHa. Predicted RMSE was 1.119 versus 1.115 mHa, paired MSE change $-0.010$ $[-0.120,+0.100]$ mHa$^2$. The apparent gain largely disappears after averaging over endpoint noise. This supports feasibility under local channels. It establishes neither superiority nor equivalence. Every planted correlation spans at most three sites, which a strength-three array samples completely by design. We did not run the longer chains or the external bit of S3 with the array.
 
-\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection. Section~8.2 illustrates on IBM Kingston that coherent gate over-rotation, mid-epoch readout drift, inter-pair crosstalk and depth-independent post-CZ boundary loss all emerge on hardware and must be diagnosed directly rather than extrapolated from single-depth simulations.
+\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection. Each coverage count uses 40 families, enough to detect the \bh{} shortfall but not to tell 90\% from 95\% coverage. Section 9.2 repeats the study with one device's 2026 rates.
 
 \begin{center}\small
 \begin{tabular}{lrrrrr}
 \toprule
 Bank & Qubits & Directions & Words & Settings & \shortstack{Bank truncation\\error (mHa)} \\
 \midrule
-Stretched \water & 10 & 7 & 16,811 & 1,344 & 0.04381 \\
+Stretched \water & 10 & 7 & 16{,}811 & 1{,}344 & 0.04381 \\
 Stretched \hf & 8 & 7 & 2,719 & 433 & 0.01956 \\
 LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 \bh & 8 & 5 & 295 & 32 & 0.00330 \\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{Table 4.} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
+{\small\textbf{\tabno{banks}} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
 
 \textbf{Reproducibility.} \url{https://github.com/gutama/clifford_qc}\\
-See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit, paired reweighting records, the archived IBM Kingston raw histograms (\texttt{kingston\_hardware.json.gz}) and the offline verifier (\texttt{check\_hardware.py}); the self-contained runner is in \texttt{examples/beh2\_ibm\_hardware.py}. S5--S7 describe the independent validation and hardware diagnostics.
+See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 and S6 report the validation and coverage checks. Section 9.2's records are rebuilt by \href{https://github.com/gutama/clifford_qc/blob/main/benchmarks/run_recent_device.py}{\texttt{run\_recent\_device.py}} and \href{https://github.com/gutama/clifford_qc/blob/main/paper_calibrated_subspace/transfer.py}{\texttt{transfer.py}}.
+
+\input{transfer.tex}
 
 \newpage
-\begingroup\fontsize{10}{10.8}\selectfont
+\begingroup\fontsize{10}{10.3}\selectfont
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{\texttt{doi: #1}}}
 \begin{thebibliography}{12}
-\setlength{\itemsep}{1pt}
+\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
 \bibitem{qse} J. R. McClean, M. E. Kimchi-Schwartz, J. Carter and W. A. de Jong,
 Hybrid quantum-classical hierarchy for mitigation of decoherence and determination of excited states,
 \emph{Phys. Rev. A} \textbf{95}, 042308 (2017).
@@ -272,24 +279,14 @@ Sampling error analysis in quantum Krylov subspace diagonalization,
 \emph{Quantum} \textbf{8}, 1477 (2024).
 \doi{10.22331/q-2024-09-19-1477}.
 
-\bibitem{acase} G. Utama and H. K. Dipojono, Adaptive operator-generated subspaces for effective many-body Hamiltonians, \href{https://arxiv.org/abs/2608.00560}{arXiv:2608.00560} (2026).
-\bibitem{dacase} G. Utama and H. K. Dipojono, DA-CASE: reusable measurements for adaptive quantum subspaces, \href{https://arxiv.org/abs/2608.08739}{arXiv:2608.08739} (2026).
-\bibitem{package} G. Utama and H. K. Dipojono, clifford\_qc: A Python Toolkit for Quantum Simulation, \href{https://arxiv.org/abs/2609.23059}{arXiv:2609.23059} (2026).
-\bibitem{weighted} G. Utama and H. K. Dipojono, Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, \href{https://arxiv.org/abs/2611.39733}{arXiv:2611.39733} (2026).
+\bibitem{acase} G. Utama and H. K. Dipojono, Adaptive operator-generated subspaces for effective many-body Hamiltonians, \href{https://arxiv.org/abs/2608.00560}{\mbox{arXiv:2608.00560}} (2026).
+\bibitem{dacase} G. Utama and H. K. Dipojono, DA-CASE: reusable measurements for adaptive quantum subspaces, \href{https://arxiv.org/abs/2608.08739}{\mbox{arXiv:2608.08739}} (2026).
+\bibitem{package} G. Utama and H. K. Dipojono, clifford\_qc: A Python Toolkit for Quantum Simulation, \href{https://arxiv.org/abs/2609.23059}{\mbox{arXiv:2609.23059}} (2026).
+\bibitem{weighted} G. Utama and H. K. Dipojono, Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, \href{https://arxiv.org/abs/2611.39733}{\mbox{arXiv:2611.39733}} (2026).
 \bibitem{split} T.-C. Yen, A. Ganeshram and A. F. Izmaylov,
 Deterministic improvements of quantum measurements with grouping of compatible operators, non-local transformations, and covariance estimates,
 \emph{npj Quantum Inf.} \textbf{9}, 14 (2023).
 \doi{10.1038/s41534-023-00683-y}.
-
-\bibitem{rowland} J. Rowland, R. Sarkar, N. P. D. Sawaya, N. M. Tubman and R. LaRose,
-Overlapped groupings for quantum energy estimation: Maximal variance reduction and deterministic algorithms for reducing variance,
-\href{https://arxiv.org/abs/2604.07156}{arXiv:2604.07156} (2026).
-\href{https://github.com/jdrowland/OverlappedGroupingNumerics}{OverlappedGroupingNumerics}.
-
-\bibitem{varsi} I. L. Huidobro-Meezs and R. A. Vargas-Hern\'andez,
-Reducing quantum measurements in qubit-based overlapping grouping methods for quantum energy estimation through better initializations,
-\href{https://arxiv.org/abs/2607.02794}{arXiv:2607.02794} (2026).
-\href{https://github.com/ishume94/VarSI}{VarSI}.
 
 \bibitem{fluid} S. Choi, I. Loaiza and A. F. Izmaylov,
 Fluid fermionic fragments for optimizing quantum measurements of electronic Hamiltonians in the variational quantum eigensolver,
@@ -298,6 +295,14 @@ Fluid fermionic fragments for optimizing quantum measurements of electronic Hami
 \bibitem{lee} G. Lee, S. Choi, J. Huh and A. F. Izmaylov,
 Efficient strategies for reducing sampling error in quantum Krylov subspace diagonalization,
 \emph{Digital Discovery} \textbf{4}, 954--969 (2025). \doi{10.1039/D4DD00321G}.
+
+\bibitem{rowland} J. Rowland, R. Sarkar, N. P. D. Sawaya, N. M. Tubman and R. LaRose,
+Overlapped groupings for quantum energy estimation: Maximal variance reduction and deterministic algorithms for reducing variance,
+\href{https://arxiv.org/abs/2604.07156}{\mbox{arXiv:2604.07156}} (2026).
+
+\bibitem{varsi} I. L. Huidobro-Meezs and R. A. Vargas-Hern\'andez,
+Reducing quantum measurements in qubit-based overlapping grouping methods for quantum energy estimation through better initializations,
+\href{https://arxiv.org/abs/2607.02794}{\mbox{arXiv:2607.02794}} (2026).
 
 \bibitem{clusters} F. B. Maciejewski, F. Baccari, Z. Zimbor\'as and M. Oszmaniec,
 Modeling and mitigation of cross-talk effects in readout noise with applications to the Quantum Approximate Optimization Algorithm,
@@ -321,8 +326,6 @@ $t$-Covering arrays: Upper bounds and Poisson approximations,
 
 \bibitem{ibm} Qiskit IBM Runtime, \href{https://github.com/Qiskit/qiskit-ibm-runtime/blob/main/qiskit_ibm_runtime/fake_provider/backends/guadalupe/props_guadalupe.json}{IBM Guadalupe backend properties}, 20 April 2021. The \href{\repo/benchmarks/configs/guadalupe_marginals.json}{archived extract} uses Git blob \texttt{884cf3c40e519e3d0c4bbb84a39b4872c5495d8b}.
 
-\bibitem{kingston} IBM Quantum, \texttt{ibm\_kingston} (156-qubit Heron r2 processor), accessed via Qiskit 2.6.3 and \texttt{qiskit-ibm-runtime} 0.52.1 on 17 December 2026. Backend calibration snapshots, transpilation audits, job identifiers and raw histograms are archived in \texttt{paper\_calibrated\_subspace/kingston\_hardware.json.gz}.
-
 \bibitem{trex} E. van den Berg, Z. K. Minev and K. Temme,
 Model-free readout-error mitigation for quantum expectation values,
 \emph{Phys. Rev. A} \textbf{105}, 032620 (2022).
@@ -332,11 +335,27 @@ Model-free readout-error mitigation for quantum expectation values,
 Distribution-free predictive inference for regression,
 \emph{J. Am. Stat. Assoc.} \textbf{113}, 1094--1111 (2018).
 \doi{10.1080/01621459.2017.1307116}.
+\bibitem{kingston} IBM Quantum, \texttt{ibm\_kingston}, 17 December 2026. \href{https://github.com/gutama/clifford_qc/blob/a750bfb36af145b534b106e13f45c4c5c6ce786e/paper_calibrated_subspace/kingston_hardware.json.gz}{Archived Kingston epoch records}, with job identifiers in S7.
+
+\bibitem{symmetry} X. Bonet-Monroig, R. Sagastizabal, M. Singh and T. E. O'Brien,
+Low-cost error mitigation by symmetry verification,
+\emph{Phys. Rev. A} \textbf{98}, 062339 (2018). \doi{10.1103/PhysRevA.98.062339}.
+
+\bibitem{mcardle} S. McArdle, X. Yuan and S. Benjamin,
+Error-mitigated digital quantum simulation,
+\emph{Phys. Rev. Lett.} \textbf{122}, 180501 (2019). \doi{10.1103/PhysRevLett.122.180501}.
+
+\bibitem{boston} Qiskit IBM Runtime 0.52.1, \href{https://github.com/Qiskit/qiskit-ibm-runtime/blob/main/qiskit_ibm_runtime/fake_provider/backends/boston/props_boston.json}{ibm\_boston backend properties}, 17 April 2026, \href{https://github.com/gutama/clifford_qc/blob/main/benchmarks/configs/boston_marginals.json}{extract} with SHA-256.
+
+\bibitem{sorted} O. Crawford, B. van Straaten, D. Wang, T. Parks, E. Campbell and S. Brierley,
+Efficient quantum measurement of Pauli operators in the presence of finite sampling error,
+\emph{Quantum} \textbf{5}, 385 (2021). \doi{10.22331/q-2021-01-20-385}.
 \end{thebibliography}
 \endgroup
 \input{supplement.tex}
 \input{methods.tex}
 \input{validation.tex}
 \input{sensitivity.tex}
+\input{intervals_fresh.tex}
 \input{hardware_supplement.tex}
 \end{document}

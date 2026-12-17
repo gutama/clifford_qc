@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
+from unittest.mock import Mock
+
+import numpy as np
 import pytest
 
 pytest.importorskip("scipy")
 
+from examples import beh2_ibm_hardware as runner
 from paper_calibrated_subspace.check_hardware import check
 
 
@@ -21,3 +26,74 @@ def test_kingston_hardware_archive_and_tables():
     assert abs(ep2["arms"]["trex"]["err_root_mha"]) < 1.6
     assert abs(ep2["ablation"]["q1_median:eff1"]["product"]["err_root_mha"]) < 0.2
     assert abs(ep2["ablation"]["q1_median:eff1"]["trex"]["err_root_mha"]) < 0.3
+    assert ep2["usage"]["attributed_ru"] == 9.392467
+    assert ep2["usage"]["unattributed_ru"] == 0.096309
+    assert ep1["mask_sd_mha"] == pytest.approx(0.466940, abs=1e-6)
+    assert ep2["mask_sd_mha"] == pytest.approx(0.283331, abs=1e-6)
+    corrected = ep2["ablation"]["q1_median:eff1"]
+    assert corrected["product"]["total_se_mha"] == pytest.approx(0.304714, abs=1e-6)
+    assert corrected["trex"]["total_se_mha"] == pytest.approx(0.326170, abs=1e-6)
+
+
+def test_mask_draw_is_the_sampling_unit():
+    # Two independent mask draws with identical masks are still two PUBs.
+    tables = np.array([[[0.0, 2.0]], [[0.0, 1.0]]])
+    gradient = np.array([1.0, -0.5])
+    for n in (10, 1000):
+        pubs = [dict(setting=0, mask_msb=0, unmasked_counts=row) for row in ([n, 0], [0, n])]
+        hist = np.array([[n, n]])
+        np.testing.assert_allclose(
+            runner.trex_cluster_variance(hist, pubs, tables, gradient),
+            [1.5**2 / 4, 1 / 4],
+        )
+        with pytest.raises(ValueError, match="two mask"):
+            runner.trex_cluster_variance(hist, pubs[:1], tables, gradient)
+        with pytest.raises(ValueError, match="totals"):
+            runner.trex_cluster_variance(hist + 1, pubs, tables, gradient)
+
+
+def test_resume_binds_both_stages_to_one_live_layout(tmp_path):
+    args = runner.parse_args([])
+    snapshot = dict(backend_name="test", layout=list(range(8)), last_update_date="2026-12-17")
+    ctx = runner.checkpoint_context(snapshot, "manifest", args, True)
+    paths = (tmp_path / "oa.json", tmp_path / "pilot.json")
+    for stage, key, path in zip(("oa32_calibration", "pilot"), ("oa_hist", "pilot_hist"), paths):
+        meta = runner.StageExecution(
+            stage, "batch", "test", (stage,), 32, 4096, 32 * 4096, 1, 1, 0.1, 1, "a", "b"
+        )
+        hist = np.zeros((32, 256), dtype=np.int64)
+        hist[:, 240] = 4096
+        runner._save_json(path, runner.checkpoint(ctx, meta, key, hist, ["oa32_calibration"]))
+    assert runner.load_checkpoints(*paths, ctx)[1][0][1, 240] == 4096
+    for field, bad in (
+        ("layout", list(reversed(range(8)))),
+        ("backend", "other"),
+        ("snapshot_sha256", "other"),
+        ("calibration_time", None),
+        ("manifest_sha256", "other"),
+        ("live", False),
+        ("pilot_shots", 7),
+    ):
+        with pytest.raises(ValueError):
+            runner.load_checkpoints(*paths, {**ctx, field: bad})
+    original = json.loads(paths[1].read_text())
+    for change in (dict(context=None), dict(oa_job_ids=["other"]), dict(hist_sha256="bad")):
+        runner._save_json(paths[1], {**original, **change})
+        with pytest.raises(ValueError):
+            runner.load_checkpoints(*paths, ctx)
+
+
+def test_partial_receipts_never_become_totals(monkeypatch):
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    job = Mock()
+    job.metrics.return_value = {"usage": {"status": "pending", "value": 0}}
+    assert runner.finalized_usage(job) == (None, None)
+    job.metrics.side_effect = [
+        RuntimeError("unavailable"),
+        {"usage": {"status": "complete", "qpu_charge_time_seconds": 6, "value": 0.0886}},
+    ]
+    assert runner.finalized_usage(job) == (6, 0.0886)
+    assert runner.complete_usage([]) is None
+    assert runner.complete_usage([None, 0.3]) is None
+    assert runner.complete_usage([0.2, float("nan")]) is None
+    assert runner.complete_usage([0.2, 0.3]) == 0.5

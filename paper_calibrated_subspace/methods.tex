@@ -7,7 +7,7 @@
 \]
 Here $H_{\rm mol}$ acts on the active register. Multiplying the common real expectations $\langle F|W_\ell|F\rangle$ by the complex coefficients gives every entry of $H$ and $S$, including the off-diagonals. Thus the trial vectors and their superpositions need no separate preparation. Contracting the coefficient arrays with $v$ gives the endpoint targets.
 
-\textbf{A setting and its readers.} Start in $|0^n\rangle$, apply $X$ on the first $N_{\rm e}$ sites, apply a Clifford $C_g$ and measure all sites in $Z$. Sorted insertion groups words that commute within each two-site block. Local basis changes and CZ gates on pairs $(0,1),(2,3),\ldots$ diagonalize the group. A reader $(g,\ell)$ exists when
+\textbf{A setting and its readers.} Start in $|0^n\rangle$, apply $X$ on the first $N_{\rm e}$ sites, apply a Clifford $C_g$ and measure all sites in $Z$. Sorted insertion~\cite{sorted} groups words that commute within each two-site block. Local basis changes and CZ gates on pairs $(0,1),(2,3),\ldots$ diagonalize the group. A reader $(g,\ell)$ exists when
 $C_gW_\ell C_g^\dagger=\sigma_{g\ell}Z^{m_{g\ell}}$.
 Its ideal score is $\sigma_{g\ell}(-1)^{m_{g\ell}\cdot y}$ on outcome $y$. All readers of a setting use the same shots. For example, setting zero of \bh{} applies $H$ on the odd site, CZ, then $H$ on both sites of each pair. The file \texttt{beh2\_settings.json} lists all 32 circuits, signs and parity masks with qubit zero first.
 
@@ -33,4 +33,4 @@ Edge rule & Covariance $>0.00052$, cap 3 & Limit block size and spurious merges\
 Single loss & 0.001 per HF preparation & Test sensitivity outside the sector\\
 \bottomrule\end{tabular}
 \end{center}
-{\small These are design choices. S3 tests weak and oversized clusters. We did not tune the thresholds on the held-out families or establish optimality.}
+{\small These are design choices. Planted edges have expected flip covariance 0.0013, so the edge threshold, set knowing the generator, is 0.40 times their strength. S3 tests weak and oversized clusters. We did not tune the thresholds on the held-out families or establish optimality.}

@@ -6,25 +6,25 @@ Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesi
 
 This study uses the [preregistered mixed-input study](../docs/restart/MIXED_CHANNEL_PROTOCOL.md)
 and its [four-bank results](../docs/restart/MIXED_CHANNEL.md). The prior
-screens provide design context. The primary four-bank coverage claim is limited
-to the four bank roots under a simulation with archived IBM Guadalupe readout
-marginals. Section 8.2 and S7 add an exploratory two-epoch execution of the
-eight-qubit BeH₂ bank on the live IBM Kingston processor to test hardware
-failure modes and calibration transfer on one device rather than population
-coverage. Both split conformal intervals and the exploratory allocation fit use
-known-root training families.
+screens provide design context. The four-bank coverage results come from
+simulations with archived IBM readout marginals. Both split conformal
+intervals and the exploratory allocation fit use known-root training families.
+A separate [hardware test](#ibm-kingston-hardware-test) uses two BeH₂ runs
+on IBM Kingston.
 
 From the repository root with NumPy, SciPy, Matplotlib and TeX Live installed,
-check the records and rebuild the generated tables, five figures and paper.
+check the records and rebuild the generated tables, six figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH=.
 python benchmarks/check_mixed_channel.py
 python paper_calibrated_subspace/check_diagnostics.py
-python paper_calibrated_subspace/check_hardware.py
+python paper_calibrated_subspace/check_followup.py
 cd paper_calibrated_subspace
 python make_assets.py
 python new_assets.py
+python pipeline_figure.py
 pdflatex -halt-on-error manuscript.tex
 pdflatex -halt-on-error manuscript.tex
 ```
@@ -136,15 +136,32 @@ python "$p/check_diagnostics.py"
 
 The outer optimization uses labeled selection errors on 304–342. The 624M simulated training shots per bank at 16M are reused from the conformal study. They are separate from the 16M evaluation budget. In particular the empirical pilot law and coefficient estimates are not free on a new bank. The four fresh validation cohorts evaluate two 16M policies each. The water array simulation regenerates the common pilot with the new assignment fit and samples fresh endpoints. All simulated settings and seed schedules are in the scripts.
 
-### Exploratory IBM Kingston hardware test
+### IBM Kingston hardware test
 
 [beh2_settings.json](beh2_settings.json) contains 32 eight-qubit logical settings, including HF preparation, the ordered Clifford operations and sign/parity readers for 295 distinct Pauli words. Read qubit zero as the most significant output bit. Each reader scores its sign times minus one raised to the parity of the masked outcome. The settings are checked against the ideal probability of every output, including the unrotated setting.
 
-Section 8.2 and S7 report an exploratory two-epoch execution of this 32-setting BeH₂ bank on the 156-qubit IBM Kingston (Heron r2) processor using [`examples/beh2_ibm_hardware.py`](../examples/beh2_ibm_hardware.py) (zero-SWAP transpilation, OA-32 readout calibration, software two-qubit Pauli twirling around every CZ, fixed-spin pilot selection and paired TREX endpoints; 9.489 Open Plan resource units across 14 jobs including smoke and archived untwirled probes):
+Sections 8.2 and S7 report two runs on 17 December 2026. Both used native CZ edges, 32 calibration inputs and separate unmasked and TREX endpoints. The second run changed the layout, timing, probe depths, target orientation and shot counts. It cannot isolate a causal effect or validate coverage. Neither run used the constrained reweighting of Section 8.1.
 
-- [kingston_hardware.json.gz](kingston_hardware.json.gz) archives the complete raw `q0`-MSB histograms, SHA-256 digests, backend calibration snapshots, transpilation audits, timestamps and IBM Quantum job IDs for the smoke run, Epoch 1 (adjacent chain `[91,98,111,110,109,118,129,128]`, 1,081,344 shots, plus archived untwirled `CZ^64` probes) and Epoch 2 (disjoint high-$T_2$ pairs `[148,149,44,45,49,50,91,98]`, 909,312 shots, uninterrupted single batch with two-depth odd-target `d ∈ {2, 64}` probes).
-- [kingston_summary.csv](kingston_summary.csv), [kingston_rows.tex](kingston_rows.tex) and [kingston_ablation_rows.tex](kingston_ablation_rows.tex) tabulate all five arms against both targets (`bank_root` and `selected`) and the Epoch 2 two-depth probe ablation including the `q1` (`phys 149`) untwirled `H^128` sensitivity check.
-- Run `python paper_calibrated_subspace/check_hardware.py` (NumPy and SciPy only, no Qiskit required) to verify every histogram digest, zero-SWAP audit, 48-parameter probe Jacobian, independent rescore of both epochs and generated table byte for byte. Two epochs on one device diagnose hardware failure modes and calibration transfer; they do not establish population coverage.
+From the repository root, replay the [archived records](kingston_hardware.json.gz) without an IBM account.
+
+```bash
+PYTHONPATH=. python paper_calibrated_subspace/check_hardware.py
+```
+
+The [verifier](check_hardware.py) checks histogram hashes, circuit audits and the job ledger, then regenerates the [scores](kingston_summary.csv) in memory. It checks the probe derivatives numerically, including the median replacement and clipping in the sensitivity analysis. Use `--write` to refresh the tables. The 14 jobs account for 2,035,712 shots, 570 seconds and 9.392467 RUs including finalized smoke usage. The recorded account total of 9.488776 RUs leaves 0.096309 RUs unattributed.
+
+The optional `--assemble DIR` command is only for rebuilding the archive from the original acquisition folders. It also reads `DIR/kingston_account.json` with the separately recorded `smoke_finalized_ru`, `smoke_finalized_seconds`, `total_consumed_ru` and `total_consumed_seconds` fields. These values are preserved in the archive's `account_usage_summary`. The runner leaves a new total blank if a receipt is missing or pending.
+
+**Uncertainty.** The archive pools TREX counts within settings. The reported standard errors condition on the realized randomizations and exclude drift and model error. S7.1 estimates the scale of mask variation under a product model. This diagnostic is separate from the reported intervals. New runs retain each mask's counts and use variation across independently randomized circuits to estimate the TREX endpoint variance.
+
+For a local simulation with Qiskit, Aer and IBM Runtime installed, exercise the [runner](../examples/beh2_ibm_hardware.py) and rescore the saved record.
+
+```bash
+python examples/beh2_ibm_hardware.py --mode offline --probe-depth-2q-short 2 --include-trex --output-dir work/kingston_offline
+python examples/beh2_ibm_hardware.py --mode rescore --input work/kingston_offline/run_record.json
+```
+
+The runner checks device, ordered layout, calibration snapshot, settings, acquisition metadata and counts before resuming from saved calibration and pilot stages. Older checkpoints without that provenance can be analyzed as completed records but cannot be resumed.
 
 ### Constraint and allocation checks
 
@@ -227,3 +244,87 @@ The assembly command regenerates the cancellation records and TeX table rows aft
 the complete family grid and agreement with the published ablation.
 To divide a bank across processes, supply disjoint `--part` values
 from 0 through 3 with `--parts 4` after running the reader audit.
+
+## Endpoint noise and interval coverage
+
+[endpoint_checks.json.gz](endpoint_checks.json.gz) contains 160 family records.
+Run `PYTHONPATH=. python paper_calibrated_subspace/check_followup.py` from the
+repository root to recompute the S5.1 and S6.1 summaries. The check compares the
+sampled errors against the earlier allocation and reweighting records.
+
+- Water families 500–539 store sampled error, population-ratio error, counting
+  variance and population denominator, in that order. The key `allocated`
+  denotes the refit. At 16M, predicted RMSE was 1.0817 mHa for the original
+  plan, 1.0832 for rescaling and 1.0823 for the refit. Calibration fluctuations
+  already enter the population errors. The prediction adds only counting variance.
+- Families 1200–1239 on H₄, LiH and BeH₂ store selection error and seven
+  plans. Each plan records sampled error against the bank root, denominator,
+  three interval variances (`parts`, ordered as counting, assignment and
+  refresh), predicted MSE, signed loss shift and calibration variance at
+  the population endpoint. Errors are in mHa and variances in mHa².
+- `off`, `on`, `loss` and `both` cross the shared penalty with the two
+  loss constraints. All four use the same counts and pilot moments.
+  `original` uses the earlier forward model. Intervals use the observed
+  histogram with fixed weights and graph. Selection error is subtracted
+  only to evaluate coverage of the selected energy.
+- `separate_penalty` estimates only the shared penalty from a second
+  calibration. `separate_score` keeps the original combined weights but
+  switches correction and interval estimation to that second calibration.
+  The controls share the extra draw and each would require 16.8M shots.
+  Their coverage counts cannot rule out small effects of calibration reuse.
+
+To regenerate the records with the same environment as the reader audit,
+run the following commands. The first script also verifies the loss ranks
+and disjoint CZ gates. The water and interval simulations support
+`--part` and `--parts` for splitting the work.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+p=paper_calibrated_subspace
+work=$(mktemp -d)
+mkdir -p "$work/cache"
+python "$p/check_loss_rank.py" "$work/cache"
+python "$p/water_endpoint.py" "$work/cache" "$work/checks"
+for bank in h4 lih beh2; do
+    python "$p/fresh_intervals.py" "$work/cache" "$work/checks" "$bank"
+done
+python "$p/check_followup.py" --assemble "$work/checks"
+python "$p/check_followup.py"
+```
+
+## Recent-device readout rates
+
+Section 9.2 reruns families 304–382 on all four banks with the readout
+marginals of qubits 0–9 of the ibm_boston snapshot dated 17 April 2026,
+taken from the `props_boston.json` file in qiskit-ibm-runtime 0.52.1
+([extract](../benchmarks/configs/boston_marginals.json), with its SHA-256).
+The registered additive correlations would make 22.5% of ordered pair
+inputs on these sites negative, so
+[`run_recent_device.py`](../benchmarks/run_recent_device.py) caps each edge
+at half of `min(p_k(1-p_{k+1}), (1-p_k)p_{k+1})` for the intended input. The
+cap never binds on the registered Guadalupe sites, and
+[`tests/test_recent_device.py`](../tests/test_recent_device.py) checks both
+facts. The registered producer and channel are unchanged. Family keys,
+drift, gate rates, loss and shot counts follow the registered study, so
+each family pairs with its registered namesake.
+
+[transfer_records.json.gz](transfer_records.json.gz) holds the 316 family
+records and the held-out covariance components. Rebuild the tables from
+it with `PYTHONPATH=. python paper_calibrated_subspace/transfer.py summarize`.
+To regenerate the records, use NumPy 2.5.5 and SciPy 1.18.1. The run here
+used Python 3.12.13, so water bypasses the producer's 3.12.16 interpreter pin.
+Two replayed registered families each of BeH₂ and LiH reproduced their
+histograms exactly under this environment.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+work=$(mktemp -d)
+for bank in water h4 lih beh2; do
+    python benchmarks/run_recent_device.py --system "$bank" --cache "$work/cache" --dest "$work/rows"
+done
+python paper_calibrated_subspace/transfer.py intervals "$work/rows" "$work/cache" "$work/components"
+python paper_calibrated_subspace/transfer.py pack "$work/rows" "$work/components"
+python paper_calibrated_subspace/transfer.py summarize
+```
