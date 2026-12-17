@@ -1,0 +1,35 @@
+\newpage
+\head{2.2\quad Are there unused readers?}
+
+\textbf{Related work.} Overlapping groups let several circuits contribute to the estimate of one Pauli coefficient. Rowland et al.~\cite{rowland} bound the possible variance reduction and propose repacking existing groups. Huidobro-Meezs and Vargas-Hern\'andez~\cite{varsi} use approximate wavefunction covariances in variance-aware sorted insertion (VarSI) to initialize iterative coefficient splitting. Both results motivate checking how the choice of groups limits an estimator. We ask a narrower question after acquisition. Which target words can the recorded bit strings already measure? We hold every compiled circuit fixed and make no performance comparison with either algorithm.
+
+\smallhead{An exhaustive circuit check}
+Let $\mathcal W$ be the bank's nonidentity target words. For each Clifford $C_g$ we propagate all $2^n-1$ nonempty output parities backwards, independently of the compiler's stored reader list. Keep the signed triples
+\[
+ \mathcal D_g=\{(W,\sigma,m):\ C_g^\dagger Z^m C_g=\sigma W,\quad
+ W\in\mathcal W,\quad \sigma=\pm1\}.
+\]
+This tests the actual diagonalizing basis. Commutation with an incomplete set of assigned generators alone would allow false positives. Writing $\mathcal R_g$ for the stored triples, the coverage for weights $a_g$ is
+\[
+ \kappa_{\rm read}(a)=
+ \frac{\sum_g a_g|\mathcal R_g\cap\mathcal D_g|}
+      {\sum_g a_g|\mathcal D_g|}.
+\]
+\begin{center}\small
+\begin{tabular}{lrrrrr}
+\toprule
+Bank & Settings & Words & One reader & Verified triples & $\dim\ker(AP)$\\
+\midrule
+Stretched \water & 1,344 & 16,811 & 4,071 & 108,019 & 103,187\\
+Stretched \hf & 433 & 2,719 & 1,054 & 10,222 & 9,614\\
+LiH & 213 & 1,411 & 610 & 5,054 & 4,560\\
+\bh & 32 & 295 & 193 & 669 & 563\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{Reader audit.} The third numerical column counts words available in only one setting. All 123,964 triples matched, with zero missing or extraneous readers, sign errors or mask errors. Every word is covered, so $P$ is onto and the last column equals the reader count minus $\mathrm{rank}(A)$ for each operator.}\par
+
+We found $\mathcal R_g=\mathcal D_g$ in every setting. Thus $\kappa_{\rm read}=1$ for unit weights and for actual shot counts, even word by word. This exhausts the target parities available in the recorded bases. It leaves open the use of off-list observables as control variates, different estimators and new measurement circuits.
+
+\smallhead{What can still change?}
+If $w_0$ is feasible, so is $w_0+z$ for $z\in\ker(AP)$. Its calibration response changes by $U^\top z$. Exact cancellation requires $-U^\top w_0$ to lie in $U^\top\ker(AP)$. A large nullity alone says little about the counting cost of approaching that point. Section 8.1 tests the attainable reduction at fixed shot counts and checks what remains under preparation loss.

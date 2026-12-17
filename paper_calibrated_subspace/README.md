@@ -4,7 +4,7 @@
 
 Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia
 
-This methods draft uses the [preregistered mixed-input study](../docs/restart/MIXED_CHANNEL_PROTOCOL.md)
+This study uses the [preregistered mixed-input study](../docs/restart/MIXED_CHANNEL_PROTOCOL.md)
 and its [four-bank results](../docs/restart/MIXED_CHANNEL.md). The prior
 screens provide design context. The claim is limited to the four bank
 roots under a simulation with archived IBM readout marginals. The study
@@ -148,3 +148,74 @@ A first device test can repeat the original 16M policy across separate calibrati
 - The loss0 and loss2 lists tabulate all six BeH₂ plans on families 343–382 and 900–939. The latter are new draws. Every plan after the shared plan uses the fitted block counting model. The hard constraints cancel both full diagonals on the four specified states. Loss shifts use population ratios and a fixed fitted channel. Sampled errors use paired seeds across policies.
 
 Strict replay is the default. For a separate check run `python paper_calibrated_subspace/replay.py "$work/cache" --numerical`. This mode recomputes without writing or reusing family caches. It keeps register, pilot, allocation, probe and endpoint draws exact, reports changed weight digests, requires constraint defects below 1e-8, and compares selection, all four errors, shot SEs (mHa) and denominators to absolute tolerance 1e-7. A different discrete allocation stops the comparison. This check cannot establish portability across arbitrary processors. The dense four-qubit derivative check exercises two branch counts, including 7,232 shots, and compares the ratio curvature and denominator uncertainty with numerical derivatives.
+
+## Reader and calibration audit
+
+Sections 2.2 and 8.1 report an exploratory reanalysis. Every setting
+already exposes all its compatible target words. Reweighting can still
+change sensitivity to a shared fit. The experiments use the original
+16M shot counts, the selected direction and the learned assignment blocks.
+They add no measurement settings or shots to a family.
+
+- [readers.csv](readers.csv) counts signed setting–word pairs. The
+  [decoder](readers.py) propagates every nonempty output parity through
+  the circuit backwards, independently of the stored reader lookup.
+  Off-list observables fall outside this check.
+- [cancellation_summary.csv](cancellation_summary.csv) reports averages
+  over 40 paired families, beginning at 343 (all four banks) or 1200
+  (new draws on the three eight-qubit banks). The last three columns
+  compare predicted MSE with the original plan using 10,000 paired
+  bootstrap resamples and a pointwise 95% percentile interval.
+- [cancellation.csv.gz](cancellation.csv.gz) retains all 2,240 family and
+  plan combinations. Errors are in mHa, variances and MSE in mHa².
+  The loss shift removes only endpoint preparation loss. Predicted MSE
+  adds counting variance to squared population-ratio error. Sampled RMSE
+  rescores the actual endpoint draws. The calibration diagnostic is
+  already reflected in between-family errors.
+
+| Source | Input to the weight solve |
+|---|---|
+| original | Archived sector plan with its early product-model penalty |
+| endpoint | Exact noisy endpoint distribution, a simulation diagnostic |
+| population | Exact pilot distribution before drift, a simulation diagnostic |
+| finite | Pooled 3.92M pilot counts with sample covariance |
+| protected | Finite pilot with both full diagonals zero on each modeled loss state |
+
+For each of the three paired sources, `coupled=1` includes the shared
+learned-block and refresh covariance and `coupled=0` omits it. Both
+use the same ridge, counts and correction. No endpoint observations or
+reference labels enter either finite-pilot fit. The original plan uses
+its own early approximation. The protected plan includes the full penalty.
+See [Rowland et al.](https://arxiv.org/abs/2604.07156) and
+[Huidobro-Meezs and Vargas-Hernández](https://arxiv.org/abs/2607.02794)
+for related approaches to choosing overlapping groups.
+
+### Reproduce the audit
+
+Use Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1 for strict regeneration.
+From the repository root, run the fast check and then the optional full
+replay. A new scratch directory suffices. Existing strict replay caches
+can be reused for families 343–382.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+p=paper_calibrated_subspace
+python "$p/check_readers.py"
+work=$(mktemp -d)
+python "$p/readers.py" "$work/cache" "$work/readers.csv"
+diff "$p/readers.csv" "$work/readers.csv"
+for bank in water h4 lih beh2; do
+    python "$p/cancellation.py" "$work/cache" "$work/pairs" "$bank"
+    if [ "$bank" != water ]; then
+        python "$p/cancellation.py" "$work/cache" "$work/pairs" "$bank" --fresh
+    fi
+done
+python "$p/check_readers.py" --assemble "$work/pairs"
+python "$p/check_readers.py"
+```
+
+The assembly command regenerates the cancellation records and TeX table rows after checking
+the complete family grid and agreement with the published ablation.
+To divide a bank across processes, supply disjoint `--part` values
+from 0 through 3 with `--parts 4` after running the reader audit.
