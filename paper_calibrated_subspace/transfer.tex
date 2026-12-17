@@ -1,0 +1,22 @@
+\newpage
+\head{9.2\quad Recent-device readout rates}
+We reran families 304--382 on all four banks with the readout marginals of qubits 0--9 of the ibm\_boston snapshot of 17 April 2026~\cite{boston}. Its median false-positive and false-negative rates on these sites are 0.0017 and 0.0056, against 0.0067 and 0.0287 on our Guadalupe sites. Family keys, permutations, drift, gate rates, loss and shot counts are unchanged, so each family pairs with its registered namesake.
+
+\textbf{Capped correlations.} The registered additive edges would make 22.5\% of ordered pair inputs on these sites negative. We cap each edge at half of $\min[p_k(1-p_{k+1}),(1-p_k)p_{k+1}]$ for the intended input. No site joins more than two edges, so every probability stays non-negative. The cap binds on 60\% of pair inputs here and never on the Guadalupe sites, where the largest planted shift is 0.40 of that room. With NumPy 2.5.5 and SciPy 1.18.1 under Python 3.12.13, two replayed registered families each of \bh{} and LiH reproduced their histograms exactly.
+
+\begin{center}\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{l*{11}{c}}
+\toprule
+ & \multicolumn{2}{c}{Exact graphs} & \multicolumn{2}{c}{Learned RMSE} & Masks & Product & & \multicolumn{4}{c}{Hits for $E_*$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){9-12}
+Bank & G & B & G & B & B & B & B (M) & Cov.\ G & Shot B & Cov.\ B & Split B\\
+\midrule
+\input{transfer_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{transfer} Guadalupe (G) and ibm\_boston (B) rates.} Held-out families 343--382 at 16M. Graphs and hits are out of 40, RMSE in mHa. B (M) is the first tested budget, in millions of shots, at which learned blocks reach 1.6 mHa. Masks have ideal $X$ gates. Split intervals are trained on families 304--342 under each profile.}\par
+
+No spurious edge was learned. Weakened edges were missed in three or four families per bank, with 237/240, 197/200, 196/200 and 197/200 true edges found. Paired 95\% intervals for the learned-block MSE change include zero on every bank, and water first reached 1.6 mHa at 8M instead of 12M. Masks beat learned blocks on all four banks, still with ideal gates.
+
+Lower readout error shrank the RMS assignment SE on LiH from 0.591 to 0.414 mHa and on \bh{} from 0.227 to 0.129 mHa. The mean signed error at 16M did not shrink. It rose from $+0.017$ to $+0.316$ mHa on LiH and from $+0.235$ to $+0.309$ mHa on \bh, where selection contributes only 0.004 mHa. Covariance intervals then covered 35/40 LiH roots and only 15/40 \bh{} roots (exact pointwise bounds 23--54\%). The loss model is unchanged, and the \bh{} offset sits where Section 7 places the loss shift, but we did not isolate it on these rates. On a low-error device the loss constraints of Section 7.1 matter more, not less. We did not rerun the constraints, the reweighting or the allocation with these rates.

@@ -37,7 +37,7 @@ and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 Errors shared across measurement settings can make energy intervals too narrow. We use a two-stage pilot to select a direction in a fixed molecular subspace, then estimate its energy with fresh shots. We redistribute Pauli coefficients while preserving each target operator within a fixed spin sector. We simulated Hartree--Fock reference measurements with correlated readout, gate drift and electron loss using archived IBM Guadalupe readout rates.
 With learned readout corrections, root mean square error (RMSE) relative to the lowest noiseless subspace energy first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 relative to wordwise conservation.
 In a post hoc analysis at 16 million shots, propagating calibration uncertainty raised the coverage of nominal 95\% intervals from 19/40 to 39/40 on LiH and from 10/40 to 32/40 on \bh, where it stayed below 95\% (exact upper bound 91\%).
-A circuit audit found all 123,964 measurable target word--setting pairs already in the compiled reader lists. In an exploratory test on 40 fresh simulations per eight-qubit bank at the same budget, reweighting the records for shared calibration errors and constraining single-electron loss reduced sampled RMSE from 0.736 to 0.694 mHa on \hf, 0.729 to 0.254 on LiH and 0.301 to 0.192 on \bh. Covariance intervals covered 39, 38 and 38 roots, against 39, 37 and 35 for the original plan.
+A circuit audit found all 123,964 measurable target word--setting pairs already in the compiled reader lists. In an exploratory test on 40 fresh simulations per eight-qubit bank at the same budget, reweighting the records for shared calibration errors and constraining single-electron loss reduced sampled RMSE from 0.736 to 0.694 mHa on \hf, 0.729 to 0.254 on LiH and 0.301 to 0.192 on \bh. Covariance intervals covered 39, 38 and 38 roots, against 39, 37 and 35 for the original plan. With 2026 ibm\_boston readout rates, learned-block RMSE changed within paired uncertainty, but \bh{} covariance coverage fell to 15/40.
 
 \smallhead{1\quad What controls accuracy?}
 Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
@@ -92,7 +92,7 @@ For a disjoint pair with input-independent excess double flips $\epsilon$, its j
 
 \textbf{Mixed registers.} We spread 320,000 assignment shots over all binary strings, weighting each intended input equally. Each family hides a new random permutation with two three-site chains and remaining pairs. For every edge we increase the double-flip and no-flip probabilities by $(0.0004,0.0012,0.0016,0.0020)$ for inputs $(00,01,10,11)$, respectively, subtracting the same amount from each single flip. In a triple each edge perturbation is multiplied by the third site's marginal and both are added to the product channel.
 
-The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Planted edges have expected flip covariance 0.0013, so this threshold, set knowing the generator, is 0.40 times their strength. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. A continuous-time Markov process (CTMP) instead models transitions through local rates~\cite{ctmp}. Matrix-free measurement mitigation (M3) solves a reduced assignment problem on observed strings~\cite{m3}. We benchmark neither solver here.
+The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. We benchmark neither continuous-time Markov (CTMP) mitigation through local rates~\cite{ctmp} nor matrix-free (M3) mitigation on observed strings~\cite{m3}.
 
 \textbf{Scaling.} The main comparison uses all $2^n$ inputs. For fixed cluster size $k$, covering arrays or uniform random strings can expose every local input in $O(2^k\log n)$ settings~\cite{arrays,clusters}. With $m$ strings the probability of missing any pattern is at most $\binom nk 2^k\exp(-m/2^k)$. This counts settings. Learning each column to a given precision requires repeated samples and control of unmodeled spectator dependence.
 
@@ -104,7 +104,7 @@ After each logical CZ, a $ZZ$ rotation of random sign couples the even active si
 \]
 This sign average is a stochastic $ZZ$ channel that attenuates an odd-overlap parity by $\cos\theta$ (0.32\%). We simulate it exactly via Clifford propagation. For each parity the propagated two-site error changes the measured sign only on odd overlap. The active-only fits omit this component. Sign control is ideal. A persistent coherent phase could have different effects.
 
-\textbf{Device provenance.} We use asymmetric single-qubit assignment rates from a 2021 IBM Guadalupe snapshot~\cite{ibm}. Synthetic correlations preserve those marginals. HF loses at most one electron with probability 0.001. Each intended calibration one has loss probability $0.001/N_{\mathrm{e}}$, with $N_{\mathrm{e}}$ the HF electron count. This extra stress can compound preparation effects already present in the snapshot. Probe circuits, exposure counts and planning derivatives are specified in S4.
+\textbf{Device provenance.} We use asymmetric single-qubit assignment rates from a 2021 IBM Guadalupe snapshot~\cite{ibm}. Synthetic correlations preserve those marginals. HF loses at most one electron with probability 0.001. Each intended calibration one has loss probability $0.001/N_{\mathrm{e}}$, with $N_{\mathrm{e}}$ the HF electron count. This extra stress can compound preparation effects already present in the snapshot. These additive edges fail where a single flip is rarer than its shift, as on the omitted site 6 and many recent devices (Section 9.2). S4 specifies probe circuits, exposure counts and planning derivatives.
 
 \newpage
 \head{4\quad Accuracy at a common shot cost}
@@ -233,7 +233,7 @@ Table~\ref{tab:allocation} retains the first validation. Both arms pay 16M. The 
 
 Holding each design's calibration and pilot plan fixed, we integrated over the final endpoint draw as in Section 2.1. The RMS errors of the population ratios were 0.562 and 0.556 mHa and RMS counting SDs were 0.967 and 0.966 mHa. Predicted RMSE was 1.119 versus 1.115 mHa, paired MSE change $-0.010$ $[-0.120,+0.100]$ mHa$^2$. The apparent gain largely disappears after averaging over endpoint noise. This supports feasibility under local channels. It establishes neither superiority nor equivalence. Every planted correlation spans at most three sites, which a strength-three array samples completely by design. We did not run the longer chains or the external bit of S3 with the array.
 
-\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection. Each coverage count uses 40 families, enough to detect the \bh{} shortfall but not to tell 90\% from 95\% coverage. All rates come from one 2021 Guadalupe snapshot, and we did not test a current device's readout profile.
+\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection. Each coverage count uses 40 families, enough to detect the \bh{} shortfall but not to tell 90\% from 95\% coverage. Section 9.2 repeats the study with one device's 2026 rates.
 
 \begin{center}\small
 \begin{tabular}{lrrrrr}
@@ -250,13 +250,15 @@ LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 {\small\textbf{\tabno{banks}} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
 
 \textbf{Reproducibility.} \url{https://github.com/gutama/clifford_qc}\\
-See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 and S6 report the validation and coverage checks.
+See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 and S6 report the validation and coverage checks. Section 9.2's records are rebuilt by \href{https://github.com/gutama/clifford_qc/blob/main/benchmarks/run_recent_device.py}{\texttt{run\_recent\_device.py}} and \href{https://github.com/gutama/clifford_qc/blob/main/paper_calibrated_subspace/transfer.py}{\texttt{transfer.py}}.
+
+\input{transfer.tex}
 
 \newpage
 \begingroup\fontsize{10}{10.8}\selectfont
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{\texttt{doi: #1}}}
 \begin{thebibliography}{12}
-\setlength{\itemsep}{1pt}
+\setlength{\itemsep}{0pt}
 \bibitem{qse} J. R. McClean, M. E. Kimchi-Schwartz, J. Carter and W. A. de Jong,
 Hybrid quantum-classical hierarchy for mitigation of decoherence and determination of excited states,
 \emph{Phys. Rev. A} \textbf{95}, 042308 (2017).
@@ -340,6 +342,8 @@ Low-cost error mitigation by symmetry verification,
 \bibitem{mcardle} S. McArdle, X. Yuan and S. Benjamin,
 Error-mitigated digital quantum simulation,
 \emph{Phys. Rev. Lett.} \textbf{122}, 180501 (2019). \doi{10.1103/PhysRevLett.122.180501}.
+
+\bibitem{boston} Qiskit IBM Runtime 0.52.1, \href{https://github.com/Qiskit/qiskit-ibm-runtime/blob/main/qiskit_ibm_runtime/fake_provider/backends/boston/props_boston.json}{ibm\_boston backend properties}, 17 April 2026, \href{https://github.com/gutama/clifford_qc/blob/main/benchmarks/configs/boston_marginals.json}{extract} with SHA-256.
 
 \bibitem{sorted} O. Crawford, B. van Straaten, D. Wang, T. Parks, E. Campbell and S. Brierley,
 Efficient quantum measurement of Pauli operators in the presence of finite sampling error,

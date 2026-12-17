@@ -270,3 +270,39 @@ done
 python "$p/check_followup.py" --assemble "$work/checks"
 python "$p/check_followup.py"
 ```
+
+## Recent-device readout rates
+
+Section 9.2 reruns families 304–382 on all four banks with the readout
+marginals of qubits 0–9 of the ibm_boston snapshot dated 17 April 2026,
+taken from the `props_boston.json` file in qiskit-ibm-runtime 0.52.1
+([extract](../benchmarks/configs/boston_marginals.json), with its SHA-256).
+The registered additive correlations would make 22.5% of ordered pair
+inputs on these sites negative, so
+[`run_recent_device.py`](../benchmarks/run_recent_device.py) caps each edge
+at half of `min(p_k(1-p_{k+1}), (1-p_k)p_{k+1})` for the intended input. The
+cap never binds on the registered Guadalupe sites, and
+[`tests/test_recent_device.py`](../tests/test_recent_device.py) checks both
+facts. The registered producer and channel are unchanged. Family keys,
+drift, gate rates, loss and shot counts follow the registered study, so
+each family pairs with its registered namesake.
+
+[transfer_records.json.gz](transfer_records.json.gz) holds the 316 family
+records and the held-out covariance components. Rebuild the tables from
+it with `PYTHONPATH=. python paper_calibrated_subspace/transfer.py summarize`.
+To regenerate the records, use NumPy 2.5.5 and SciPy 1.18.1. The run here
+used Python 3.12.13, so water bypasses the producer's 3.12.16 interpreter pin.
+Two replayed registered families each of BeH₂ and LiH reproduced their
+histograms exactly under this environment.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+work=$(mktemp -d)
+for bank in water h4 lih beh2; do
+    python benchmarks/run_recent_device.py --system "$bank" --cache "$work/cache" --dest "$work/rows"
+done
+python paper_calibrated_subspace/transfer.py intervals "$work/rows" "$work/cache" "$work/components"
+python paper_calibrated_subspace/transfer.py pack "$work/rows" "$work/components"
+python paper_calibrated_subspace/transfer.py summarize
+```

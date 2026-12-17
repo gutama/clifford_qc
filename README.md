@@ -52,6 +52,13 @@ shots for stretched H₂O, 8M for stretched H₄ and 6M for LiH and BeH₂.
 The study used archived IBM readout rates and simulated correlations,
 drift and loss. Live hardware performance remains untested.
 
+A [rerun with 2026 ibm_boston readout rates](paper_calibrated_subspace/README.md#recent-device-readout-rates)
+caps the planted correlations, which the original additive form cannot
+carry at those lower error rates. Learned-block RMSE changed within paired
+uncertainty on all four banks, but BeH₂ covariance intervals covered only
+15/40 bank roots because the mean error did not shrink with the calibration
+noise.
+
 The installed package supports [product readout calibration](clifford_qc/measurement/calibrated_readout.py).
 The [study code](benchmarks/run_mixed_channel.py) also learns correlated blocks
 and enforces equality within a fixed spin sector. See the
