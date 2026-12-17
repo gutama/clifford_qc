@@ -1,9 +1,9 @@
 \newpage
 \head{8.1\quad How much can the same records buy?}
-We keep the 16M allocation, pilot direction, shift, learned blocks, refresh and recorded endpoint draws of families 343--382. Only the coefficients change. We solve the two sector problems once at the paid counts using the same ridge rule throughout. The \emph{uncoupled} fit uses corrected counting covariance. The \emph{coupled} fit adds the shared calibration penalty, now computed from the learned blocks and refreshed gates (Section 5). The original plan used a simpler early penalty (S4) and serves as a separate baseline.
+On families 343--382 at 16M we change only the coefficients. Off uses corrected counting covariance. On adds the shared penalty from learned blocks and refreshed gates. Both solve once per operator at the paid counts with the same ridge rule. Original uses the early model (S4).
 
-\smallhead{What survives a finite pilot?}
-We estimate counting covariance and calibration derivatives from the pooled 3.92M pilot. For comparison we replace the empirical distribution by the exact pilot law before drift or the exact endpoint law after drift. These two simulation benchmarks keep the same fitted calibration and direction. They isolate moment estimation and drift without giving the finite fit any endpoint data.
+\textbf{What survives a finite pilot?}
+We estimate counting covariance and calibration derivatives from the pooled 3.92M pilot. Two simulation benchmarks substitute the exact pilot law before drift or endpoint law after drift, keeping the same calibration and direction.
 
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}
@@ -16,12 +16,12 @@ Bank & Off & On & Off & On & Pilot law & Endpoint law\\
 \input{variance_rows.tex}
 \end{tabular}
 \end{center}
-{\small\textbf{Sensitivity to calibration.} Mean first-order variances in mHa$^2$ evaluated under the noisy endpoint law. Off and On use the finite pilot without and with coupling. Both exact-law columns use coupling. The sum is a variance diagnostic, excluding bias and direction selection.}\par
+{\small\textbf{\tabno{sensitivity} Sensitivity to calibration.} Mean first-order variances in mHa$^2$ under the noisy endpoint law, excluding bias and selection. Off and On use the finite pilot. The exact laws use coupling.}\par
 
 \input{retained.tex}
 
-\smallhead{Does a smaller variance give a better energy?}
-On \bh, coupling alone raises predicted RMSE from 0.334 to 0.343 mHa despite a large drop in calibration variance. Removing endpoint loss alone reverses the comparison (0.298 to 0.188). The loss shift and other signed errors partly cancel in the uncoupled plan. We therefore add the two zero-diagonal constraints of Section 7.1 on every modeled loss determinant to the coupled fit.
+\textbf{Does lower variance improve energy estimates?}
+On \bh, coupling alone raises predicted RMSE from 0.334 to 0.343 mHa despite a large drop in calibration variance. Removing endpoint loss alone reverses the comparison (0.298 to 0.188). The loss shift and other signed errors partly cancel in the uncoupled plan. Zeroing each loss diagonal raises the rank for each operator from 4,832 to 4,838 on water, 608 to 612 on \hf, 494 to 498 on LiH and 106 to 110 on \bh.
 \begin{center}\small
 \begin{tabular}{lrrrrr}
 \toprule
@@ -30,4 +30,6 @@ Bank & Original & Off & On & On with constraints & Loss shift\\
 \input{risk_rows.tex}
 \end{tabular}
 \end{center}
-{\small\textbf{Prediction at fixed counts.} The first four columns give predicted bank-root RMSE from Section 2.1 in mHa. The last gives the constrained plan's mean signed loss shift in mHa. S6 reports paired uncertainty and a fresh test on the three eight-qubit banks. All comparisons here are exploratory.}
+{\small\textbf{\tabno{prediction} Prediction at fixed counts.} Predicted bank-root RMSE (Section 2.1) and mean signed loss shift under the constrained plan, in mHa. S6 gives paired intervals for these exploratory comparisons.}
+
+\textbf{Why combine the two steps?} On fresh \bh{} families in Section 7.1 the loss constraints removed the shift but increased counting noise and retained the early calibration penalty. The RMSE change from 0.343 to 0.314 mHa was uncertain. In a different fresh cohort the combined fit lowered RMSE from 0.301 to 0.192 mHa. A paired check within that cohort (S6.1) isolates the mechanism. With loss suppressed, coupling reduced calibration variance by 70\%. Without protection it narrowed intervals around biased estimates. The resulting 22/40 root hits rose to 38/40 with protection.

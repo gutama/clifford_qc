@@ -1,0 +1,46 @@
+\newpage
+\head{S6.1\quad Coverage after reweighting}
+For the 40 fresh families per bank in S6 we compute the covariance interval
+\[
+\widehat E\pm1.96\sqrt{\widehat V_{\rm shot}+\widehat V_{\rm reg}+\widehat V_{\rm refresh}}
+\]
+from the observed histograms, holding the selected direction, graph and weights fixed in the derivatives (Section 5). Neither the known root nor population moments enter the interval. The coverage check is exploratory.
+
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Original} & \multicolumn{5}{c}{Coupling and loss constraints (Both)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-8}
+Bank & $E_*$ & Width & Shot & $E_*$ & $E(v)$ & Width & 95\% bounds\\
+\midrule
+\hf & 39 & 2.952 & 39 & 39 & 40 & 2.924 & $[0.868,0.999]$\\
+LiH & 37 & 2.426 & 34 & 38 & 39 & 0.951 & $[0.831,0.994]$\\
+\bh & 35 & 0.964 & 26 & 38 & 38 & 0.846 & $[0.831,0.994]$\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Counts are hits out of 40. Shot uses counting uncertainty alone for $E_*$. All other counts use covariance intervals. Widths are mean full widths in mHa. Bounds are exact pointwise binomial limits for coverage of $E_*$ by Both.}\par
+
+\smallhead{Which part of the refit matters?}
+All four fits below use the same pilot moments, counts, endpoint records and calibration. Off omits both interventions. On adds the shared penalty alone. Loss adds only the two sets of diagonal constraints. Both combines them.
+\begin{center}\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{Sampled RMSE (mHa)} & \multicolumn{4}{c}{Covariance hits for $E_*$}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Bank & Off & On & Loss & Both & Off & On & Loss & Both\\
+\midrule
+\hf & 0.789 & 0.755 & 0.844 & 0.694 & 38 & 39 & 38 & 39\\
+LiH & 0.743 & 0.362 & 0.759 & 0.254 & 35 & 34 & 36 & 38\\
+\bh & 0.333 & 0.332 & 0.327 & 0.192 & 36 & 22 & 37 & 38\\
+\bottomrule
+\end{tabular}
+\end{center}
+On \bh, coupling alone narrows the mean interval from 1.086 to 0.652 mHa while leaving a $+0.286$ mHa mean loss shift. Coverage drops to 22/40. With loss constraints the shift is below 0.001 mHa in magnitude for either fit. Coupling then reduces mean calibration variance from 0.1303 to 0.0390 mHa$^2$ and mean width from 1.429 to 0.846 mHa.
+
+\smallhead{Does reusing calibration distort coverage?}
+Both uses the same assignment and refresh frequencies for $UU^\top$, correction and uncertainty. We simulated a second independent calibration at the same hidden rates and drift (320k assignment and 480k refresh shots). Each diagnostic costs 16.8M. Both keep the original pilot, direction, allocation and endpoint draws.
+
+Replacing only the penalty with the second fit gave 39, 38 and 39 root hits in table order. Only one \bh{} miss became a hit. Instead retaining the original weights and using the second fit for scoring and uncertainty gave 39, 38 and 36 hits. LiH lost two hits and gained two. \bh{} lost three and gained one. Neither check shows a consistent coverage gain from separation. Forty trials cannot exclude a modest reuse effect or establish nominal coverage.

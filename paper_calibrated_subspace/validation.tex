@@ -1,6 +1,6 @@
 \newpage
 \head{S5\quad Allocation and baseline sensitivity}
-\textbf{Which baseline?} Table 1 uses families 343--382. Section 8 uses families 500--539 with new draws under the same original policy. The registered producer samples assignment before early probes and draws the lower-budget endpoints before 16M. The validation routine draws early probes first and goes directly to 16M. Even the same family key gives different realizations. After aligning those streams, energy errors, counting SEs, denominators and selection errors matched the producer to absolute tolerance $10^{-8}$ on all 40 LiH and 40 \bh{} validation keys.
+\textbf{Which baseline?} Table~\ref{tab:costs} uses families 343--382. Section 8 uses families 500--539 with new draws under the same original policy. The registered producer samples assignment before early probes and draws the lower-budget endpoints before 16M. The validation routine draws early probes first and goes directly to 16M. Even the same family key gives different realizations. After aligning those streams, energy errors, counting SEs, denominators and selection errors matched the producer to absolute tolerance $10^{-8}$ on all 40 validation keys for each of LiH and \bh.
 \begin{center}\small
 \begin{tabular}{lrrrrr}\toprule
 LiH, original policy & RMSE & Mean & Median $|e|$ & Max $|e|$ & Top three\\\midrule
@@ -22,6 +22,47 @@ LiH & 0.740 & 0.402 & $-0.386$ & $[-0.713,-0.138]$\\
 \bh & 0.314 & 0.189 & $-0.063$ & $[-0.097,-0.032]$\\\bottomrule
 \end{tabular}
 \end{center}
-Units follow Section 8. The water interval now excludes zero. Changing counts also changes the sampled endpoint histograms, so the difference between 0.994 and 0.803 cannot be attributed to weight fitting alone. Against the registered-order baseline on the same new keys the paired MSE intervals were $[-0.340,-0.022]$ for LiH and $[-0.143,-0.039]$ for \bh. We report interval coverage only for the original allocation. The 39 labeled training families used to fit the allocation coefficients are an additional offline cost shared with the conformal exercise.
+Units follow Section 8. The water interval now excludes zero. Changing counts also changes the sampled endpoint histograms, so the difference between 0.994 and 0.803 cannot be attributed to weight fitting alone. Against the registered-order baseline on the same new keys the paired MSE intervals were $[-0.340,-0.022]$ for LiH and $[-0.143,-0.039]$ for \bh. We did not assess coverage for the changed allocations. S6.1 keeps the original counts. The 39 labeled training families used to fit the allocation coefficients are an additional offline cost shared with the conformal exercise.
 
 \textbf{Replay limits.} The archive includes shot receipts and per-family digests. Strict replay can depend on floating-point libraries and processor behavior. Dense finite differences on a four-qubit case check numerator and denominator propagation and ratio curvature for all four arms. Site order in the Guadalupe extract is $0,1,2,3,4,5,7,8,9,10$, truncated to eight for the smaller systems.
+
+\newpage
+\head{S5.1\quad Separating two sources of variation}
+\smallhead{Does the water gain survive averaging over endpoint shots?}
+For families 500--539 we replayed all three water plans. Each reproduced its archived sampled errors and denominators within $10^{-7}$. We then fixed each plan's pilot, calibration, direction, shift, coefficients and counts and replaced the last draw by its exact noisy outcome law. The rescaled and refitted plans also share all pre-endpoint data. The original allocation uses different calibration and pilot budgets.
+
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Plan & Shots (M) & Sampled RMSE & Population RMS & Counting SD & Predicted RMSE\\
+\midrule
+Original & 11.080 & 1.2476 & 0.4800 & 0.9694 & 1.0817\\
+Rescaled & 11.572 & 0.9941 & 0.5221 & 0.9491 & 1.0832\\
+Refit & 11.572 & 0.8032 & 0.5203 & 0.9491 & 1.0823\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Shots count endpoint measurements. Errors are in mHa. Population RMS uses $\bar{E}-E_*$, counting SD is $\sqrt{\mathrm{mean}(V_{\rm shot})}$ and predicted RMSE combines them in quadrature (Section 2.1). The ratio uses exact score means with a first-order counting correction to MSE.}\par
+
+The 4.4\% increase in endpoint shots alone would multiply counting SD by $\sqrt{11.080/11.572}=0.979$ at unchanged efficiency. The observed drop of 0.020 mHa agrees with this estimate, but a larger population error offsets it. Neither alternative shows a resolved advantage over Original once endpoint noise is averaged out.
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+Contrast & Predicted $\Delta\mathrm{MSE}$ & Paired 95\% interval\\
+\midrule
+Rescaled minus Original & $+0.0032$ & $[-0.0822,+0.0877]$\\
+Refit minus Original & $+0.0014$ & $[-0.0837,+0.0860]$\\
+Refit minus Rescaled & $-0.0018$ & $[-0.0026,-0.0011]$\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Differences are in mHa$^2$. Pointwise percentile intervals use 10,000 paired family resamples.}\par
+
+Refitting improves predicted RMSE by only 0.0008 mHa relative to rescaling. The much larger sampled difference of 0.191 mHa arises mainly from the endpoint draws.
+
+\smallhead{How unusual are the LiH baselines?}
+With the registered draw order, sampled RMSE was 0.466, 0.572 and 0.729 mHa for families 343--382, 500--539 and 1200--1239. For 40 independent centered Gaussian errors of common SD $\sigma$, the delta method gives an RMSE standard error of $\sigma/\sqrt{80}$. Using the 0.591 mHa RMS assignment SE as a rough scale gives 0.066 mHa, or a central range near 0.46--0.72 mHa. The highest value lies just above it.
+
+Assignment SE is only one component, and permuting the graph across asymmetric sites changes the variance. The 120 pooled errors have RMSE 0.599 mHa. Drawing 40 errors with replacement 10,000 times gave central 95\% limits of 0.426 and 0.792 mHa, spanning all three estimates. This descriptive calculation reuses the cohorts. It illustrates variability without testing whether their error laws coincide.

@@ -11,7 +11,7 @@ We factor the register covariance in these local coordinates and append independ
 \textbf{Paired comparison.} Both plans below use the same direction and observations. The alternative combines finite-pilot coupling and both full loss constraints. We compare it with the original early plan, including all three of the original allocation updates. Each row contains 40 families. Fresh families 1200--1239 repeat the registered simulation order with new seeds on the eight-qubit banks.
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}
-\begin{tabular}{llrrrrr}
+\begin{tabular}{llccccr}
 \toprule
  & & \multicolumn{2}{c}{Predicted RMSE} & \multicolumn{2}{c}{Sampled RMSE} & \\
 \cmidrule(lr){3-4}\cmidrule(lr){5-6}
@@ -22,6 +22,6 @@ Cohort & Bank & Original & Both & Original & Both & 95\% interval\\
 \end{center}
 {\small RMSE is in mHa. Intervals are for the change in predicted MSE (both minus original, mHa$^2$), using 10,000 paired family resamples and pointwise percentile limits. Sampled RMSE uses one common endpoint histogram per family. The predicted comparison integrates counting noise to first order. It includes realized calibration errors through the population ratios.}\par
 
-On water, coupling alone improved on the finite uncoupled fit but missed the original 1.119 mHa baseline. With the loss constraints, the predicted improvement was 0.032 mHa, while the sampled reduction was only 0.004 mHa. We did not run a fresh water cohort.
+On water, coupling alone improved on Off but missed the original 1.119 mHa baseline. Adding the constraints reduced predicted RMSE by 0.032 mHa and sampled RMSE by 0.004 mHa (1.1276 to 1.1233 before rounding to three decimals). We prioritized the three eight-qubit banks for fresh validation given these small gains on counting-limited water and the cost of repeating its ten-qubit, 1,344-setting simulation.
 
-These tests reuse the same channel assumptions and loss support. They cannot establish transfer to coherent leakage, unknown loss states or other devices. The fresh LiH baseline differs substantially from the initial cohort, as in S5. This variation cautions against extrapolating a single percentage improvement across families.
+These checks apply to the same channel and loss support. S5 examines LiH baseline variation. S6.1 tests whether the intervals remain reliable after fitting the weights with the same calibration data used to score the measurements.

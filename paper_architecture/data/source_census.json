@@ -139,8 +139,8 @@
     ],
     "gates": 114,
     "named_in_workflow": 107,
-    "producers": 116,
-    "producers_without_gate": 30,
+    "producers": 117,
+    "producers_without_gate": 31,
     "run_on_every_pull_request": 96,
     "same_stem_pairs": 86
   },
@@ -292,7 +292,7 @@
     },
     "package_lines": 50513,
     "package_modules": 149,
-    "test_lines": 57516,
-    "test_modules": 243
+    "test_lines": 57574,
+    "test_modules": 244
   }
 }
