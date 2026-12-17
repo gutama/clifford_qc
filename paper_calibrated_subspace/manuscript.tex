@@ -30,10 +30,10 @@
 and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 \normalfont\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
 \textbf{Abstract.}
-Shared calibration errors can make uncertainty intervals for molecular energies too narrow. We use a two-stage pilot to select a state in a fixed molecular subspace, then estimate its energy from fresh measurements. We distribute Pauli coefficients across measurement settings while preserving the target operators within a fixed spin sector.
-We simulated correlated readout errors, gate drift and electron loss using archived IBM Guadalupe readout rates. We measured error relative to the lowest noiseless energy in each subspace. With learned readout corrections, root mean square error (RMSE) first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 compared with preserving each Pauli coefficient separately.
-In a post hoc analysis at 16 million shots, including shared calibration uncertainty widened nominal 95\% intervals and raised empirical coverage from 19/40 to 39/40 for LiH and from 10/40 to 32/40 for \bh.
-A circuit audit confirmed that all 123,964 measurable target word--setting pairs were already catalogued. Reweighting the same records reduced calibration sensitivity, but electron loss could offset the gain. In 40 fresh \bh{} simulations at the same budget, combining reweighting with explicit loss constraints reduced predicted RMSE from 0.298 to 0.191 mHa and sampled RMSE from 0.301 to 0.192 mHa.
+Errors shared across measurement settings can make energy intervals too narrow. We use a two-stage pilot to select a direction in a fixed molecular subspace, then estimate its energy with fresh shots. We redistribute Pauli coefficients while preserving each target operator within a fixed spin sector. We simulated Hartree--Fock reference measurements with correlated readout, gate drift and electron loss using archived IBM Guadalupe readout rates.
+With learned readout corrections, root mean square error (RMSE) relative to the lowest noiseless subspace energy first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 relative to wordwise conservation.
+At 16 million shots, propagating calibration uncertainty raised nominal 95\% interval coverage from 19/40 to 39/40 on LiH and from 10/40 to 32/40 on \bh.
+All 123,964 measurable target word--setting pairs were already catalogued. In an exploratory test on 40 fresh simulations per eight-qubit bank at the same budget, reweighting the records for shared calibration errors and constraining single-electron loss reduced sampled RMSE from 0.736 to 0.694 mHa on \hf, 0.729 to 0.254 on LiH and 0.301 to 0.192 on \bh. Covariance intervals covered 39, 38 and 38 roots, respectively.
 
 \smallhead{1\quad What controls accuracy?}
 Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
@@ -54,7 +54,7 @@ A family comprises a new graph, rates, drift, calibrations, pilot and endpoint d
 
 \newpage
 \head{2\quad Choosing a direction and measuring its energy}
-\textbf{Pilot.} Each of two independent pilot halves first distributes 980,000 shots uniformly over settings. A rank-aware Ritz solve on those observations supplies the transition functionals $v_j^\dagger(H-sS)v_0$ for the retained excited directions. Their real and imaginary parts are weighted by $1/\sqrt{\max(E_j-E_0,0.05\,\mathrm{Ha})}$. Estimated within-setting covariance guides another 980,000 shots per half. A quarter of the adaptive surplus protects against unreliable variance estimates using score ranges. We pool the two stages and both halves by their shot counts. This adaptive pooling guides selection only. The direction is frozen before the endpoint is sampled.
+\textbf{Pilot.} Each of two independent pilot halves first distributes 980,000 shots uniformly over settings. A rank-aware Ritz solve on those observations supplies the transition functionals $v_j^\dagger(H-sS)v_0$ for the retained excited directions. Their real and imaginary parts are weighted by $1/\sqrt{\max(E_j-E_0,0.05\,\mathrm{Ha})}$. Estimated within-setting covariance guides another 980,000 shots per half. A quarter of the adaptive surplus protects against unreliable variance estimates using score ranges. We pool the two stages and both halves by their shot counts. In the original plan, pooling guides selection only. The direction is frozen before the endpoint is sampled.
 
 \textbf{Projection.} Each setting (S4) can read several Pauli words, and a word can be read in several settings. Let $P$ sum reader coefficients into words and $A$ have orthonormal rows spanning the word-to-matrix map restricted to the reference sector of fixed spin occupations. We build $A$ by grouping Pauli words by bit-flip mask and decomposing their real and imaginary matrix actions. For pooled word counts $N$ and signed totals $t$, the pilot uses
 \[
@@ -70,7 +70,7 @@ The fitted Pauli expectations $m$ minimize $\sum_i N_i(m_i-t_i/N_i)^2$ over $\ma
 \]
 Here $C_g$ is the joint score covariance, $n_g$ is the setting allocation and $L_g$ is diagonal with entries equal to the larger of one and the squared half-range. The ridge is $\lvert g\rvert/[4(N_g-1)]$ clipped to $[0.025,0.35]$, with $\lvert g\rvert$ the number of readers and $N_g$ the pilot count. $U$ scales early planning sensitivities by calibration standard errors. A sparse dual solve uses setting-local precision blocks and a low-rank update. Three refits redistribute shots by linearized ratio standard deviation with a two-shot floor and 5\% protection from the preceding allocation.
 
-A forward model uses the intended Hartree--Fock (HF) determinant, early gate fits and product readout for planning. The joint endpoint mitigation is deliberately absent from this model. Each refit checks the projected target. On water, 16,811 words produce 108,019 reader occurrences over 1,344 settings.
+The original planner computes moments from the known ideal Hartree--Fock (HF) determinant with fitted early gate noise and product readout. It omits joint endpoint mitigation. Each refit checks the projected target. On water, 16,811 words produce 108,019 reader occurrences over 1,344 settings.
 
 \smallhead{What the sector constraint permits}
 Fluid fermionic fragments redistribute operator contributions to reduce variance~\cite{fluid}. Krylov methods also optimize fragmentation, allocation and operator shifts~\cite{lee}. Here $Pw=c$ is sufficient. We can also add any vector in $\ker A$ if it is realizable by the readers. The shared plan isolates mitigation effects under one allocation. It need not optimize each method.
@@ -215,11 +215,13 @@ LiH & 0.740 & 0.400 & $-0.388$ & $[-0.726,-0.135]$\\
 \bh & 0.314 & 0.215 & $-0.052$ & $[-0.086,-0.022]$\\\bottomrule
 \end{tabular}
 \end{center}
-The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. Only the refit resolves a water gain. Changes in the endpoint draws limit the interpretation of that difference. On LiH the baseline also changes from 0.740 to 0.572 mHa under the registered draw order on the same keys. S5 examines the largest errors.
+The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. The apparent water gain disappears after averaging over endpoint draws. Predicted RMSE is 1.0817 mHa for Original and 1.0823 for the refit (S5.1). The LiH baseline changes to 0.572 mHa with the registered draw order on the same keys.
 
 \input{cancellation.tex}
 \newpage
-\head{9\quad Interpretation and reproducibility}
+\input{scope.tex}
+\newpage
+\head{9.1\quad Calibration limits and transfer}
 \textbf{When calibration fails.} Graph recovery was perfect in the primary test. In the conditional \bh{} tests of S3, covariance intervals covered only 16/40 roots at quarter-strength edges and 13--21/40 when chains exceeded the three-site cap. Raising readout rates by 20\% after calibration left all 40 partitions correct but gave zero hits. RMSE rose to 3.760, 4.308 and 6.500 mHa for blocks, product and ideal masks. Masks also depend on the extra gates. A 0.001 omission probability per requested $X$ raised mask RMSE from 0.252 to 0.850 mHa with zero hits. These tests motivate fresh rate checks and explicit mask characterization.
 
 \textbf{Can 32 inputs replace 1,024?} On water we use a strength-three orthogonal array. For each five-bit row $r$ prepare the ten bits $r\cdot j\bmod 2$, $j=16,\ldots,25$. Any three columns are independent over the binary field. Every triple pattern receives $4\times10{,}000=40{,}000$ shots, close to the full design (39,936--40,064 with integer rounding). All 40 graphs were recovered. Sampled RMSE fell from 1.128 to 0.812 mHa, paired $\Delta\mathrm{MSE}=-0.612$ with 95\% interval $[-1.229,-0.056]$ mHa$^2$.
@@ -233,7 +235,7 @@ Holding each design's calibration and pilot plan fixed, we integrated over the f
 \toprule
 Bank & Qubits & Directions & Words & Settings & \shortstack{Bank truncation\\error (mHa)} \\
 \midrule
-Stretched \water & 10 & 7 & 16,811 & 1,344 & 0.04381 \\
+Stretched \water & 10 & 7 & 16{,}811 & 1{,}344 & 0.04381 \\
 Stretched \hf & 8 & 7 & 2,719 & 433 & 0.01956 \\
 LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 \bh & 8 & 5 & 295 & 32 & 0.00330 \\
@@ -243,7 +245,7 @@ LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 {\small\textbf{Table 4.} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
 
 \textbf{Reproducibility.} \url{https://github.com/gutama/clifford_qc}\\
-See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 describes the independent validation.
+See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 and S6 report the validation and coverage checks.
 
 \newpage
 \begingroup\fontsize{10}{10.8}\selectfont
@@ -270,24 +272,14 @@ Sampling error analysis in quantum Krylov subspace diagonalization,
 \emph{Quantum} \textbf{8}, 1477 (2024).
 \doi{10.22331/q-2024-09-19-1477}.
 
-\bibitem{acase} G. Utama and H. K. Dipojono, Adaptive operator-generated subspaces for effective many-body Hamiltonians, \href{https://arxiv.org/abs/2608.00560}{arXiv:2608.00560} (2026).
-\bibitem{dacase} G. Utama and H. K. Dipojono, DA-CASE: reusable measurements for adaptive quantum subspaces, \href{https://arxiv.org/abs/2608.08739}{arXiv:2608.08739} (2026).
-\bibitem{package} G. Utama and H. K. Dipojono, clifford\_qc: A Python Toolkit for Quantum Simulation, \href{https://arxiv.org/abs/2609.23059}{arXiv:2609.23059} (2026).
-\bibitem{weighted} G. Utama and H. K. Dipojono, Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, \href{https://arxiv.org/abs/2611.39733}{arXiv:2611.39733} (2026).
+\bibitem{acase} G. Utama and H. K. Dipojono, Adaptive operator-generated subspaces for effective many-body Hamiltonians, \href{https://arxiv.org/abs/2608.00560}{\mbox{arXiv:2608.00560}} (2026).
+\bibitem{dacase} G. Utama and H. K. Dipojono, DA-CASE: reusable measurements for adaptive quantum subspaces, \href{https://arxiv.org/abs/2608.08739}{\mbox{arXiv:2608.08739}} (2026).
+\bibitem{package} G. Utama and H. K. Dipojono, clifford\_qc: A Python Toolkit for Quantum Simulation, \href{https://arxiv.org/abs/2609.23059}{\mbox{arXiv:2609.23059}} (2026).
+\bibitem{weighted} G. Utama and H. K. Dipojono, Variance-weighted measurement planning and rank-aware adaptive precision for quantum subspace eigensolvers, \href{https://arxiv.org/abs/2611.39733}{\mbox{arXiv:2611.39733}} (2026).
 \bibitem{split} T.-C. Yen, A. Ganeshram and A. F. Izmaylov,
 Deterministic improvements of quantum measurements with grouping of compatible operators, non-local transformations, and covariance estimates,
 \emph{npj Quantum Inf.} \textbf{9}, 14 (2023).
 \doi{10.1038/s41534-023-00683-y}.
-
-\bibitem{rowland} J. Rowland, R. Sarkar, N. P. D. Sawaya, N. M. Tubman and R. LaRose,
-Overlapped groupings for quantum energy estimation: Maximal variance reduction and deterministic algorithms for reducing variance,
-\href{https://arxiv.org/abs/2604.07156}{arXiv:2604.07156} (2026).
-\href{https://github.com/jdrowland/OverlappedGroupingNumerics}{OverlappedGroupingNumerics}.
-
-\bibitem{varsi} I. L. Huidobro-Meezs and R. A. Vargas-Hern\'andez,
-Reducing quantum measurements in qubit-based overlapping grouping methods for quantum energy estimation through better initializations,
-\href{https://arxiv.org/abs/2607.02794}{arXiv:2607.02794} (2026).
-\href{https://github.com/ishume94/VarSI}{VarSI}.
 
 \bibitem{fluid} S. Choi, I. Loaiza and A. F. Izmaylov,
 Fluid fermionic fragments for optimizing quantum measurements of electronic Hamiltonians in the variational quantum eigensolver,
@@ -296,6 +288,14 @@ Fluid fermionic fragments for optimizing quantum measurements of electronic Hami
 \bibitem{lee} G. Lee, S. Choi, J. Huh and A. F. Izmaylov,
 Efficient strategies for reducing sampling error in quantum Krylov subspace diagonalization,
 \emph{Digital Discovery} \textbf{4}, 954--969 (2025). \doi{10.1039/D4DD00321G}.
+
+\bibitem{rowland} J. Rowland, R. Sarkar, N. P. D. Sawaya, N. M. Tubman and R. LaRose,
+Overlapped groupings for quantum energy estimation: Maximal variance reduction and deterministic algorithms for reducing variance,
+\href{https://arxiv.org/abs/2604.07156}{\mbox{arXiv:2604.07156}} (2026).
+
+\bibitem{varsi} I. L. Huidobro-Meezs and R. A. Vargas-Hern\'andez,
+Reducing quantum measurements in qubit-based overlapping grouping methods for quantum energy estimation through better initializations,
+\href{https://arxiv.org/abs/2607.02794}{\mbox{arXiv:2607.02794}} (2026).
 
 \bibitem{clusters} F. B. Maciejewski, F. Baccari, Z. Zimbor\'as and M. Oszmaniec,
 Modeling and mitigation of cross-talk effects in readout noise with applications to the Quantum Approximate Optimization Algorithm,
@@ -334,4 +334,5 @@ Distribution-free predictive inference for regression,
 \input{methods.tex}
 \input{validation.tex}
 \input{sensitivity.tex}
+\input{intervals_fresh.tex}
 \end{document}

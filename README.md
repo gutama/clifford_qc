@@ -29,10 +29,22 @@ that measures one target Pauli word.
 The [reader audit](paper_calibrated_subspace/readers.csv) verified all
 123,964 available target parities, including signs and masks.
 [Reweighting the records](paper_calibrated_subspace/README.md#reader-and-calibration-audit)
-reduced sensitivity to shared calibration errors. On BeH₂, protecting the
-estimator against electron loss also mattered. In 40 fresh simulations
-at 16M shots, the combined change lowered predicted RMSE from 0.298 to
-0.191 mHa relative to the original plan.
+reduced sensitivity to shared calibration errors. We combined it with
+constraints on single-electron loss and rescored the same histograms in
+40 fresh simulations per eight-qubit bank at 16M shots.
+
+| Bank | Original RMSE (mHa) | Combined RMSE (mHa) | Combined 95% interval hits |
+|---|---:|---:|---:|
+| H₄ | 0.736 | 0.694 | 39/40 |
+| LiH | 0.729 | 0.254 | 38/40 |
+| BeH₂ | 0.301 | 0.192 | 38/40 |
+
+RMSE uses the sampled estimates. On BeH₂, reweighting alone covered
+only 22/40 roots. In a separate water study, averaging over endpoint
+noise removed the apparent benefit of reallocating shots.
+The [follow-up checks](paper_calibrated_subspace/README.md#endpoint-noise-and-interval-coverage)
+report both results and test calibration reuse. The molecular measurements
+all start from a Hartree–Fock determinant.
 
 In the [original study](docs/restart/MIXED_CHANNEL.md), the first tested
 budgets to reach 1.6 mHa RMSE against the noiseless bank root were 12M

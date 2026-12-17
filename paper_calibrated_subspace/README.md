@@ -16,8 +16,10 @@ check the records and rebuild the generated tables, four figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH=.
 python benchmarks/check_mixed_channel.py
 python paper_calibrated_subspace/check_diagnostics.py
+python paper_calibrated_subspace/check_followup.py
 cd paper_calibrated_subspace
 python make_assets.py
 python new_assets.py
@@ -219,3 +221,51 @@ The assembly command regenerates the cancellation records and TeX table rows aft
 the complete family grid and agreement with the published ablation.
 To divide a bank across processes, supply disjoint `--part` values
 from 0 through 3 with `--parts 4` after running the reader audit.
+
+## Endpoint noise and interval coverage
+
+[endpoint_checks.json.gz](endpoint_checks.json.gz) contains 160 family records.
+Run `PYTHONPATH=. python paper_calibrated_subspace/check_followup.py` from the
+repository root to recompute the S5.1 and S6.1 summaries. The check compares the
+sampled errors against the earlier allocation and reweighting records.
+
+- Water families 500–539 store sampled error, population-ratio error, counting
+  variance and population denominator, in that order. The key `allocated`
+  denotes the refit. At 16M, predicted RMSE was 1.0817 mHa for the original
+  plan, 1.0832 for rescaling and 1.0823 for the refit. Calibration fluctuations
+  already enter the population errors. The prediction adds only counting variance.
+- Families 1200–1239 on H₄, LiH and BeH₂ store selection error and seven
+  plans. Each plan records sampled error against the bank root, denominator,
+  three interval variances (`parts`, ordered as counting, assignment and
+  refresh), predicted MSE, signed loss shift and calibration variance at
+  the population endpoint. Errors are in mHa and variances in mHa².
+- `off`, `on`, `loss` and `both` cross the shared penalty with the two
+  loss constraints. All four use the same counts and pilot moments.
+  `original` uses the earlier forward model. Intervals use the observed
+  histogram with fixed weights and graph. Selection error is subtracted
+  only to evaluate coverage of the selected energy.
+- `separate_penalty` estimates only the shared penalty from a second
+  calibration. `separate_score` keeps the original combined weights but
+  switches correction and interval estimation to that second calibration.
+  The controls share the extra draw and each would require 16.8M shots.
+  Their coverage counts cannot rule out small effects of calibration reuse.
+
+To regenerate the records with the same environment as the reader audit,
+run the following commands. The first script also verifies the loss ranks
+and disjoint CZ gates. The water and interval simulations support
+`--part` and `--parts` for splitting the work.
+
+```bash
+set -e
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+p=paper_calibrated_subspace
+work=$(mktemp -d)
+mkdir -p "$work/cache"
+python "$p/check_loss_rank.py" "$work/cache"
+python "$p/water_endpoint.py" "$work/cache" "$work/checks"
+for bank in h4 lih beh2; do
+    python "$p/fresh_intervals.py" "$work/cache" "$work/checks" "$bank"
+done
+python "$p/check_followup.py" --assemble "$work/checks"
+python "$p/check_followup.py"
+```

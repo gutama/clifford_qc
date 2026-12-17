@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import argparse
+from copy import deepcopy
 import json
 import gzip
 
@@ -74,7 +75,21 @@ def data(bank, loc, hist, refresh, w, const):
     )
 
 
-def simulate(state, name, i, alternative, *, align=False, refit=False):
+def integrated(law, tables, const, counts, shift, root):
+    """Population ratio plus first-order variance of the paid endpoint."""
+    (r, d), cov = t.estimate(law, tables, const, population=True)
+    assert d > 0.05 and counts.min() >= 2
+    grad = np.array([1 / d, -r / d**2])
+    return dict(
+        pop_error=1000 * (shift + r / d - root),
+        variance=1e6 * grad @ (cov / counts).sum(2) @ grad,
+        pop_den=d,
+    )
+
+
+def simulate(state, name, i, alternative, *, align=False, refit=False, integrate=False):
+    if integrate and (align or not refit):
+        raise ValueError("integration requires both validation-order plans")
     bank, sector, gates, loc, masks, prepared, loss = state
     n = bank.n
     key = i + 10000 * (1 + t.SYSTEMS.index(name))
@@ -151,6 +166,23 @@ def simulate(state, name, i, alternative, *, align=False, refit=False):
                 prior = 2 + t.proportional(c - 2, end + (budget - 16) * 1000000 - 2 * len(c))
                 draw(endpoint, prior, rng)
                 draw(masked, prior, rng)
+        if integrate and label == "allocated":
+            # Recreate the rescaled alternative at the same pre-draw RNG state.
+            (w0, c0), const0, _, _ = t.plan(bank, loc, sector, inputs, cal, early, p, v, s)
+            counts0 = 2 + t.proportional(c0 - 2, end - 2 * len(c0))
+            assert counts0.sum() == counts.sum() == end
+            tb0 = [
+                apply(z, model, inverse=True) for z in bank.score_tables(t.rescale(w0, loc, logs))
+            ]
+            err0, _, d0 = t.measure(
+                draw(endpoint, counts0, deepcopy(rng)), tb0, const0, s, bank.root
+            )
+            row["rescaled"] = dict(
+                error=err0,
+                denominator=d0,
+                **integrated(endpoint, tb0, const0, counts0, s, bank.root),
+            )
+            del tb0
         h = draw(endpoint, counts, rng)
         assert hist.sum() + h.sum() + p + refresh.size * shots + probe.size * 20000 == TOTAL
         err, se, d = t.measure(h, tables, const, s, bank.root)
@@ -170,6 +202,8 @@ def simulate(state, name, i, alternative, *, align=False, refit=False):
             )
             item["components"] = comp.tolist()
             del est
+        if integrate:
+            item.update(integrated(endpoint, tables, const, counts, s, bank.root))
         row[label] = item
         if align:
             return row
