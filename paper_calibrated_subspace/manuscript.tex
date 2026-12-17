@@ -30,7 +30,10 @@
 and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 \normalfont\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
 \textbf{Abstract.}
-A molecular eigensolver can select a good direction and still miss its energy when many settings share a calibration error. We combine sector-constrained coefficient splitting with a two-stage pilot and a separate ratio measurement. We simulate four frozen molecular banks with measured IBM Guadalupe readout marginals and synthetic correlations, preparation loss, gate drift and sign-randomized spectator rotations. Learned assignment blocks reach 1.6 millihartree (mHa) root mean square error relative to the bank root at 12 million shots for stretched \water, 8 million for stretched \hf, and the smallest tested budget of 6 million for LiH and \bh. In a paired endpoint ablation, sector splitting reduces counting variance by factors of 3.39 to 7.37 relative to wordwise splitting and reduces mean loss shifts on all four banks. In a post hoc comparison at 16 million shots, propagating shared calibration uncertainty increases nominal 95\% coverage from 19 to 39 of 40 trials on LiH and from 10 to 32 on \bh. An oracle analysis traces most of the remaining \bh{} bias to preparation loss. Reallocating shots toward calibration reduces error on LiH and \bh{} in fresh simulations. All results concern finite banks and simulated measurements.
+Shared calibration errors can make uncertainty intervals for molecular energies too narrow. We use a two-stage pilot to select a state in a fixed molecular subspace, then estimate its energy from fresh measurements. We distribute Pauli coefficients across measurement settings while preserving the target operators within a fixed spin sector.
+We simulated correlated readout errors, gate drift and electron loss using archived IBM Guadalupe readout rates. We measured error relative to the lowest noiseless energy in each subspace. With learned readout corrections, root mean square error (RMSE) first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 compared with preserving each Pauli coefficient separately.
+In a post hoc analysis at 16 million shots, including shared calibration uncertainty widened nominal 95\% intervals and raised empirical coverage from 19/40 to 39/40 for LiH and from 10/40 to 32/40 for \bh.
+A circuit audit confirmed that all 123,964 measurable target word--setting pairs were already catalogued. Reweighting the same records reduced calibration sensitivity, but electron loss could offset the gain. In 40 fresh \bh{} simulations at the same budget, combining reweighting with explicit loss constraints reduced predicted RMSE from 0.298 to 0.191 mHa and sampled RMSE from 0.301 to 0.192 mHa.
 
 \smallhead{1\quad What controls accuracy?}
 Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
@@ -75,6 +78,7 @@ Fluid fermionic fragments redistribute operator contributions to reduce variance
 For the sector projector $Q$, the operator change obeys $Q\Delta OQ=0$. With an incoherent fraction $p$ outside $Q$, its expectation changes by at most $p\|\Delta O\|_{\rm op}$. Coherences may add cross terms. This bounds the change from redistribution alone. Section 7.1 treats the full ratio.
 
 \input{constraint.tex}
+\input{readers.tex}
 \newpage
 \head{3\quad Calibration under a hidden readout graph}
 \textbf{Assignment.} Let $B_{yx}$ be the probability of reported string $y$ conditional on preparing the string $x$. For an ideal score vector $f$, the corrected score $t$ satisfies $B^\top t=f$. For bit $i$ with false-positive and false-negative probabilities $a_i,b_i$, set $d_i=1-a_i-b_i$. The single-site score is $t_i(y_i)=(1-2y_i+a_i-b_i)/d_i$.
@@ -213,6 +217,7 @@ LiH & 0.740 & 0.400 & $-0.388$ & $[-0.726,-0.135]$\\
 \end{center}
 The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. Only the refit resolves a water gain. Changes in the endpoint draws limit the interpretation of that difference. On LiH the baseline also changes from 0.740 to 0.572 mHa under the registered draw order on the same keys. S5 examines the largest errors.
 
+\input{cancellation.tex}
 \newpage
 \head{9\quad Interpretation and reproducibility}
 \textbf{When calibration fails.} Graph recovery was perfect in the primary test. In the conditional \bh{} tests of S3, covariance intervals covered only 16/40 roots at quarter-strength edges and 13--21/40 when chains exceeded the three-site cap. Raising readout rates by 20\% after calibration left all 40 partitions correct but gave zero hits. RMSE rose to 3.760, 4.308 and 6.500 mHa for blocks, product and ideal masks. Masks also depend on the extra gates. A 0.001 omission probability per requested $X$ raised mask RMSE from 0.252 to 0.850 mHa with zero hits. These tests motivate fresh rate checks and explicit mask characterization.
@@ -238,13 +243,13 @@ LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 {\small\textbf{Table 4.} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
 
 \textbf{Reproducibility.} \url{https://github.com/gutama/clifford_qc}\\
-See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/6606c1cc72013a84d262347777e522c2b3754f4b/paper_calibrated_subspace}{numerical supplement} is in \texttt{paper\_calibrated\_subspace} (6606c1c). S5 describes the independent validation.
+See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 describes the independent validation.
 
 \newpage
-\begingroup\small
+\begingroup\fontsize{10}{10.8}\selectfont
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{\texttt{doi: #1}}}
 \begin{thebibliography}{12}
-\setlength{\itemsep}{2pt}
+\setlength{\itemsep}{1pt}
 \bibitem{qse} J. R. McClean, M. E. Kimchi-Schwartz, J. Carter and W. A. de Jong,
 Hybrid quantum-classical hierarchy for mitigation of decoherence and determination of excited states,
 \emph{Phys. Rev. A} \textbf{95}, 042308 (2017).
@@ -273,6 +278,16 @@ Sampling error analysis in quantum Krylov subspace diagonalization,
 Deterministic improvements of quantum measurements with grouping of compatible operators, non-local transformations, and covariance estimates,
 \emph{npj Quantum Inf.} \textbf{9}, 14 (2023).
 \doi{10.1038/s41534-023-00683-y}.
+
+\bibitem{rowland} J. Rowland, R. Sarkar, N. P. D. Sawaya, N. M. Tubman and R. LaRose,
+Overlapped groupings for quantum energy estimation: Maximal variance reduction and deterministic algorithms for reducing variance,
+\href{https://arxiv.org/abs/2604.07156}{arXiv:2604.07156} (2026).
+\href{https://github.com/jdrowland/OverlappedGroupingNumerics}{OverlappedGroupingNumerics}.
+
+\bibitem{varsi} I. L. Huidobro-Meezs and R. A. Vargas-Hern\'andez,
+Reducing quantum measurements in qubit-based overlapping grouping methods for quantum energy estimation through better initializations,
+\href{https://arxiv.org/abs/2607.02794}{arXiv:2607.02794} (2026).
+\href{https://github.com/ishume94/VarSI}{VarSI}.
 
 \bibitem{fluid} S. Choi, I. Loaiza and A. F. Izmaylov,
 Fluid fermionic fragments for optimizing quantum measurements of electronic Hamiltonians in the variational quantum eigensolver,
@@ -318,4 +333,5 @@ Distribution-free predictive inference for regression,
 \input{supplement.tex}
 \input{methods.tex}
 \input{validation.tex}
+\input{sensitivity.tex}
 \end{document}

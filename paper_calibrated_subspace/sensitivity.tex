@@ -1,0 +1,27 @@
+\newpage
+\head{S6\quad Reweighting and independent checks}
+\textbf{Building the penalty.} Index readers by $r$ and let $T_r(y)$ denote a signed, gate-corrected score after learned block inversion. For a planning law $p_g$ use the covariance of all scores in the same setting. For empirical frequencies multiply it by $N_g/(N_g-1)$ and use the score ranges in Section 2. The adaptive pilot can still bias empirical moments. Let $J$ differentiate the score means with respect to the learned local assignment entries, singleton rates and refresh frequencies, keeping $p_g$ fixed. For input string $x$ let $F_x$ map the assignment output frequencies to the local parameters, including singleton rates. Uniform marginalization weights each local column of a $k$-site block by $2^{k-n}$. With observed frequencies $p_x$ and stratum sizes $M_x$,
+\[
+ \Sigma_{\rm reg}=\sum_x F_x
+ \frac{\mathrm{diag}(p_x)-p_xp_x^\top}{M_x}F_x^\top,\qquad
+ UU^\top=J\,\mathrm{diag}(\Sigma_{\rm reg},\Sigma_{\rm refresh})J^\top .
+\]
+We factor the register covariance in these local coordinates and append independent binomial refresh columns. This retains cross terms between the gate and block fits. For every refit we checked the resulting ratio variance at the population endpoint against direct differentiation through the full register. The graph is fixed in both calculations. The solve penalizes each operator separately. It need not minimize nonlinear energy error.
+
+\textbf{Paired comparison.} Both plans below use the same direction and observations. The alternative combines finite-pilot coupling and both full loss constraints. We compare it with the original early plan, including all three of the original allocation updates. Each row contains 40 families. Fresh families 1200--1239 repeat the registered simulation order with new seeds on the eight-qubit banks.
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{Predicted RMSE} & \multicolumn{2}{c}{Sampled RMSE} & \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Cohort & Bank & Original & Both & Original & Both & 95\% interval\\
+\midrule
+\input{paired_rows.tex}
+\end{tabular}
+\end{center}
+{\small RMSE is in mHa. Intervals are for the change in predicted MSE (both minus original, mHa$^2$), using 10,000 paired family resamples and pointwise percentile limits. Sampled RMSE uses one common endpoint histogram per family. The predicted comparison integrates counting noise to first order. It includes realized calibration errors through the population ratios.}\par
+
+On water, coupling alone improved on the finite uncoupled fit but missed the original 1.119 mHa baseline. With the loss constraints, the predicted improvement was 0.032 mHa, while the sampled reduction was only 0.004 mHa. We did not run a fresh water cohort.
+
+These tests reuse the same channel assumptions and loss support. They cannot establish transfer to coherent leakage, unknown loss states or other devices. The fresh LiH baseline differs substantially from the initial cohort, as in S5. This variation cautions against extrapolating a single percentage improvement across families.

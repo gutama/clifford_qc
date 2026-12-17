@@ -1,0 +1,33 @@
+\newpage
+\head{8.1\quad How much can the same records buy?}
+We keep the 16M allocation, pilot direction, shift, learned blocks, refresh and recorded endpoint draws of families 343--382. Only the coefficients change. We solve the two sector problems once at the paid counts using the same ridge rule throughout. The \emph{uncoupled} fit uses corrected counting covariance. The \emph{coupled} fit adds the shared calibration penalty, now computed from the learned blocks and refreshed gates (Section 5). The original plan used a simpler early penalty (S4) and serves as a separate baseline.
+
+\smallhead{What survives a finite pilot?}
+We estimate counting covariance and calibration derivatives from the pooled 3.92M pilot. For comparison we replace the empirical distribution by the exact pilot law before drift or the exact endpoint law after drift. These two simulation benchmarks keep the same fitted calibration and direction. They isolate moment estimation and drift without giving the finite fit any endpoint data.
+
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Calibration alone} & \multicolumn{4}{c}{Counting plus calibration}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-7}
+Bank & Off & On & Off & On & Pilot law & Endpoint law\\
+\midrule
+\input{variance_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{Sensitivity to calibration.} Mean first-order variances in mHa$^2$ evaluated under the noisy endpoint law. Off and On use the finite pilot without and with coupling. Both exact-law columns use coupling. The sum is a variance diagnostic, excluding bias and direction selection.}\par
+
+\input{retained.tex}
+
+\smallhead{Does a smaller variance give a better energy?}
+On \bh, coupling alone raises predicted RMSE from 0.334 to 0.343 mHa despite a large drop in calibration variance. Removing endpoint loss alone reverses the comparison (0.298 to 0.188). The loss shift and other signed errors partly cancel in the uncoupled plan. We therefore add the two zero-diagonal constraints of Section 7.1 on every modeled loss determinant to the coupled fit.
+\begin{center}\small
+\begin{tabular}{lrrrrr}
+\toprule
+Bank & Original & Off & On & On with constraints & Loss shift\\
+\midrule
+\input{risk_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{Prediction at fixed counts.} The first four columns give predicted bank-root RMSE from Section 2.1 in mHa. The last gives the constrained plan's mean signed loss shift in mHa. S6 reports paired uncertainty and a fresh test on the three eight-qubit banks. All comparisons here are exploratory.}
