@@ -12,7 +12,7 @@ includes neither live execution nor measured multiqubit crosstalk. Both split co
 the exploratory allocation fit use known-root training families.
 
 From the repository root with NumPy, SciPy, Matplotlib and TeX Live installed,
-check the records and rebuild the generated tables, four figures and paper.
+check the records and rebuild the generated tables, five figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -23,6 +23,7 @@ python paper_calibrated_subspace/check_followup.py
 cd paper_calibrated_subspace
 python make_assets.py
 python new_assets.py
+python pipeline_figure.py
 pdflatex -halt-on-error manuscript.tex
 pdflatex -halt-on-error manuscript.tex
 ```

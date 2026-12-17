@@ -1,6 +1,6 @@
 \documentclass[11pt]{article}
 \usepackage[a4paper,left=25mm,right=25mm,top=23mm,bottom=24mm,headheight=14pt]{geometry}
-\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,xcolor,fancyhdr}
+\usepackage{amsmath,amssymb,array,booktabs,graphicx,microtype,xcolor,fancyhdr}
 \definecolor{accent}{HTML}{005E5A}
 \definecolor{ink}{HTML}{142C3A}
 \usepackage[colorlinks=true,allcolors=accent]{hyperref}
@@ -23,6 +23,8 @@
 \newcommand{\record}[2]{\href{\repo/docs/restart/#1.md}{#2}}
 \newcounter{tabno}
 \newcommand{\tabno}[1]{\refstepcounter{tabno}\label{tab:#1}Table~\thetabno.}
+\newcounter{figno}
+\newcommand{\fignum}[1]{\refstepcounter{figno}\label{fig:#1}Figure~\thefigno.}
 \begin{document}
 \color{ink}
 {\fontsize{24.88}{28}\selectfont\bfseries\raggedright Calibrated finite-shot energy\\estimation in molecular subspaces\par}
@@ -54,6 +56,7 @@ The second term includes calibration, state preparation and counting errors. Its
 
 A family comprises a new graph, rates, drift, calibrations, pilot and endpoint draws. Comparisons pair methods within families. We use one classically selected bank per molecule. No circuits ran on a quantum processor. Every simulated measurement starts from the Hartree--Fock determinant, so its ideal Pauli expectations are known classically. Section 9 lists what this leaves untested.
 
+\input{pipeline.tex}
 \newpage
 \head{2\quad Choosing a direction and measuring its energy}
 \textbf{Pilot.} Each of two independent pilot halves first distributes 980,000 shots uniformly over settings. A rank-aware Ritz solve on those observations supplies the transition functionals $v_j^\dagger(H-sS)v_0$ for the retained excited directions. Their real and imaginary parts are weighted by $1/\sqrt{\max(E_j-E_0,0.05\,\mathrm{Ha})}$. Estimated within-setting covariance guides another 980,000 shots per half. A quarter of the adaptive surplus protects against unreliable variance estimates using score ranges. We pool the two stages and both halves by their shot counts. In the original plan, pooling guides selection only. The direction is frozen before the endpoint is sampled.
@@ -110,7 +113,7 @@ We compare the learned blocks with singleton inversion, learned blocks without a
 \begin{center}
 \includegraphics[width=.86\linewidth]{curves.pdf}
 \end{center}
-{\small\textbf{Figure 1.} Held-out error relative to each bank root over 40 families at each budget. Both axes are logarithmic. The horizontal reference marks 1.6 mHa. Segments connect sampled budgets. Rates, calibrations and directions are shared across budgets within a family. Only endpoint shots grow with the budget, so flat curves mark a calibration or loss floor (Section 8).}\par
+{\small\textbf{\fignum{curves}} Held-out error relative to each bank root over 40 families at each budget. Both axes are logarithmic. The horizontal reference marks 1.6 mHa. Segments connect sampled budgets. Rates, calibrations and directions are shared across budgets within a family. Only endpoint shots grow with the budget, so flat curves mark a calibration or loss floor (Section 8).}\par
 
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}\input{costs.tex}
@@ -164,7 +167,7 @@ At each fixed bank, method and budget, split conformal prediction instead uses t
 \begin{center}
 \includegraphics[width=.96\linewidth]{intervals.pdf}
 \end{center}
-{\small\textbf{Figure 2.} Coverage across budgets for learned blocks. The dashed reference is 38 out of 40. Curves share families across budgets. A point on the reference line is compatible with a range of population coverages.}\par
+{\small\textbf{\fignum{intervals}} Coverage across budgets for learned blocks. The dashed reference is 38 out of 40. Curves share families across budgets. A point on the reference line is compatible with a range of population coverages.}\par
 
 On LiH, assignment fluctuations dominate at 16M. The root mean square of the assignment SE is 0.591 mHa versus 0.132 for counting noise. Covariance restores 39 hits, with slightly wider intervals than split conformal. On \bh{}, covariance recovers 22 hits yet leaves eight misses. The observed $+0.235$ mHa mean signed error is comparable to its 0.227 mHa assignment SE.
 
@@ -182,7 +185,7 @@ At 64M, mean selection and endpoint errors in mHa are $0.317,+0.170$ on \water, 
 \begin{center}
 \includegraphics[width=.96\linewidth]{components.pdf}
 \end{center}
-{\small\textbf{Figure 3.} Learned blocks at 16M. Left, sample means with one standard error. Right, square roots of mean variance estimates. Calibration includes assignment and refresh. These quantities do not add to the total mean squared error.}\par
+{\small\textbf{\fignum{components}} Learned blocks at 16M. Left, sample means with one standard error. Right, square roots of mean variance estimates. Calibration includes assignment and refresh. These quantities do not add to the total mean squared error.}\par
 
 \smallhead{What shifts the \bh{} energy?}
 At 16M, the squared mean error accounts for 45\% of observed MSE. Replacing the direction by the exact Ritz vector and refitting scores on the same counts changes the mean from $+0.235$ to $+0.230$ mHa. Replacing endpoint histograms by their expectations with the original fit gives $+0.234$ mHa. Removing endpoint loss alone then gives $-0.044$ mHa. The paired loss effect of $+0.279$ mHa is partly offset by preparation errors absorbed into assignment calibration.
@@ -203,7 +206,7 @@ Here $P$ is the pilot budget, $N_{\rm end}$ the endpoint count, $N_c$ assignment
 \begin{center}
 \includegraphics[width=.97\linewidth]{budgets.pdf}
 \end{center}
-{\small\textbf{Figure 4.} Model-based allocations in millions of shots. We apply floors on each resource and round to feasible counts (S2). A minimum of 5,000 shots per refresh branch binds for water and \hf. Unlabeled segments are assignment 0.39M and refresh 0.15M for water, 0.41M and 0.12M for \hf, and refresh 0.17M for LiH.}\par
+{\small\textbf{\fignum{budgets}} Model-based allocations in millions of shots. We apply floors on each resource and round to feasible counts (S2). A minimum of 5,000 shots per refresh branch binds for water and \hf. Unlabeled segments are assignment 0.39M and refresh 0.15M for water, 0.41M and 0.12M for \hf, and refresh 0.17M for LiH.}\par
 
 \textbf{Fresh validation.} For each bank, 40 new families compare the original 16M design with the proposed allocation. Paired percentile intervals resample families 10,000 times. These exploratory intervals are pointwise.
 \begin{center}\small
