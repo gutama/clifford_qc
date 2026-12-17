@@ -130,11 +130,12 @@ def draw_kingston_hardware():
 
     ep1, ep2 = check(write=False)
 
-    fig, axes = plt.subplots(1, 2, figsize=(7.25, 2.55), gridspec_kw={"width_ratios": [1.18, 1.0]})
+    # Drawn at its printed width (0.96 of a 6.3 in text block) so no text shrinks below 7 pt.
+    fig, axes = plt.subplots(1, 2, figsize=(6.05, 2.75), gridspec_kw={"width_ratios": [1.18, 1.0]})
     for ax in axes:
         ax.set_axisbelow(True)
         ax.grid(axis="y", color="#e1e9eb", lw=0.6)
-        ax.tick_params(length=0, pad=4)
+        ax.tick_params(length=0, pad=4, labelsize=8)
 
     # Left panel: Epoch 1 (adjacent) vs Epoch 2 (disjoint) 4 distinct arms vs bank_root
     ax = axes[0]
@@ -146,23 +147,26 @@ def draw_kingston_hardware():
     y2 = [ep2["arms"][a]["err_root_mha"] for a in arms]
     e2 = [Z95 * ep2["arms"][a]["total_se_mha"] for a in arms]
 
-    ax.axhspan(-1.6, 1.6, color="#006956", alpha=0.08, zorder=0)
-    ax.axhline(1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
-    ax.axhline(-1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    # Neutral epoch colours: orange and green already mean assignment and endpoint shots.
+    ax.axhspan(-1.6, 1.6, color="#6B6B6B", alpha=0.08, zorder=0)
+    ax.axhline(1.6, color="#6B6B6B", lw=0.7, ls="--", alpha=0.8)
+    ax.axhline(-1.6, color="#6B6B6B", lw=0.7, ls="--", alpha=0.8)
     ax.axhline(0.0, color="#263c45", lw=0.65)
     ax.bar(
-        x - 0.18, y1, 0.34, color="#b35619", label="Epoch 1 (adjacent, d=64)",
+        x - 0.18, y1, 0.34, color="#34424a", label="Epoch 1 (adjacent, single-depth fit)",
         yerr=e1, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
     )
     ax.bar(
-        x + 0.18, y2, 0.34, color="#006956", label="Epoch 2 (disjoint, 2-depth)",
+        x + 0.18, y2, 0.34, color="#8d989e", edgecolor="white", hatch="////", linewidth=0,
+        label="Epoch 2 (separated, depth-one fit)",
         yerr=e2, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
     )
     ax.set_xticks(x, arm_names)
     ax.set_ylabel("Error vs. bank root (mHa)")
     ax.set_ylim(-2.4, 15.6)
-    ax.set_title("A. Two-epoch hardware comparison", loc="left", fontsize=9.5, weight="bold")
-    ax.legend(loc="upper right", frameon=False, fontsize=7.8)
+    ax.set_yticks(range(0, 16, 5))
+    ax.set_title("A. Two-epoch hardware comparison", loc="left", fontsize=9, weight="bold")
+    ax.legend(loc="upper right", frameon=False, fontsize=7.5)
 
     # Right panel: Epoch 2 2-depth probe model ablation (as measured vs q1 median sensitivity)
     ax = axes[1]
@@ -170,9 +174,9 @@ def draw_kingston_hardware():
     models = ("single", "slope", "eff1")
     m_names = ("Single\n(d=64)", "2-depth\nslope", "2-depth\ndepth-1")
     xm = np.arange(len(models))
-    ax.axhspan(-1.6, 1.6, color="#006956", alpha=0.08, zorder=0)
-    ax.axhline(1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
-    ax.axhline(-1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    ax.axhspan(-1.6, 1.6, color="#6B6B6B", alpha=0.08, zorder=0)
+    ax.axhline(1.6, color="#6B6B6B", lw=0.7, ls="--", alpha=0.8)
+    ax.axhline(-1.6, color="#6B6B6B", lw=0.7, ls="--", alpha=0.8)
     ax.axhline(0.0, color="#263c45", lw=0.65)
 
     series = [
@@ -190,21 +194,20 @@ def draw_kingston_hardware():
             ms=4.8, mew=1.1, elinewidth=1.0, capsize=2.2, label=lbl,
         )
     ax.set_xticks(xm, m_names)
-    ax.set_ylim(-1.75, 2.55)
-    ax.set_title("B. Epoch 2 probe-model ablation", loc="left", fontsize=9.5, weight="bold")
+    ax.set_ylim(-1.75, 4.15)
+    ax.set_title("B. Epoch 2 under three gate fits", loc="left", fontsize=9, weight="bold")
+    # Above the data and the shaded band, not on them.
     ax.legend(
-        loc="lower left",
-        frameon=True,
-        facecolor="white",
-        framealpha=0.88,
-        edgecolor="none",
-        fontsize=6.9,
-        ncol=1,
+        loc="upper center",
+        frameon=False,
+        fontsize=7.5,
+        ncol=2,
         handletextpad=0.3,
-        borderpad=0.25,
+        columnspacing=0.9,
+        borderaxespad=0.2,
     )
 
-    fig.subplots_adjust(left=0.085, right=0.985, bottom=0.18, top=0.88, wspace=0.22)
+    fig.subplots_adjust(left=0.095, right=0.99, bottom=0.2, top=0.88, wspace=0.24)
     fig.savefig(HERE / "kingston_hardware.pdf", metadata=meta)
     plt.close(fig)
 

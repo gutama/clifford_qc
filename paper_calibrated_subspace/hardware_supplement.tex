@@ -1,6 +1,6 @@
 \newpage
 \head{S7\quad Kingston acquisition and uncertainty}
-On 17 December 2026 we used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~9.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
+On 17 December 2026 we used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
 
 \begin{center}\footnotesize
 \setlength{\tabcolsep}{3.0pt}
@@ -25,7 +25,7 @@ For the unrotated HF setting the frequency of a one on physical site 110 was 0.9
 
 \textbf{Epoch 2.} The layout $[148,149,44,45,49,50,91,98]$ had no coupling edges between pairs. Both assignment and pilot used 3,072 shots per row. Each endpoint used 331,776 shots. The same pilot-to-endpoint diagnostic changed by $+0.140$ mHa. We probed odd targets at depths 2 and 64 to match the orientation of the 36 CZ gates across the bank.
 
-\textbf{Replay.} Run \texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}. The verifier checks the archived epoch histogram digests, recorded circuit audits, counts and job ledger, then reconstructs the fixed-sector estimates and tables offline. The archive retains setting totals and mask identities. It lacks individual mask histograms.
+\textbf{Replay.} Both epochs ran from an uncommitted runner on top of commit 08417a9, and the archive stores no hash of it. The committed runner was revised afterwards and now records its own SHA-256. Every reported number comes from the offline verifier, not the runner. Run \texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}. The verifier checks the archived epoch histogram digests, recorded circuit audits, counts and job ledger, then reconstructs the fixed-sector estimates and tables offline. The archive retains setting totals and mask identities. It lacks individual mask histograms.
 
 \newpage
 \head{S7.1\quad Probe fits and shared randomizations}
@@ -50,7 +50,7 @@ Single-depth and slope-only fits use the positive parts of $L(64)/64$ and $\wide
 \end{center}
 {\small\textbf{\tabno{kingablation} Epoch 2 sensitivity.} Bank-root errors $\pm$ one conditional SE in mHa. All rows use the same direction, weights, calibration records and endpoint histograms.}\par
 
-On logical site 1 (physical 149), the single-qubit contrast was 0.3002 versus 0.9155--0.9736 elsewhere. Replacing its rate of 0.00933 by the remaining median of 0.00040 gives a depth-one rate of 0.00975 on the first pair. We differentiate through the observed median donor and recompute the pair derivative after clipping, retaining the shared dependence on that donor. The verifier checks the 48 input derivatives by finite differences away from ties and clipping thresholds. The exercise measures sensitivity to one substitution.
+On logical site 1 (physical 149), the single-qubit contrast was 0.3002 versus 0.9155--0.9736 elsewhere. IBM's snapshot for this qubit reported a single-qubit error of 0.00021 and $T_1$ and $T_2$ of 312 and 325~$\mu$s, so those calibration data would not have excluded it. Replacing its rate of 0.00933 by the remaining median of 0.00040 gives a depth-one rate of 0.00975 on the first pair. We differentiate through the observed median donor and recompute the pair derivative after clipping, retaining the shared dependence on that donor. The verifier checks the 48 input derivatives by finite differences away from ties and clipping thresholds. The exercise measures sensitivity to one substitution.
 
 \textbf{What the error bars omit.} The pooled multinomial approximation in Section~5 treats the realized masks and gate randomizations as fixed and uses separate binomial probe marginals. It cannot estimate the variation across new randomizations. Each TREX mask was shared by 2,048 shots in Epoch~1 and 1,536 in Epoch~2. As a diagnostic, let $m_g(x)$ be the mean linearized ratio score at setting $g$ for mask $x$, using the ideal HF setting distribution, fitted product readout, ideal mask flips and the fitted correction. Enumerating all 256 masks with equal probability gives
 \[

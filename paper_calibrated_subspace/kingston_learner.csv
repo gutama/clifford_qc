@@ -1,0 +1,3 @@
+epoch,calibration_shots,max_positive_cov,max_positive_cov_z,max_positive_z,median_se,threshold_in_median_se
+epoch1,131072,4.99488e-05,1.52306,1.52306,2.00252e-05,25.9673
+epoch2,98304,6.69239e-05,2.21275,2.21275,1.59175e-05,32.6684

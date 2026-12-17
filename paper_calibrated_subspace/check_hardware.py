@@ -79,6 +79,44 @@ def _physical_location_hits(
     return out
 
 
+def pair_covariance_power(oa_patterns: np.ndarray, oa_hist: np.ndarray) -> dict[str, Any]:
+    """How far the learner's covariance threshold sits from zero in sampling-error units.
+
+    The statistic is the learner's own: the flip-bit covariance under the XOR law
+    averaged over calibration inputs. Its standard error follows from the delta
+    method with independent multinomial rows. Plug-in row frequencies cannot see
+    unobserved double flips, so the error of a negative covariance can be
+    understated. The learner only joins positive pairs, which are reported here.
+    """
+    m, n = oa_patterns.shape
+    totals = oa_hist.sum(axis=1)
+    labels = oa_patterns @ (1 << np.arange(n - 1, -1, -1))
+    probs = oa_hist / totals[:, None]
+    rows = np.take_along_axis(probs, np.arange(1 << n)[None, :] ^ labels[:, None], axis=1)
+    xor_dist = rows.mean(axis=0)
+    states = bits(n).astype(float)
+    mu = xor_dist @ states
+    cov = (states.T * xor_dist) @ states - np.outer(mu, mu)
+    iu = np.triu_indices(n, 1)
+    se = np.empty(len(iu[0]))
+    for k, (i, j) in enumerate(zip(*iu)):
+        grad = states[:, i] * states[:, j] - mu[i] * states[:, j] - mu[j] * states[:, i]
+        mean = rows @ grad
+        second = rows @ grad**2
+        se[k] = np.sqrt(np.sum((second - mean**2) / totals) / m**2)
+    c = cov[iu]
+    z = c / se
+    top = int(np.argmax(c))
+    return {
+        "calibration_shots": int(totals.sum()),
+        "max_positive_cov": float(c[top]),
+        "max_positive_cov_z": float(z[top]),
+        "max_positive_z": float(z[c > 0].max()),
+        "median_se": float(np.median(se)),
+        "threshold_in_median_se": float(COV_THRESHOLD / np.median(se)),
+    }
+
+
 def _fit_oa(oa_patterns: np.ndarray, oa_hist: np.ndarray) -> dict[str, Any]:
     m, n = oa_patterns.shape
     totals = oa_hist.sum(axis=1)
@@ -609,6 +647,7 @@ def verify_epoch(
         "hf_endpoint": float(end_hist[1, hf_idx] / end_hist[1].sum()),
         "hf_trex": float(trex_hist[1, hf_idx] / trex_hist[1].sum()),
         "max_pair_cov": cal_info["max_pair_covariance"],
+        "learner_power": pair_covariance_power(oa_pat, oa_hist.astype(float)),
         "cal_info": cal_info,
         "probe_info": probe_info,
         "arms": arms,
@@ -782,6 +821,19 @@ def check_probe_jacobians() -> None:
                         atol=1e-9,
                         rtol=0,
                     )
+
+
+def render_learner(ep1: dict[str, Any], ep2: dict[str, Any]) -> str:
+    """Learner detection power on each calibration register (positive pairs only)."""
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    keys = ["calibration_shots", "max_positive_cov", "max_positive_cov_z", "max_positive_z",
+            "median_se", "threshold_in_median_se"]
+    w.writerow(["epoch", *keys])
+    for name, data in (("epoch1", ep1), ("epoch2", ep2)):
+        v = data["learner_power"]
+        w.writerow([name, v["calibration_shots"], *(f"{v[k]:.6g}" for k in keys[1:])])
+    return buf.getvalue()
 
 
 def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, str]:
@@ -979,6 +1031,7 @@ def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
         (SUMMARY, csv_text),
         (HERE / "kingston_rows.tex", rows_tex),
         (HERE / "kingston_ablation_rows.tex", ab_tex),
+        (HERE / "kingston_learner.csv", render_learner(ep1, ep2)),
     ]
     for path, content in targets:
         if write:

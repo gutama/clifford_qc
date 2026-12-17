@@ -56,15 +56,20 @@ We also ran the 32-setting BeH₂ bank [twice on IBM Kingston](paper_calibrated_
 The table gives signed errors relative to the bank root, with one conditional
 standard error in mHa.
 
-| Kingston run | Product inversion | TREX |
-| --- | ---: | ---: |
-| 1 · Adjacent pairs | +5.969 ± 0.224 | +3.325 ± 0.283 |
-| 2 · Separated pairs | −0.405 ± 0.296 | −0.165 ± 0.318 |
+| Kingston run | Gate fit | Product inversion | TREX |
+| --- | --- | ---: | ---: |
+| 1 · Adjacent pairs | Single depth | +5.969 ± 0.224 | +3.325 ± 0.283 |
+| 2 · Separated pairs | Single depth | +0.962 ± 0.280 | +1.208 ± 0.303 |
+| 2 · Separated pairs | Depth one, prespecified | −0.405 ± 0.296 | −0.165 ± 0.318 |
 
 Layout, timing, probe design and shot counts changed together. Two runs
 cannot establish which change mattered or how often intervals cover the
 root. The error bars condition on the realized randomizations because
 the archive pools counts across masks.
+Epoch 1 measured a single probe depth. Epoch 2 measured two and fixed the
+depth-one extrapolation in its configuration before running. The readout
+learner found no pair above its threshold, which sat about 30 standard
+errors above zero, so learned blocks equal product inversion here.
 
 A [rerun with 2026 ibm_boston readout rates](paper_calibrated_subspace/README.md#recent-device-readout-rates)
 caps the planted correlations, which the original additive form cannot

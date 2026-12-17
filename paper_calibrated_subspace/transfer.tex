@@ -1,5 +1,5 @@
 \newpage
-\head{9.2\quad Recent-device readout rates}
+\head{10.2\quad Recent-device readout rates}
 We reran families 304--382 on all four banks with the readout marginals of qubits 0--9 of the ibm\_boston snapshot of 17 April 2026~\cite{boston}. Its median false-positive and false-negative rates on these sites are 0.0017 and 0.0056, against 0.0067 and 0.0287 on our Guadalupe sites. Family keys, permutations, drift, gate rates, loss and shot counts are unchanged, so each family pairs with its registered namesake.
 
 \textbf{Capped correlations.} The registered additive edges would make 22.5\% of ordered pair inputs on these sites negative. We cap each edge at half of $\min[p_k(1-p_{k+1}),(1-p_k)p_{k+1}]$ for the intended input. No site joins more than two edges, so every probability stays non-negative. The cap binds on 60\% of pair inputs here and never on the Guadalupe sites, where the largest planted shift is 0.40 of that room. With NumPy 2.5.5 and SciPy 1.18.1 under Python 3.12.13, two replayed registered families each of \bh{} and LiH reproduced their histograms exactly.

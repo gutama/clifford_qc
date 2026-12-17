@@ -140,7 +140,7 @@ The outer optimization uses labeled selection errors on 304–342. The 624M simu
 
 [beh2_settings.json](beh2_settings.json) contains 32 eight-qubit logical settings, including HF preparation, the ordered Clifford operations and sign/parity readers for 295 distinct Pauli words. Read qubit zero as the most significant output bit. Each reader scores its sign times minus one raised to the parity of the masked outcome. The settings are checked against the ideal probability of every output, including the unrotated setting.
 
-Sections 8.2 and S7 report two runs on 17 December 2026. Both used native CZ edges, 32 calibration inputs and separate unmasked and TREX endpoints. The second run changed the layout, timing, probe depths, target orientation and shot counts. It cannot isolate a causal effect or validate coverage. Neither run used the constrained reweighting of Section 8.1.
+Sections 9 and S7 report two runs on 17 December 2026. Both used native CZ edges, 32 calibration inputs and separate unmasked and TREX endpoints. The second run changed the layout, timing, probe depths, target orientation and shot counts. It cannot isolate a causal effect or validate coverage. Neither run used the constrained reweighting of Section 8.1.
 
 From the repository root, replay the [archived records](kingston_hardware.json.gz) without an IBM account.
 
@@ -153,6 +153,8 @@ The [verifier](check_hardware.py) checks histogram hashes, circuit audits and th
 The optional `--assemble DIR` command is only for rebuilding the archive from the original acquisition folders. It also reads `DIR/kingston_account.json` with the separately recorded `smoke_finalized_ru`, `smoke_finalized_seconds`, `total_consumed_ru` and `total_consumed_seconds` fields. These values are preserved in the archive's `account_usage_summary`. The runner leaves a new total blank if a receipt is missing or pending.
 
 **Uncertainty.** The archive pools TREX counts within settings. The reported standard errors condition on the realized randomizations and exclude drift and model error. S7.1 estimates the scale of mask variation under a product model. This diagnostic is separate from the reported intervals. New runs retain each mask's counts and use variation across independently randomized circuits to estimate the TREX endpoint variance.
+
+**Provenance.** Both epochs ran from an uncommitted runner on top of commit 08417a9, and the archive stores no hash of it. The committed runner was revised afterwards and now writes its own SHA-256 into each record. Every reported number comes from the offline verifier. [kingston_learner.csv](kingston_learner.csv) shows that the readout learner's threshold sat 26 and 33 median standard errors above zero, so learned blocks equal product inversion in both epochs.
 
 For a local simulation with Qiskit, Aer and IBM Runtime installed, exercise the [runner](../examples/beh2_ibm_hardware.py) and rescore the saved record.
 
@@ -295,7 +297,7 @@ python "$p/check_followup.py"
 
 ## Recent-device readout rates
 
-Section 9.2 reruns families 304–382 on all four banks with the readout
+Section 10.2 reruns families 304–382 on all four banks with the readout
 marginals of qubits 0–9 of the ibm_boston snapshot dated 17 April 2026,
 taken from the `props_boston.json` file in qiskit-ibm-runtime 0.52.1
 ([extract](../benchmarks/configs/boston_marginals.json), with its SHA-256).

@@ -1,22 +1,24 @@
 \newpage
-\head{8.2\quad Two \bh{} runs on IBM Kingston}
-We ran the 32 settings of the eight-qubit \bh{} bank on IBM Kingston~\cite{kingston}. The 295 target words and the bank root were fixed before execution. Each layout mapped the four logical pairs to native edges without SWAPs. We calibrated readout with 32 input strings, estimated gate attenuation, selected a direction from a uniform pilot and collected separate unmasked and randomized (TREX) endpoints. This tests the measurement workflow at a smaller budget than the simulations. Neither run tested the constrained refit of Section~8.1.
+\head{9\quad Two \bh{} runs on IBM Kingston}
+We ran the 32 settings of the eight-qubit \bh{} bank on IBM Kingston~\cite{kingston}. The 295 target words and the bank root were fixed before execution. Each layout mapped the four logical pairs to native edges without SWAPs. We calibrated readout with 32 input strings, estimated gate attenuation, selected a direction from a uniform pilot and collected separate unmasked and randomized (TREX) endpoints. This tests the measurement workflow at a smaller budget than the simulations. As in the simulations, every circuit prepared the HF bit string, so the runs test readout and measurement corrections but not state preparation (Section~10). Neither run tested the constrained refit of Section~8.1.
 
-Epoch~1 used adjacent pairs and a single probe depth. A pause separated the pilot and endpoints. Epoch~2 used separated pairs, an uninterrupted batch and two probe depths with the opposite target orientation. The largest observed pair covariance in magnitude was below $7\times10^{-5}$ in both calibration registers. At our detection threshold the learned fit therefore used singletons and agreed with product inversion.
+Epoch~1 used adjacent pairs and a single probe depth. A pause separated the pilot and endpoints. Epoch~2 used separated pairs, an uninterrupted batch and two probe depths with the opposite target orientation. Its recorded configuration fixed the depth-one extrapolation of S7.1 before execution, after Epoch~1 had finished. The largest positive pair covariances, $5.0\times10^{-5}$ and $6.7\times10^{-5}$, lay 1.5 and 2.2 standard errors from zero, while the 0.00052 threshold sat 26 and 33 median standard errors above zero. The learned fit therefore used singletons and equals product inversion by construction, so these runs do not test the learned graph.
 \begin{center}\footnotesize
 \setlength{\tabcolsep}{3.2pt}
 \begin{tabular}{llrrrrrrc}
 \toprule
-Epoch & Arm & Err.\ root & Err.\ sel. & Shot SE & Cal.\ SE & Total SE & $\widehat D$ & Root hit\\
+Epoch & Arm & Err.\ root & Err.\ sel. & Shot SE & Cal.\ SE & Total SE & $\widehat D$ & \shortstack{$E_*$ in\\$\pm1.96$ SE}\\
 \midrule
 \input{kingston_rows.tex}
 \end{tabular}
 \end{center}
-{\small\textbf{\tabno{kingston} Signed errors and conditional standard errors (mHa).} Errors refer to $E_*=-15.566208$ Ha and $E(v)$. Selection contributed $+0.079$ and $+0.108$ mHa. A hit places $E_*$ within 1.96 total SEs. These working intervals condition on the realized randomizations and omit drift and model error (S7).}\par
+{\small\textbf{\tabno{kingston} Signed errors and conditional standard errors (mHa).} Errors refer to $E_*=-15.566208$ Ha and $E(v)$. Selection contributed $+0.079$ and $+0.108$ mHa. The last column asks only whether $E_*$ lies within 1.96 conditional total SEs. These SEs condition on the realized randomizations and omit drift and model error: Epoch~1's product error spans about 27 of them, and for TREX the omitted mask variation is about as large as the SE (S7.1).}\par
 
+\textbf{What the comparison isolates.} With only readout correction, the root error fell from $+7.390$ to $+2.044$ mHa across epochs. Layout, timing, calibration, shot counts and probes changed together. We cannot assign this difference to crosstalk or to any single intervention. With the same single-depth gate fit, the product error was $+5.969$ mHa in Epoch~1 and $+0.962$ mHa in Epoch~2. Within Epoch~2, the prespecified depth-one extrapolation moved it to $-0.405$ mHa. On the pair holding physical qubit 149 that correction was negative and clipped to zero. Replacing that qubit's anomalous single-qubit rate by the median of the other seven moves the product error to $-0.029$ mHa (Table~\ref{tab:kingablation}). These comparisons measure sensitivity to the fitted correction. Two runs cannot establish repeatability or interval coverage.
+
+\noindent\begin{minipage}{\linewidth}
 \begin{center}
 \includegraphics[width=.96\linewidth]{kingston_hardware.pdf}
 \end{center}
-{\small\textbf{\fignum{kingston}} Errors relative to the bank root with conditional $1.96$ SE bars. Shading marks $\pm1.6$ mHa. Panel B rescores the same Epoch~2 observations under three probe fits. Open markers replace one anomalous single-qubit rate by the median of the other seven.}\par
-
-\textbf{What the comparison isolates.} With only readout correction, the root error fell from $+7.390$ to $+2.044$ mHa across epochs. Layout, timing, calibration, shot counts and probes changed together. We cannot assign this difference to crosstalk or to any single intervention. Within Epoch~2, changing only the gate correction from a single-depth fit to the depth-one extrapolation moved the product error from $+0.962$ to $-0.405$ mHa. This comparison measures sensitivity to the fitted correction. Two runs cannot establish repeatability or interval coverage.
+{\small\textbf{\fignum{kingston}} Errors relative to the bank root with conditional $1.96$ SE bars. Epoch~1 bars use the single-depth gate fit and Epoch~2 bars the prespecified depth-one fit. Shading marks $\pm1.6$ mHa. Panel B rescores the same Epoch~2 observations under three probe fits. Open markers replace one anomalous single-qubit rate by the median of the other seven.}\par
+\end{minipage}

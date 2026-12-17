@@ -136,6 +136,8 @@ def git_provenance() -> dict[str, Any]:
         "branch": run_git("rev-parse", "--abbrev-ref", "HEAD"),
         "dirty": bool(status),
         "status_porcelain": status.splitlines() if status else [],
+        # The runner can be uncommitted when it runs; its own digest pins the acquisition code.
+        "runner_sha256": sha256_bytes(Path(__file__).read_bytes()),
     }
 
 
