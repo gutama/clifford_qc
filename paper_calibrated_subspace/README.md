@@ -6,18 +6,22 @@ Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesi
 
 This study uses the [preregistered mixed-input study](../docs/restart/MIXED_CHANNEL_PROTOCOL.md)
 and its [four-bank results](../docs/restart/MIXED_CHANNEL.md). The prior
-screens provide design context. The claim is limited to the four bank
-roots under a simulation with archived IBM readout marginals. The study
-includes neither live execution nor measured multiqubit crosstalk. Both split conformal intervals and
-the exploratory allocation fit use known-root training families.
+screens provide design context. The primary four-bank coverage claim is limited
+to the four bank roots under a simulation with archived IBM Guadalupe readout
+marginals. Section 8.2 and S7 add an exploratory two-epoch execution of the
+eight-qubit BeH₂ bank on the live IBM Kingston processor to test hardware
+failure modes and calibration transfer on one device rather than population
+coverage. Both split conformal intervals and the exploratory allocation fit use
+known-root training families.
 
 From the repository root with NumPy, SciPy, Matplotlib and TeX Live installed,
-check the records and rebuild the generated tables, four figures and paper.
+check the records and rebuild the generated tables, five figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
 python benchmarks/check_mixed_channel.py
 python paper_calibrated_subspace/check_diagnostics.py
+python paper_calibrated_subspace/check_hardware.py
 cd paper_calibrated_subspace
 python make_assets.py
 python new_assets.py
@@ -132,11 +136,15 @@ python "$p/check_diagnostics.py"
 
 The outer optimization uses labeled selection errors on 304–342. The 624M simulated training shots per bank at 16M are reused from the conformal study. They are separate from the 16M evaluation budget. In particular the empirical pilot law and coefficient estimates are not free on a new bank. The four fresh validation cohorts evaluate two 16M policies each. The water array simulation regenerates the common pilot with the new assignment fit and samples fresh endpoints. All simulated settings and seed schedules are in the scripts.
 
-### Hardware transfer remains untested
+### Exploratory IBM Kingston hardware test
 
 [beh2_settings.json](beh2_settings.json) contains 32 eight-qubit logical settings, including HF preparation, the ordered Clifford operations and sign/parity readers for 295 distinct Pauli words. Read qubit zero as the most significant output bit. Each reader scores its sign times minus one raised to the parity of the masked outcome. The settings are checked against the ideal probability of every output, including the unrotated setting.
 
-A first device test can repeat the original 16M policy across separate calibration epochs on a fixed eight-site mapping. Record physical mapping, transpiled gates, mask implementation, timestamps, job IDs, calibration counts and raw outcomes. Charge additional probe circuits explicitly. Fit the assignment register and estimate native gate attenuation anew in each epoch. Flag any routed interactions absent from the simulated exposure model. Retain denominators and failures. Report paired errors against both targets and treat the epoch as the independent unit. The export is a logical circuit specification. It contains no device execution evidence.
+Section 8.2 and S7 report an exploratory two-epoch execution of this 32-setting BeH₂ bank on the 156-qubit IBM Kingston (Heron r2) processor using [`examples/beh2_ibm_hardware.py`](../examples/beh2_ibm_hardware.py) (zero-SWAP transpilation, OA-32 readout calibration, software two-qubit Pauli twirling around every CZ, fixed-spin pilot selection and paired TREX endpoints; 9.489 Open Plan resource units across 14 jobs including smoke and archived untwirled probes):
+
+- [kingston_hardware.json.gz](kingston_hardware.json.gz) archives the complete raw `q0`-MSB histograms, SHA-256 digests, backend calibration snapshots, transpilation audits, timestamps and IBM Quantum job IDs for the smoke run, Epoch 1 (adjacent chain `[91,98,111,110,109,118,129,128]`, 1,081,344 shots, plus archived untwirled `CZ^64` probes) and Epoch 2 (disjoint high-$T_2$ pairs `[148,149,44,45,49,50,91,98]`, 909,312 shots, uninterrupted single batch with two-depth odd-target `d ∈ {2, 64}` probes).
+- [kingston_summary.csv](kingston_summary.csv), [kingston_rows.tex](kingston_rows.tex) and [kingston_ablation_rows.tex](kingston_ablation_rows.tex) tabulate all five arms against both targets (`bank_root` and `selected`) and the Epoch 2 two-depth probe ablation including the `q1` (`phys 149`) untwirled `H^128` sensitivity check.
+- Run `python paper_calibrated_subspace/check_hardware.py` (NumPy and SciPy only, no Qiskit required) to verify every histogram digest, zero-SWAP audit, 48-parameter probe Jacobian, independent rescore of both epochs and generated table byte for byte. Two epochs on one device diagnose hardware failure modes and calibration transfer; they do not establish population coverage.
 
 ### Constraint and allocation checks
 

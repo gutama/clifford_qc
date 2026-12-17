@@ -23,8 +23,9 @@
 \newcommand{\record}[2]{\href{\repo/docs/restart/#1.md}{#2}}
 \begin{document}
 \color{ink}
+{\setlength{\parskip}{3.6pt plus 0.5pt}
 {\fontsize{24.88}{28}\selectfont\bfseries\raggedright Calibrated finite-shot energy\\estimation in molecular subspaces\par}
-\vspace{3pt}
+\vspace{2pt}
 {\color{accent}Shared Calibration Uncertainty, Measurement Allocation, and Statistical Coverage\par}
 {\bfseries\href{mailto:ginanjar.utama@gmail.com}{Ginanjar Utama}
 and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
@@ -33,7 +34,7 @@ and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 Shared calibration errors can make uncertainty intervals for molecular energies too narrow. We use a two-stage pilot to select a state in a fixed molecular subspace, then estimate its energy from fresh measurements. We distribute Pauli coefficients across measurement settings while preserving the target operators within a fixed spin sector.
 We simulated correlated readout errors, gate drift and electron loss using archived IBM Guadalupe readout rates. We measured error relative to the lowest noiseless energy in each subspace. With learned readout corrections, root mean square error (RMSE) first fell below 1.6 millihartree (mHa) at tested budgets of 12 million shots for stretched \water, 8 million for stretched \hf{} and 6 million for LiH and \bh. Sector constraints reduced counting variance by factors of 3.39 to 7.37 compared with preserving each Pauli coefficient separately.
 In a post hoc analysis at 16 million shots, including shared calibration uncertainty widened nominal 95\% intervals and raised empirical coverage from 19/40 to 39/40 for LiH and from 10/40 to 32/40 for \bh.
-A circuit audit confirmed that all 123,964 measurable target word--setting pairs were already catalogued. Reweighting the same records reduced calibration sensitivity, but electron loss could offset the gain. In 40 fresh \bh{} simulations at the same budget, combining reweighting with explicit loss constraints reduced predicted RMSE from 0.298 to 0.191 mHa and sampled RMSE from 0.301 to 0.192 mHa.
+A circuit audit confirmed that all 123,964 measurable target word--setting pairs were already catalogued. Reweighting the same records reduced calibration sensitivity, but electron loss could offset the gain. In 40 fresh \bh{} simulations at the same budget, combining reweighting with explicit loss constraints reduced predicted RMSE from 0.298 to 0.191 mHa and sampled RMSE from 0.301 to 0.192 mHa. In an exploratory IBM Kingston \bh{} test, a paused adjacent chain left $+5.969\pm0.224$ mHa (product/learned) and $+3.325\pm0.283$ mHa (TREX); an uninterrupted disjoint run with two-depth twirled probes reached $-0.405\pm0.296$ and $-0.165\pm0.318$ mHa.
 
 \smallhead{1\quad What controls accuracy?}
 Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
@@ -50,7 +51,7 @@ The second term includes calibration, state preparation and counting errors. Its
 
 \textbf{Contribution.} We build on operator subspaces, shared word banks, a simulation toolkit and weighted precision planning~\cite{acase,dacase,package,weighted}. Here we allow coefficient transfers preserving the entire spin block, propagate common calibration errors through a separate endpoint, and test how those errors change coverage and the value of another shot. We make no claim of an advantage in classical basis construction.
 
-A family comprises a new graph, rates, drift, calibrations, pilot and endpoint draws. Comparisons pair methods within families. We use one classically selected bank per molecule. No circuits ran on a quantum processor.
+A family draws a new graph, rates, drift, calibrations, pilot and endpoints on one classically selected bank per molecule, pairing methods within families. The four-bank study is simulated; Section~8.2 adds an exploratory two-epoch IBM Kingston \bh{} test (failure modes, not coverage).\par}
 
 \newpage
 \head{2\quad Choosing a direction and measuring its energy}
@@ -218,6 +219,7 @@ LiH & 0.740 & 0.400 & $-0.388$ & $[-0.726,-0.135]$\\
 The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms pay 16M. The second fits weights assuming the original calibration costs and then rescales setting counts to the paid budget. Refitting at the paid count gives RMSEs of 0.803, 0.823, 0.402 and 0.189 mHa in table order (S5). LiH and \bh{} improve in both analyses. Only the refit resolves a water gain. Changes in the endpoint draws limit the interpretation of that difference. On LiH the baseline also changes from 0.740 to 0.572 mHa under the registered draw order on the same keys. S5 examines the largest errors.
 
 \input{cancellation.tex}
+\input{hardware_results.tex}
 \newpage
 \head{9\quad Interpretation and reproducibility}
 \textbf{When calibration fails.} Graph recovery was perfect in the primary test. In the conditional \bh{} tests of S3, covariance intervals covered only 16/40 roots at quarter-strength edges and 13--21/40 when chains exceeded the three-site cap. Raising readout rates by 20\% after calibration left all 40 partitions correct but gave zero hits. RMSE rose to 3.760, 4.308 and 6.500 mHa for blocks, product and ideal masks. Masks also depend on the extra gates. A 0.001 omission probability per requested $X$ raised mask RMSE from 0.252 to 0.850 mHa with zero hits. These tests motivate fresh rate checks and explicit mask characterization.
@@ -226,7 +228,7 @@ The table retains the first validation (RMSE in mHa, MSE in mHa$^2$). Both arms 
 
 Holding each design's calibration and pilot plan fixed, we integrated over the final endpoint draw as in Section 2.1. The RMS errors of the population ratios were 0.562 and 0.556 mHa and RMS counting SDs were 0.967 and 0.966 mHa. Predicted RMSE was 1.119 versus 1.115 mHa, paired MSE change $-0.010$ $[-0.120,+0.100]$ mHa$^2$. The apparent gain largely disappears after averaging over endpoint noise. This supports feasibility under local channels. It establishes neither superiority nor equivalence.
 
-\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection.
+\textbf{Scaling and transfer.} Local calibration at bounded cluster size, summed sensitivities and square-root allocation can operate on compact representations. Enumerating all outcomes for verification and explicitly building $A$ over growing spin sectors can cost exponentially much. The array reduces input settings only. Conformal coverage is marginal for exchangeable families at a fixed budget. It need not transfer to another processor or survive budget selection. Section~8.2 illustrates on IBM Kingston that coherent gate over-rotation, mid-epoch readout drift, inter-pair crosstalk and depth-independent post-CZ boundary loss all emerge on hardware and must be diagnosed directly rather than extrapolated from single-depth simulations.
 
 \begin{center}\small
 \begin{tabular}{lrrrrr}
@@ -243,7 +245,7 @@ LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 {\small\textbf{Table 4.} Bank root minus exact ground energy in the specified spin sector. These errors depend on classical preselection (S1). They do not bound basis-set or model error.}\par
 
 \textbf{Reproducibility.} \url{https://github.com/gutama/clifford_qc}\\
-See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit and paired reweighting records. S5 describes the independent validation.
+See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} includes the reader audit, paired reweighting records, the archived IBM Kingston raw histograms (\texttt{kingston\_hardware.json.gz}) and the offline verifier (\texttt{check\_hardware.py}); the self-contained runner is in \texttt{examples/beh2\_ibm\_hardware.py}. S5--S7 describe the independent validation and hardware diagnostics.
 
 \newpage
 \begingroup\fontsize{10}{10.8}\selectfont
@@ -319,6 +321,8 @@ $t$-Covering arrays: Upper bounds and Poisson approximations,
 
 \bibitem{ibm} Qiskit IBM Runtime, \href{https://github.com/Qiskit/qiskit-ibm-runtime/blob/main/qiskit_ibm_runtime/fake_provider/backends/guadalupe/props_guadalupe.json}{IBM Guadalupe backend properties}, 20 April 2021. The \href{\repo/benchmarks/configs/guadalupe_marginals.json}{archived extract} uses Git blob \texttt{884cf3c40e519e3d0c4bbb84a39b4872c5495d8b}.
 
+\bibitem{kingston} IBM Quantum, \texttt{ibm\_kingston} (156-qubit Heron r2 processor), accessed via Qiskit 2.6.3 and \texttt{qiskit-ibm-runtime} 0.52.1 on 17 December 2026. Backend calibration snapshots, transpilation audits, job identifiers and raw histograms are archived in \texttt{paper\_calibrated\_subspace/kingston\_hardware.json.gz}.
+
 \bibitem{trex} E. van den Berg, Z. K. Minev and K. Temme,
 Model-free readout-error mitigation for quantum expectation values,
 \emph{Phys. Rev. A} \textbf{105}, 032620 (2022).
@@ -334,4 +338,5 @@ Distribution-free predictive inference for regression,
 \input{methods.tex}
 \input{validation.tex}
 \input{sensitivity.tex}
+\input{hardware_supplement.tex}
 \end{document}

@@ -1,0 +1,43 @@
+\newpage
+\head{S7\quad IBM Kingston execution protocol and diagnostics}
+\textbf{Hardware runner and Open Plan compliance.} Both epochs and an initial 3-circuit smoke test ran on \texttt{ibm\_kingston} (156-qubit IBM Heron r2, native basis $\{\mathrm{rz},\sqrt{X},X,\mathrm{cz}\}$) on 17 December 2026 using \texttt{examples/beh2\_ibm\_hardware.py} with Qiskit 2.6.3 and \texttt{qiskit-ibm-runtime} 0.52.1. Every stage executed in Open Plan \texttt{Batch} or \texttt{Job} mode with uniform shot counts per \texttt{Sampler} job, big-endian $q_0$-MSB reversal verified against the unrotated HF setting ($P(11110000)=96.09\%$ in smoke, $95.36\%/94.95\%$ in Epoch~1 and $96.29\%/95.95\%$ in Epoch~2, with $0.00\%$ on the reversed string $00001111$), and strict zero-SWAP transpilation verification. Because client-side \texttt{twirling.enable\_gates=True} in \texttt{qiskit-ibm-runtime} 0.52.1 zero-filled circuits containing no two-qubit gates during offline verification, runtime gate twirling was disabled and replaced by exact software two-qubit Pauli twirling around every CZ gate (absorbed into neighboring 1Q Clifford gates with zero extra $\sqrt{X}$ or $X$ pulses on the \bh{} settings). All 14 live jobs consumed 9.489 of the 10.0 Open Plan resource units (570 s QPU time):
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lrrl}
+\toprule
+Run & Shots & RU & IBM Quantum job IDs\\
+\midrule
+Smoke check & 12,288 & 0.089 & {\scriptsize\texttt{dchm90cs3rfc73b8bflg}}\\
+Epoch 1 (untwirled) & 32,768 & 0.180 & {\scriptsize\texttt{dchmbv9kg2os73eibp30}}\\
+Epoch 1 (adjacent) & 1,081,344 & 4.935 & {\scriptsize\texttt{dchmbk1kg2os73eiboo0}, \texttt{dchmi74s3rfc73b8bt3g}, \texttt{dchmc3ks3rfc73b8bjs0},}\\
+ & & & {\scriptsize\texttt{dchmide3bgfs73dmcd2g}, \texttt{dchmjd4s3rfc73b8bua0}, \texttt{dchmjd9kg2os73eic3dg}}\\
+Epoch 2 (disjoint) & 909,312 & 4.188 & {\scriptsize\texttt{dchmvisf4m3s73cc5jd0}, \texttt{dchmvsss3rfc73b8cf7g}, \texttt{dchn06kf4m3s73cc5kfg},}\\
+ & & & {\scriptsize\texttt{dchn0gpkg2os73eickvg}, \texttt{dchn1hhkg2os73eicm4g}, \texttt{dchn1hss3rfc73b8ch70}}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Coherent CZ over-rotation and drift in Epoch 1.} On the adjacent chain [91, 98, 111, 110, 109, 118, 129, 128], untwirled $H\,\mathrm{CZ}^{64}H$ produced contrasts [$+0.0510$, $-0.0563$, $-0.4545$, $+0.7711$], whereas 16 software Pauli-twirled instances per preparation branch restored [$+0.7183$, $+0.7692$, $+0.5201$, $+0.7605$]. Comparing setting~1 ($0$ CZ, $0$ $H$) across stages isolated the 14-minute drift between OA-32 (04:32 UTC) and the endpoint (04:46 UTC): on $q_3$ (physical qubit 110), $P(1\mid 1)$ matched OA-32 in the 04:33 pilot ($0.9910$ vs.\ $0.9908$) before dropping to $0.9841$ in the endpoint ($\Delta\beta\approx+0.0069$), shifting unmasked \emph{no-gate} error from $+5.525$ to $+7.310$ mHa ($+1.785$ mHa) and \emph{product} from $+4.095$ to $+5.890$ mHa. Simultaneously $q_5$ (physical qubit 118) improved from $\beta=0.0163$ to $\approx0.0094$ by 04:48 UTC, so TREX took only half of $q_3$'s $\beta$ increase and mildly over-corrected zero-CZ settings ($-0.985$ mHa), explaining its $+2.644$ mHa advantage over unmasked inversion in Epoch~1. Across all nine zero-CZ settings, Epoch~1 pilot readout mitigation achieved mean ratio $0.9984$ ($+0.215$ mHa total), whereas every $\mathrm{CZ}\ge1$ setting lost $1.9\%$--$4.0\%$ on its odd target qubit ($P(q_{\rm odd}=1)=[1.50\%,2.15\%,1.24\%,1.71\%]$ on setting~0, $4$--$6\times$ above AerSimulator preflight).
+
+\textbf{Two-depth odd-target estimator and Epoch 2 ablation.} All 36 CZ instances across the 32 \bh{} settings share the orientation $H(b)\,\mathrm{CZ}(a,b)\,H(b)$ with $b\in\{1,3,5,7\}$. Epoch~2 therefore probed $H(b)\,\mathrm{CZ}(a,b)^dH(b)$ at both $d_{\rm s}=2$ and $d_{\rm l}=64$ (16 software twirls per branch, 8,192 shots per row). Subtracting the expected physical 1Q pulse counts ($e_{\rm s}=3.484$, $e_{\rm l}=34.219$ on the odd target qubit) gives $L(d)=\log(\widehat d_b/\widehat c_d)-e_d\max(\widehat\lambda_{1,b},0)$, from which the per-CZ slope, depth-0 boundary offset and depth-1 effective attenuation follow linearly:
+\[
+ \widehat\lambda_{\rm slope}=\frac{L(d_{\rm l})-L(d_{\rm s})}{d_{\rm l}-d_{\rm s}},\qquad
+ \widehat\lambda_{\rm bnd}=\frac{d_{\rm l}L(d_{\rm s})-d_{\rm s}L(d_{\rm l})}{d_{\rm l}-d_{\rm s}},\qquad
+ \widehat\lambda_{\rm eff1}=\widehat\lambda_{\rm bnd}+\widehat\lambda_{\rm slope}.
+\]
+Each estimator propagates its exact 48-parameter Jacobian (readout marginals plus 1Q, $d_{\rm l}$ and $d_{\rm s}$ branch errors, verified by central finite differences to $<1.1\times10^{-10}$) through the same OA-32 covariance framework as Section~5. On the disjoint pairs [148, 149, 44, 45, 49, 50, 91, 98], all four edges showed positive raw short-depth losses $\log(\widehat d_b/\widehat c_2)=[0.0171,0.0415,0.0155,0.0263]$. On edges~1--3 the fitted slopes $[0.00242,0.00146,0.00229]$ closely tracked backend calibration $[0.00150,0.00153,0.00146]$ alongside positive boundary offsets $[+0.0346,+0.0121,+0.0197]$. On edge~0, untwirled $H^{128}$ on $q_1$ (physical qubit 149) collapsed to contrast $0.3002$ ($\widehat\lambda_{1,1}=0.00933$ vs.\ median $0.00040$ on the other seven qubits), pushing $\widehat\lambda_{{\rm bnd},0}$ to $-0.0193$ (clipped to $0$). The table below compares all three probe models as measured and when replacing only $\widehat\lambda_{1,1}$ by the seven-qubit median (yielding edge~0 slope $0.00584$, boundary $+0.00364$, and $\widehat\lambda_{{\rm eff1},0}=0.00965$):
+
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{As measured ($c_{1,1}=0.300$)} & \multicolumn{2}{c}{$q_1$ median 1Q sensitivity}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+2Q probe estimator & Product / learned & TREX & Product / learned & TREX\\
+\midrule
+\input{kingston_ablation_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{Epoch 2 probe-model ablation.} Errors relative to the bank root $E_*$ with total calibration-propagated SE (mHa) on the same live Epoch~2 histograms (selection error $+0.108$ mHa). In the sensitivity columns, only $q_1$'s untwirled $H^{128}$ rate is replaced by the seven-qubit median ($0.00040$).}\par
+
+\textbf{Independent offline replay.} All raw bitstring histograms, calibration snapshots, transpilation audits, SHA-256 digests and job IDs are archived in \texttt{kingston\_hardware.json.gz}. Running \texttt{python paper\_calibrated\_subspace/check\_hardware.py} requires only NumPy and SciPy, verifies every histogram digest and zero-SWAP audit, checks the 48-parameter probe Jacobians, rescores both epochs to $10^{-10}$ mHa agreement with the live runner records, and checks \texttt{kingston\_summary.csv} and both TeX tables byte for byte.

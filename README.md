@@ -37,12 +37,25 @@ at 16M shots, the combined change lowered predicted RMSE from 0.298 to
 In the [original study](docs/restart/MIXED_CHANNEL.md), the first tested
 budgets to reach 1.6 mHa RMSE against the noiseless bank root were 12M
 shots for stretched H₂O, 8M for stretched H₄ and 6M for LiH and BeH₂.
-The study used archived IBM readout rates and simulated correlations,
-drift and loss. Live hardware performance remains untested.
+That four-bank coverage study used archived IBM Guadalupe readout rates
+and simulated correlations, drift and loss. Section 8.2 of the
+[manuscript](paper_calibrated_subspace/manuscript.pdf) adds an
+exploratory two-epoch live test of the 32-setting BeH₂ bank on IBM
+Kingston (zero SWAPs, OA-32 readout calibration, software Pauli-twirled
+CZ probes and paired TREX): an adjacent chain with a 14-minute pause and
+single-depth probes left `+5.969 ± 0.224 mHa` (product/learned) and
+`+3.325 ± 0.283 mHa` (TREX), whereas an uninterrupted epoch on four
+graph-isolated pairs with two-depth odd-target probes reached
+`-0.405 ± 0.296 mHa` and `-0.165 ± 0.318 mHa` relative to the bank root,
+covering both targets at 95% confidence. Two epochs on one device test
+hardware failure modes and calibration transfer rather than population
+coverage.
 
 The installed package supports [product readout calibration](clifford_qc/measurement/calibrated_readout.py).
 The [study code](benchmarks/run_mixed_channel.py) also learns correlated blocks
-and enforces equality within a fixed spin sector. See the
+and enforces equality within a fixed spin sector, and
+[`examples/beh2_ibm_hardware.py`](examples/beh2_ibm_hardware.py) provides the
+self-contained IBM Quantum runner and offline AerSimulator validator. See the
 [reproduction guide](paper_calibrated_subspace/README.md) to run the study.
 
 ## Install from source

@@ -88,6 +88,9 @@ if __name__ == "__main__":
     check_tables()
     from paper_calibrated_subspace.review_checks import checks
     checks()
+    from paper_calibrated_subspace import check_hardware
+    check_hardware.check()
     print(
-        "Checked post hoc study, full covariance, input array, mask law and both coverage tables."
+        "Checked post hoc study, full covariance, input array, mask law, coverage tables "
+        "and IBM Kingston hardware archive."
     )

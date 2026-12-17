@@ -108,6 +108,97 @@ def main():
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4, frameon=False)
     fig.subplots_adjust(left=0.085, right=0.98, top=0.78, bottom=0.25)
     fig.savefig(HERE / "budgets.pdf", metadata=meta)
+    draw_kingston_hardware()
+
+
+def draw_kingston_hardware():
+    """Draw Figure 5: IBM Kingston two-epoch comparison and Epoch 2 2-depth ablation."""
+    import sys
+
+    root = HERE.parent
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from paper_calibrated_subspace.check_hardware import Z95, check
+
+    ep1, ep2 = check(write=False)
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.25, 2.55), gridspec_kw={"width_ratios": [1.18, 1.0]})
+    for ax in axes:
+        ax.set_axisbelow(True)
+        ax.grid(axis="y", color="#e1e9eb", lw=0.6)
+        ax.tick_params(length=0, pad=4)
+
+    # Left panel: Epoch 1 (adjacent) vs Epoch 2 (disjoint) 4 distinct arms vs bank_root
+    ax = axes[0]
+    arms = ("raw", "no_gate", "product", "trex")
+    arm_names = ("Raw", "No gate", "Product /\nlearned", "TREX")
+    x = np.arange(len(arms))
+    y1 = [ep1["arms"][a]["err_root_mha"] for a in arms]
+    e1 = [Z95 * ep1["arms"][a]["total_se_mha"] for a in arms]
+    y2 = [ep2["arms"][a]["err_root_mha"] for a in arms]
+    e2 = [Z95 * ep2["arms"][a]["total_se_mha"] for a in arms]
+
+    ax.axhspan(-1.6, 1.6, color="#006956", alpha=0.08, zorder=0)
+    ax.axhline(1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    ax.axhline(-1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    ax.axhline(0.0, color="#263c45", lw=0.65)
+    ax.bar(
+        x - 0.18, y1, 0.34, color="#b35619", label="Epoch 1 (adjacent, d=64)",
+        yerr=e1, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
+    )
+    ax.bar(
+        x + 0.18, y2, 0.34, color="#006956", label="Epoch 2 (disjoint, 2-depth)",
+        yerr=e2, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
+    )
+    ax.set_xticks(x, arm_names)
+    ax.set_ylabel("Error vs. bank root (mHa)")
+    ax.set_ylim(-2.4, 15.6)
+    ax.set_title("A. Two-epoch hardware comparison", loc="left", fontsize=9.5, weight="bold")
+    ax.legend(loc="upper right", frameon=False, fontsize=7.8)
+
+    # Right panel: Epoch 2 2-depth probe model ablation (as measured vs q1 median sensitivity)
+    ax = axes[1]
+    ab = ep2["ablation"]
+    models = ("single", "slope", "eff1")
+    m_names = ("Single\n(d=64)", "2-depth\nslope", "2-depth\ndepth-1")
+    xm = np.arange(len(models))
+    ax.axhspan(-1.6, 1.6, color="#006956", alpha=0.08, zorder=0)
+    ax.axhline(1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    ax.axhline(-1.6, color="#006956", lw=0.7, ls="--", alpha=0.7)
+    ax.axhline(0.0, color="#263c45", lw=0.65)
+
+    series = [
+        ("measured", "product", -0.21, "#365cad", "o", "Product (meas.)"),
+        ("measured", "trex", -0.07, "#886293", "s", "TREX (meas.)"),
+        ("q1_median", "product", +0.07, "#365cad", "o", "Product (q1 med.)"),
+        ("q1_median", "trex", +0.21, "#886293", "s", "TREX (q1 med.)"),
+    ]
+    for tag, arm, dx, color, marker, lbl in series:
+        ys = [ab[f"{tag}:{m}"][arm]["err_root_mha"] for m in models]
+        es = [Z95 * ab[f"{tag}:{m}"][arm]["total_se_mha"] for m in models]
+        mfc = color if tag == "measured" else "white"
+        ax.errorbar(
+            xm + dx, ys, yerr=es, fmt=marker, color=color, mfc=mfc,
+            ms=4.8, mew=1.1, elinewidth=1.0, capsize=2.2, label=lbl,
+        )
+    ax.set_xticks(xm, m_names)
+    ax.set_ylim(-1.75, 2.55)
+    ax.set_title("B. Epoch 2 probe-model ablation", loc="left", fontsize=9.5, weight="bold")
+    ax.legend(
+        loc="lower left",
+        frameon=True,
+        facecolor="white",
+        framealpha=0.88,
+        edgecolor="none",
+        fontsize=6.9,
+        ncol=1,
+        handletextpad=0.3,
+        borderpad=0.25,
+    )
+
+    fig.subplots_adjust(left=0.085, right=0.985, bottom=0.18, top=0.88, wspace=0.22)
+    fig.savefig(HERE / "kingston_hardware.pdf", metadata=meta)
+    plt.close(fig)
 
 
 if __name__ == "__main__":
