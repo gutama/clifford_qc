@@ -16,7 +16,7 @@ Bank & Off & On & Off & On & Pilot law & Endpoint law\\
 \input{variance_rows.tex}
 \end{tabular}
 \end{center}
-{\small Mean first-order variances in mHa$^2$ under the noisy endpoint law, excluding bias and selection. Off and On use the finite pilot. The exact laws use coupling.}\par
+{\small\textbf{\tabno{sensitivity} Sensitivity to calibration.} Mean first-order variances in mHa$^2$ under the noisy endpoint law, excluding bias and selection. Off and On use the finite pilot. The exact laws use coupling.}\par
 
 \input{retained.tex}
 
@@ -30,6 +30,6 @@ Bank & Original & Off & On & On with constraints & Loss shift\\
 \input{risk_rows.tex}
 \end{tabular}
 \end{center}
-{\small Predicted bank-root RMSE (Section 2.1) and mean signed loss shift under the constrained plan, in mHa. S6 gives paired intervals for these exploratory comparisons.}
+{\small\textbf{\tabno{prediction} Prediction at fixed counts.} Predicted bank-root RMSE (Section 2.1) and mean signed loss shift under the constrained plan, in mHa. S6 gives paired intervals for these exploratory comparisons.}
 
 \textbf{Why combine the two steps?} On fresh \bh{} families in Section 7.1 the loss constraints removed the shift but increased counting noise and retained the early calibration penalty. The RMSE change from 0.343 to 0.314 mHa was uncertain. In a different fresh cohort the combined fit lowered RMSE from 0.301 to 0.192 mHa. A paired check within that cohort (S6.1) isolates the mechanism. With loss suppressed, coupling reduced calibration variance by 70\%. Without protection it narrowed intervals around biased estimates. The resulting 22/40 root hits rose to 38/40 with protection.

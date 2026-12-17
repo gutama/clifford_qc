@@ -33,11 +33,11 @@ reduced sensitivity to shared calibration errors. We combined it with
 constraints on single-electron loss and rescored the same histograms in
 40 fresh simulations per eight-qubit bank at 16M shots.
 
-| Bank | Original RMSE (mHa) | Combined RMSE (mHa) | Combined 95% interval hits |
-|---|---:|---:|---:|
-| H₄ | 0.736 | 0.694 | 39/40 |
-| LiH | 0.729 | 0.254 | 38/40 |
-| BeH₂ | 0.301 | 0.192 | 38/40 |
+| Bank | Original RMSE (mHa) | Combined RMSE (mHa) | Original 95% interval hits | Combined 95% interval hits |
+|---|---:|---:|---:|---:|
+| H₄ | 0.736 | 0.694 | 39/40 | 39/40 |
+| LiH | 0.729 | 0.254 | 37/40 | 38/40 |
+| BeH₂ | 0.301 | 0.192 | 35/40 | 38/40 |
 
 RMSE uses the sampled estimates. On BeH₂, reweighting alone covered
 only 22/40 roots. In a separate water study, averaging over endpoint

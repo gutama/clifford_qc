@@ -1,12 +1,12 @@
 \newpage
 \head{7.1\quad Which constraint suppresses loss bias?}
-The bound in Section 2 controls how much a change of coefficients alters an expectation. The measured energy depends on the full implemented operators, including their identity terms. To quantify that difference, fix the fit and plan. Write $R,D$ for the clean endpoint means, $r_\perp,d_\perp$ for their means on the leaked state and $\epsilon=R/D$. For a classical mixture with leaked fraction $p$ and positive denominators, direct subtraction gives
+The bound in Section 2 controls how much a change of coefficients alters an expectation. The measured energy depends on the full implemented operators, including their identity terms. To quantify that difference, fix the fit and plan. Write $R,D$ for the clean endpoint means, $r_\perp,d_\perp$ for their means on the leaked state and $\omega=R/D$. For a classical mixture with leaked fraction $p$ and positive denominators, direct subtraction gives
 \[
  \Delta_{\rm loss}=
- \frac{(1-p)R+p r_\perp}{(1-p)D+p d_\perp}-\epsilon
- =\frac{p(r_\perp-\epsilon d_\perp)}{(1-p)D+p d_\perp}.
+ \frac{(1-p)R+p r_\perp}{(1-p)D+p d_\perp}-\omega
+ =\frac{p(r_\perp-\omega d_\perp)}{(1-p)D+p d_\perp}.
 \]
-With ideal correction $\epsilon=E(v)-s$. With fitted corrections we use the actual clean ratio, so residual calibration error stays in the baseline. Zeroing only $r_\perp$ leaves a term proportional to $\epsilon d_\perp$. Zeroing both diagonals on every modeled determinant suffices for cancellation for any mixture over those determinants under ideal correction.
+With ideal correction $\omega=E(v)-s$. With fitted corrections we use the actual clean ratio, so residual calibration error stays in the baseline. Zeroing only $r_\perp$ leaves a term proportional to $\omega d_\perp$. Zeroing both diagonals on every modeled determinant suffices for cancellation for any mixture over those determinants under ideal correction.
 
 \smallhead{An eight-qubit test}
 Let $L$ evaluate the nonidentity Pauli expansion on the four single-loss determinants of \bh. If $b_j$ is the identity coefficient of operator $j\in\{R,D\}$, the full diagonals are $z_j=LPw_j+b_j\mathbf 1$. The target-matching penalty in S3 uses $\lambda\|L(Pw_j-c_j)\|^2$ with $\lambda=0.001^2/4$. A second penalty uses $\lambda\|z_R\|^2$ for the residual and retains target matching for $D$. We also test this second choice with both penalties multiplied by 100. Finally, we impose $z_R=z_D=0$ as equality constraints without a penalty. Four rows raise the rank of each constraint system from 106 to 110.
@@ -24,6 +24,6 @@ Both diagonals constrained & $-0.0002$ & $-0.0327$ & 0.0900\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{Loss interventions.} Families 343--382 at 16M with learned blocks. Entries in mHa give mean $\Delta_{\rm loss}$, mean $\bar E-E_*$ and the square root of mean counting variance. All plans after the first use fitted block counting covariance and the original calibration penalty. Each plan refits weights and allocation before the loss comparison.}\par
+{\small\textbf{\tabno{loss} Loss interventions.} Families 343--382 at 16M with learned blocks. Entries in mHa give mean $\Delta_{\rm loss}$, mean $\bar E-E_*$ and the square root of mean counting variance. All plans after the first use fitted block counting covariance and the original calibration penalty. Each plan refits weights and allocation before the loss comparison.}\par
 
 \textbf{Independent check.} On families 900--939 the hard constraints reduced the mean loss shift from $+0.2777$ to $-0.00004$ mHa. Counting SD rose from 0.0612 to 0.0917 mHa and the remaining mean total error was $+0.0732$ mHa. Sampled RMSE fell from 0.343 to 0.314 mHa, with paired 95\% interval $[-0.053,+0.016]$ mHa$^2$ for the MSE change. The evidence supports suppression of this loss mechanism. Overall improvement remains uncertain. Other leaked states and coherent cross terms require separate controls.
