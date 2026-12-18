@@ -282,7 +282,7 @@
         "modules": 3
       },
       "subspace": {
-        "lines": 24569,
+        "lines": 24578,
         "modules": 62
       },
       "surface": {
@@ -290,9 +290,9 @@
         "modules": 1
       }
     },
-    "package_lines": 50513,
+    "package_lines": 50522,
     "package_modules": 149,
-    "test_lines": 57574,
-    "test_modules": 244
+    "test_lines": 57739,
+    "test_modules": 245
   }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Integral, Real
+from typing import TypedDict
 
 import numpy as np
 
@@ -49,6 +50,14 @@ def normalized_mode_functional(shared, frame, eigenvalue, vector):
     return functional
 
 
+class _Comparison(TypedDict):
+    cutoff: str
+    threshold: float
+    margin: float
+    radius: float
+    lower_margin: float
+
+
 def rank_margin(shared, cache, point, policy: RankStopPolicy, family: int):
     """Full-rank cutoff separation and its weakest margin's shot functional.
 
@@ -74,7 +83,7 @@ def rank_margin(shared, cache, point, policy: RankStopPolicy, family: int):
     weak, strong = float(values[0]), float(values[-1])
     weak_f = normalized_mode_functional(shared, frame, weak, vectors[:, 0])
     strong_f = normalized_mode_functional(shared, frame, strong, vectors[:, -1])
-    comparisons = []
+    comparisons: list[_Comparison] = []
     gradients = []
     floors = [('absolute', float(params['tau_s']), weak_f),
               ('relative', float(params['rel_tau'])*strong,

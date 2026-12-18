@@ -1,5 +1,5 @@
 \newpage
-\head{9\quad Interpretation and reproducibility}
+\head{10\quad Interpretation and reproducibility}
 \smallhead{What the Hartree--Fock reference leaves untested}
 Every simulated molecular measurement starts from the same intended determinant $|F\rangle=|1^{N_{\rm e}}0^{n-N_{\rm e}}\rangle$ for its bank. The setting uses local Clifford gates and at most one layer of disjoint CZ gates. The trial superposition enters through classical operator coefficients (S4). Its preparation cost and noise are absent. Ideal reference expectations are classically elementary here. Three consequences limit transfer to a correlated reference.
 
@@ -20,8 +20,8 @@ Families & Role & Simulation order\\
 343--382 & Primary evaluation and paired analyses & Registered$^{a}$\\
 500--539 & Rescaled and refitted allocation (S5) & Validation$^{b}$\\
 900--939 & Fresh \bh{} loss test (Section 7.1) & Registered$^{a}$\\
-1200--1239 & Fresh eight-qubit reweighting (S6) & Registered\\
+1200--1239 & Fresh eight-qubit reweighting (S6, Section~10.2) & Registered\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{\tabno{families} Family cohorts.} Registered runs draw assignment before early probes, then refresh and endpoints in increasing budget order. Validation draws early probes first, then assignment and refresh, going directly to 16M. Pilots use separate streams. $^{a}$Section 7.1 redraws endpoints with a common seed per family across plans. $^{b}$S5 also replays the registered order on LiH and \bh.}\par
+{\small\textbf{\tabno{families} Family cohorts.} Registered runs draw assignment before early probes, then refresh and endpoints in increasing budget order. Validation draws early probes first, then assignment and refresh, going directly to 16M. Pilots use separate streams. $^{a}$Section 7.1 redraws endpoints with a common seed per family across plans. $^{b}$S5 also replays the registered order on LiH and \bh. Section~10.2 repeats 304--382 (all four banks) and 1200--1239 (\bh) under 2026 ibm\_boston rates.}\par

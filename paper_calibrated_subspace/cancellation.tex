@@ -1,6 +1,6 @@
 \newpage
 \head{8.1\quad How much can the same records buy?}
-On families 343--382 at 16M we change only the coefficients. Off uses corrected counting covariance. On adds the shared penalty from learned blocks and refreshed gates. Both solve once per operator at the paid counts with the same ridge rule. Original uses the early model (S4).
+On families 343--382 at 16M we change only the coefficients. Off uses corrected counting covariance. On adds the shared penalty from learned blocks and refreshed gates. Both solve once per operator at the paid counts with the same ridge rule, justified to first order by Section~2's linear-in-$b$ property whenever the planning and constraint matrices coincide. Original uses the early model (S4).
 
 \textbf{What survives a finite pilot?}
 We estimate counting covariance and calibration derivatives from the pooled 3.92M pilot. Two simulation benchmarks substitute the exact pilot law before drift or endpoint law after drift, keeping the same calibration and direction.
@@ -30,6 +30,22 @@ Bank & Original & Off & On & On with constraints & Loss shift\\
 \input{risk_rows.tex}
 \end{tabular}
 \end{center}
-{\small\textbf{\tabno{prediction} Prediction at fixed counts.} Predicted bank-root RMSE (Section 2.1) and mean signed loss shift under the constrained plan, in mHa. S6 gives paired intervals for these exploratory comparisons.}
+{\small\textbf{\tabno{prediction} Prediction at fixed counts.} Predicted bank-root RMSE (Section 2.1) and mean signed loss shift under the constrained plan, in mHa. S6 reports paired 95\% intervals for both predicted and sampled MSE.}\par
 
-\textbf{Why combine the two steps?} On fresh \bh{} families in Section 7.1 the loss constraints removed the shift but increased counting noise and retained the early calibration penalty. The RMSE change from 0.343 to 0.314 mHa was uncertain. In a different fresh cohort the combined fit lowered RMSE from 0.301 to 0.192 mHa. A paired check within that cohort (S6.1) isolates the mechanism. With loss suppressed, coupling reduced calibration variance by 70\%. Without protection it narrowed intervals around biased estimates. The resulting 22/40 root hits rose to 38/40 with protection.
+\textbf{Why combine the two steps?} Reducing calibration sensitivity without controlling preparation loss can make intervals sharply overconfident. Table~\ref{tab:fourway} isolates all four combinations on 40 fresh \bh{} families (1200--1239) at 16M shots, holding pilot moments, setting counts, calibration and endpoint histograms identical across fits (S6.1 gives all three eight-qubit banks and calibration-reuse controls).
+\begin{center}\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lrrrr}
+\toprule
+Fixed-count \bh{} fit (1200--1239) & Loss shift & Sampled RMSE & Mean width & Root hits\\
+\midrule
+Neither intervention (Off) & $+0.251$ & 0.333 & 1.086 & 36/40\\
+Calibration penalty only (On) & $+0.286$ & 0.332 & 0.652 & 22/40\\
+Loss constraints only (Loss) & $-0.0001$ & 0.327 & 1.429 & 37/40\\
+Both interventions (Both) & $-0.0001$ & 0.192 & 0.846 & 38/40\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{fourway} Controlled \bh{} four-way ablation (fresh families 1200--1239).} Mean population loss shift, sampled bank-root RMSE and mean full covariance interval width in mHa; root hits out of 40. The original early-model plan on the same cohort gives RMSE 0.301 mHa, width 0.964 mHa and 35/40 hits.}\par
+
+Penalizing calibration sensitivity alone narrows the mean interval from 1.086 to 0.652 mHa while leaving a $+0.286$ mHa loss shift in place; coverage collapses from 36/40 to 22/40. Adding the loss constraints removes the shift ($-0.0001$ mHa), after which the calibration penalty reduces calibration variance by 70\% (from 0.1303 to 0.0390 mHa$^2$), lowers sampled RMSE to 0.192 mHa and raises coverage to 38/40 (exact 95\% binomial interval 83.1\%--99.4\%, so observed recovery does not establish nominal 95\% coverage). The sampled MSE interaction, $\mathrm{Both}-\mathrm{Loss}-\mathrm{On}+\mathrm{Off}$, is $-0.069$ mHa$^2$ with a paired 95\% interval of $[-0.107,-0.033]$ mHa$^2$ (10,000 resamples; this interaction depends on the MSE scale and the modeled loss support). Relative to the original plan, paired sampled $\Delta\mathrm{MSE}$ intervals confirm reductions on fresh LiH ($0.729\to0.254$ mHa, $[-0.863,-0.196]$ mHa$^2$) and \bh{} ($0.301\to0.192$ mHa, $[-0.087,-0.023]$ mHa$^2$), whereas fresh \hf{} ($0.736\to0.694$ mHa, $[-0.176,+0.054]$ mHa$^2$) and initial water ($1.128\to1.123$ mHa, $[-0.312,+0.284]$ mHa$^2$) remain statistically unresolved despite negative predicted-MSE intervals (S6).

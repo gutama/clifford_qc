@@ -1,5 +1,5 @@
 \newpage
-\head{9.2\quad Recent-device readout rates}
+\head{10.2\quad Recent-device readout rates}
 We reran families 304--382 on all four banks with the readout marginals of qubits 0--9 of the ibm\_boston snapshot of 17 April 2026~\cite{boston}. Its median false-positive and false-negative rates on these sites are 0.0017 and 0.0056, against 0.0067 and 0.0287 on our Guadalupe sites. Family keys, permutations, drift, gate rates, loss and shot counts are unchanged, so each family pairs with its registered namesake.
 
 \textbf{Capped correlations.} The registered additive edges would make 22.5\% of ordered pair inputs on these sites negative. We cap each edge at half of $\min[p_k(1-p_{k+1}),(1-p_k)p_{k+1}]$ for the intended input. No site joins more than two edges, so every probability stays non-negative. The cap binds on 60\% of pair inputs here and never on the Guadalupe sites, where the largest planted shift is 0.40 of that room. With NumPy 2.5.5 and SciPy 1.18.1 under Python 3.12.13, two replayed registered families each of \bh{} and LiH reproduced their histograms exactly.
@@ -19,4 +19,18 @@ Bank & G & B & G & B & B & B & B (M) & Cov.\ G & Shot B & Cov.\ B & Split B\\
 
 No spurious edge was learned. Weakened edges were missed in three or four families per bank, with 237/240, 197/200, 196/200 and 197/200 true edges found. Paired 95\% intervals for the learned-block MSE change include zero on every bank, and water first reached 1.6 mHa at 8M instead of 12M. Masks beat learned blocks on all four banks, still with ideal gates.
 
-Lower readout error shrank the RMS assignment SE on LiH from 0.591 to 0.414 mHa and on \bh{} from 0.227 to 0.129 mHa. The mean signed error at 16M did not shrink. It rose from $+0.017$ to $+0.316$ mHa on LiH and from $+0.235$ to $+0.309$ mHa on \bh, where selection contributes only 0.004 mHa. Covariance intervals then covered 35/40 LiH roots and only 15/40 \bh{} roots (exact pointwise bounds 23--54\%). The loss model is unchanged, and the \bh{} offset sits where Section 7 places the loss shift, but we did not isolate it on these rates. On a low-error device the loss constraints of Section 7.1 matter more, not less. We did not rerun the constraints, the reweighting or the allocation with these rates.
+\textbf{Why \bh{} coverage fell to 15/40.} Lower readout error shrank the RMS assignment SE on LiH from 0.591 to 0.414 mHa and on \bh{} from 0.227 to 0.129 mHa, while mean signed error rose from $+0.017$ to $+0.316$ mHa on LiH and from $+0.235$ to $+0.309$ mHa on \bh{} (selection $+0.004$ mHa). All 25 \bh{} misses exceeded $E_*$ by more than 1.96 SEs, with zero misses on the low side. Separating by graph recovery shows 15/37 root hits on exact graphs (22 high misses, mean $+0.273$ mHa, RMS SE 0.136 mHa) and 0/3 on incomplete graphs (mean $+0.750$ mHa, RMS SE 0.112 mHa). Changing the target to $E(v)$ still leaves 15/40 hits overall, ruling out missed edges or direction selection as complete explanations.
+
+\textbf{Testing the four-fit remedy under Boston rates.} To test whether combining calibration reweighting with loss constraints transfers to the Boston profile, we repeated the fixed-count \bh{} four-fit comparison on both the held-out cohort (343--382, replayed from Table~\ref{tab:transfer}) and 40 fresh Boston families (1200--1239), holding each family's pilot, learned graph, calibration, weights within each fit and counts fixed when toggling endpoint loss (\texttt{boston\_beh2.py}).
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Cohort & Fixed-count \bh{} fit & Loss shift & RMSE & Width & $E_*$ hits (hi,lo) & $E(v)$ hits (hi,lo)\\
+\midrule
+\input{boston_beh2_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{bostonfourway} \bh{} four-fit comparison under 2026 ibm\_boston rates.} Both cohorts have 40 families (37 exact graphs each) at 16M shots. Population loss shift, sampled RMSE against $E_*$, and mean full covariance width are in mHa; parenthetical counts give misses above and below $\pm1.96$ SE for $E_*$ and $E(v)$.}\par
+
+The positive loss shift helps explain the upward misses. Under the original plan, endpoint loss contributes $+0.366$ mHa ($+0.365$ mHa fresh). Penalizing calibration sensitivity alone (On) halves the interval width to 0.310 mHa while leaving a $+0.324$ mHa loss shift, collapsing root coverage to 2/40 (3/40 fresh; 38 and 37 high misses, zero low). Adding the loss constraints eliminates the shift ($-0.0002$ and $-0.0001$ mHa). Combining both interventions lowers sampled RMSE from 0.364 to 0.140 mHa on 343--382 ($\Delta\mathrm{MSE}=-0.113$ $[-0.153,-0.078]$ mHa$^2$, lower absolute error in 37/40 families) and from 0.397 to 0.135 mHa on 1200--1239 ($-0.140$ $[-0.202,-0.090]$ mHa$^2$, 39/40 families), with sampled MSE interactions of $-0.094$ $[-0.131,-0.063]$ and $-0.104$ $[-0.164,-0.057]$ mHa$^2$. Root hits recover to 36/40 (exact 95\% CI 76.3\%--97.2\%; 35/37 on exact graphs, 1/3 on incomplete) and 35/40 fresh (73.2\%--95.8\%; 33/37 exact, 2/3 incomplete; 37/40 for $E(v)$). Because the capped edge perturbations also change between profiles, this comparison cannot isolate lower marginal readout error alone, and the three families with incomplete graphs in each cohort still have positive mean error ($+0.298$ and $+0.180$ mHa) after loss cancellation.

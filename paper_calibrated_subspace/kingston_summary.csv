@@ -1,0 +1,11 @@
+epoch,layout_mode,arm,err_root_mha,err_sel_mha,shot_se_mha,cal_se_mha,total_se_mha,denominator,covers_root_95,covers_sel_95,se_scope,model_mask_sd_mha
+epoch1,adjacent,raw,13.844641,13.765315,0.163634,0.000000,0.163634,0.999681,0,0,fixed_randomizations,
+epoch1,adjacent,no_gate,7.389715,7.310390,0.167044,0.148681,0.223629,0.999787,0,0,fixed_randomizations,
+epoch1,adjacent,product,5.969067,5.889741,0.167722,0.149171,0.224461,0.999740,0,0,fixed_randomizations,
+epoch1,adjacent,learned,5.969067,5.889741,0.167722,0.149171,0.224461,0.999740,0,0,fixed_randomizations,
+epoch1,adjacent,trex,3.324935,3.245609,0.207311,0.192613,0.282980,0.999215,0,0,fixed_randomizations,0.466940
+epoch2,disjoint,raw,10.859096,10.751467,0.172900,0.000000,0.172900,1.000635,0,0,fixed_randomizations,
+epoch2,disjoint,no_gate,2.043544,1.935915,0.175124,0.217514,0.279250,1.000648,0,0,fixed_randomizations,
+epoch2,disjoint,product,-0.405349,-0.512978,0.177473,0.237216,0.296256,1.000666,1,1,fixed_randomizations,
+epoch2,disjoint,learned,-0.405349,-0.512978,0.177473,0.237216,0.296256,1.000666,1,1,fixed_randomizations,
+epoch2,disjoint,trex,-0.165366,-0.272995,0.221487,0.228210,0.318019,1.000180,1,1,fixed_randomizations,0.283331

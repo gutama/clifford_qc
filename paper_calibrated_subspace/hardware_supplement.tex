@@ -1,0 +1,61 @@
+\newpage
+\head{S7\quad Kingston acquisition and uncertainty}
+We used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
+
+\begin{center}\small
+\setlength{\tabcolsep}{9pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Stage & Epoch 1 (adjacent) & Epoch 2 (disjoint)\\
+\midrule
+Readout calibration & 131,072 & 98,304\\
+Gate probes & 32,768 & 49,152\\
+Pilot & 131,072 & 98,304\\
+Unmasked endpoint & 393,216 & 331,776\\
+TREX endpoint & 393,216 & 331,776\\
+\midrule
+Total & 1,081,344 & 909,312\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{kingstonshots} Shots by stage and epoch.} A preliminary circuit check used 12,288 shots and separate untwirled probes used 32,768. Including both checks, the experiment used 2,035,712 shots.}\par
+
+\textbf{Epoch 1.} The layout in logical order was $[91,98,111,110,109,118,129,128]$. The assignment array and pilot each used 4,096 shots per row. We probed even targets at depth 64. Untwirled contrasts were $[0.051,-0.056,-0.455,0.771]$ and randomized contrasts were $[0.718,0.769,0.520,0.760]$. The change is consistent with a coherent error but does not identify its source. We resumed from checkpoints after a pause. The unmasked endpoint began about 13 minutes after the pilot ended. Each endpoint used 393,216 shots.
+
+For the unrotated HF setting the frequency of a one on physical site 110 was 0.9910 in the pilot and 0.9841 in the endpoint, compared with 0.9908 in calibration for intended ones. Applying the same readout-only endpoint weights to pilot and endpoint changed the error relative to $E(v)$ from $+5.525$ to $+7.310$ mHa. This diagnostic is sensitive to changes in preparation as well as readout. The pilot also influenced the fitted weights.
+
+\textbf{Epoch 2.} The layout $[148,149,44,45,49,50,91,98]$ had no coupling edges between pairs. Both assignment and pilot used 3,072 shots per row. Each endpoint used 331,776 shots. The same pilot-to-endpoint diagnostic changed by $+0.140$ mHa. We probed odd targets at depths 2 and 64 to match the orientation of the 36 CZ gates across the bank.
+
+\textbf{Replay.} Both epochs ran from an uncommitted runner on top of commit 08417a9, and the archive stores no hash of it. The committed runner was revised afterwards and now records its own SHA-256. Every reported number comes from the offline verifier, not the runner. Run \texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}. The verifier checks histogram digests, circuit audits and shot counts before reconstructing the fixed-sector estimates and tables offline. The archive retains setting totals and mask identities. It lacks individual mask histograms.
+
+\newpage
+\head{S7.1\quad Probe fits and shared randomizations}
+\textbf{Extrapolating to one CZ.} For each target let $\widehat d$ be its assignment contrast and $\widehat c_d$ the observed contrast of $H\,\mathrm{CZ}^d H$. Subtract the inferred single-qubit contribution to obtain $L(d)=\log(\widehat d/\widehat c_d)-e_d\widehat\lambda_1$, where $\widehat\lambda_1$ is the nonnegative rate from the untwirled $H^{128}$ probe. The recorded mean pulse counts in Epoch~2 are $e_2=3.59375$ and $e_{64}=34.5$. With two depths we can fit an affine curve exactly, but cannot test its functional form.
+\[
+ \widehat\lambda_{\rm slope}=\frac{L(64)-L(2)}{62},\quad
+ \widehat\lambda_{\rm bnd}=L(2)-2\widehat\lambda_{\rm slope},\quad
+ \widehat\lambda_{\rm eff1}=\max(0,\widehat\lambda_{\rm bnd}+\widehat\lambda_{\rm slope}).
+\]
+Single-depth and slope-only fits use the positive parts of $L(64)/64$ and $\widehat\lambda_{\rm slope}$. The first pair had intercept $-0.01933$ and slope $0.00144$. The depth-one sum was negative and clipped to zero. The other intercepts were $0.03462,0.01210,0.01969$. An intercept alone does not identify a physical loss channel.
+
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{As measured ($c_{1,1}=0.300$)} & \multicolumn{2}{c}{$q_1$ median 1Q sensitivity}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+2Q probe estimator & Product / learned & TREX & Product / learned & TREX\\
+\midrule
+\input{kingston_ablation_rows.tex}
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{kingablation} Epoch 2 sensitivity.} Bank-root errors $\pm$ one conditional SE in mHa. All rows use the same direction, weights, calibration records and endpoint histograms.}\par
+
+On logical site 1 (physical 149), the single-qubit contrast was 0.3002 versus 0.9155--0.9736 elsewhere. IBM's snapshot for this qubit reported a single-qubit error of 0.00021 and $T_1$ and $T_2$ of 312 and 325~$\mu$s, so those calibration data would not have excluded it. Replacing its rate of 0.00933 by the remaining median of 0.00040 gives a depth-one rate of 0.00975 on the first pair. We differentiate through the observed median donor and recompute the pair derivative after clipping, retaining the shared dependence on that donor. The verifier checks the 48 input derivatives by finite differences away from ties and clipping thresholds. The exercise measures sensitivity to one substitution.
+
+\textbf{What the error bars omit.} The pooled multinomial approximation in Section~5 treats the realized masks and gate randomizations as fixed and uses separate binomial probe marginals. It cannot estimate the variation across new randomizations. Each TREX mask was shared by 2,048 shots in Epoch~1 and 1,536 in Epoch~2. As a diagnostic, let $m_g(x)$ be the mean linearized ratio score at setting $g$ for mask $x$, using the ideal HF setting distribution, fitted product readout, ideal mask flips and the fitted correction. Enumerating all 256 masks with equal probability gives
+\[
+ \left[\sum_g \mathrm{Var}_x\{m_g(x)\}/K_g\right]^{1/2}
+ =0.467\ \text{and}\ 0.283\ \mathrm{mHa},
+\]
+where $K_g$ counts mask draws. These model-based scales are comparable to the pooled total SEs of 0.283 and 0.318 mHa. Adding them directly would double count part of the pooled variance. Future runs retain each mask histogram and estimate the endpoint variance from independent mask means, replacing the pooled term.

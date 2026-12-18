@@ -119,7 +119,7 @@ def joint_span_diagnostic(session, cache, policy: JointRiskPolicy, *,
                     for z in vectors[:, k]]}
                 for k in range(rank, len(vals))]
 
-    cutoff = max(tau_s, rel_tau*float(vals[0]), float(vals[0])/max_condition)
+    cutoff = max(tau_s, rel_tau*float(vals[0]), float(vals[0])/float(max_condition))
     numeric_rank = int(np.count_nonzero((vals > cutoff) & (vals > 0)))
     diag.update(numeric_rank=numeric_rank, overlap_eigenvalues=vals.tolist(),
                 numeric_cutoff=float(cutoff), live_generators=overlap.indices.tolist(),

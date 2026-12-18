@@ -1,10 +1,10 @@
 \newpage
 \head{S6.1\quad Coverage after reweighting}
-For the 40 fresh families per bank in S6 we compute the covariance interval
+For the 40 fresh families per bank in S6 we compute the fixed-plan covariance interval
 \[
 \widehat E\pm1.96\sqrt{\widehat V_{\rm shot}+\widehat V_{\rm reg}+\widehat V_{\rm refresh}}
 \]
-from the observed histograms, holding the selected direction, graph and weights fixed in the derivatives (Section 5). Neither the known root nor population moments enter the interval. The coverage check is exploratory.
+from the observed histograms, holding the selected direction, graph and weights fixed in the derivatives (Section~5). As noted in Section~5, differentiating $APw=Ac$ gives $AP\,\mathrm{d}w=0$, so the omitted weight derivative vanishes under ideal correction but can be nonzero under misspecification or loss. Neither the known root nor population moments enter the interval. The coverage check is exploratory.
 
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}
@@ -23,7 +23,7 @@ LiH & 37 & 2.426 & 34 & 38 & 39 & 0.951 & $[0.831,0.994]$\\
 {\small Counts are hits out of 40. Shot uses counting uncertainty alone for $E_*$. All other counts use covariance intervals. Widths are mean full widths in mHa. Bounds are exact pointwise binomial limits for coverage of $E_*$ by Both.}\par
 
 \smallhead{Which part of the refit matters?}
-All four fits below use the same pilot moments, counts, endpoint records and calibration. Off omits both interventions. On adds the shared penalty alone. Loss adds only the two sets of diagonal constraints. Both combines them.
+All four fits below use the same pilot moments, counts, endpoint records and calibration (Table~\ref{tab:fourway} in Section~8.1 isolates the \bh{} row with loss shifts and widths). Off omits both interventions. On adds the shared penalty alone. Loss adds only the two sets of diagonal constraints. Both combines them.
 \begin{center}\small
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrrrrrr}
@@ -38,9 +38,9 @@ LiH & 0.743 & 0.362 & 0.759 & 0.254 & 35 & 34 & 36 & 38\\
 \bottomrule
 \end{tabular}
 \end{center}
-On \bh, coupling alone narrows the mean interval from 1.086 to 0.652 mHa while leaving a $+0.286$ mHa mean loss shift. Coverage drops to 22/40. With loss constraints the shift is below 0.001 mHa in magnitude for either fit. Coupling then reduces mean calibration variance from 0.1303 to 0.0390 mHa$^2$ and mean width from 1.429 to 0.846 mHa.
+On \bh, coupling alone narrows the mean interval from 1.086 to 0.652 mHa while leaving a $+0.286$ mHa mean loss shift. Coverage drops to 22/40. With loss constraints the shift is below 0.001 mHa in magnitude for either fit. Coupling then reduces mean calibration variance from 0.1303 to 0.0390 mHa$^2$ and mean width from 1.429 to 0.846 mHa, giving a sampled MSE interaction ($\mathrm{Both}-\mathrm{Loss}-\mathrm{On}+\mathrm{Off}$) of $-0.069$ $[-0.107,-0.033]$ mHa$^2$. On LiH the corresponding interaction is $-0.091$ $[-0.252,+0.053]$ mHa$^2$.
 
 \smallhead{Does reusing calibration distort coverage?}
 Both uses the same assignment and refresh frequencies for $UU^\top$, correction and uncertainty. We simulated a second independent calibration at the same hidden rates and drift (320k assignment and 480k refresh shots). Each diagnostic costs 16.8M. Both keep the original pilot, direction, allocation and endpoint draws.
 
-Replacing only the penalty with the second fit gave 39, 38 and 39 root hits in table order. Only one \bh{} miss became a hit. Instead retaining the original weights and using the second fit for scoring and uncertainty gave 39, 38 and 36 hits. LiH lost two hits and gained two. \bh{} lost three and gained one. Neither check shows a consistent coverage gain from separation. Forty trials cannot exclude a modest reuse effect or establish nominal coverage.
+Replacing only the penalty with the second fit gave 39, 38 and 39 root hits in table order. Only one \bh{} miss became a hit. Instead retaining the original weights and using the second fit for scoring and uncertainty gave 39, 38 and 36 hits. LiH lost two hits and gained two. \bh{} lost three and gained one. Neither check shows a consistent coverage gain from separation. Forty trials cannot exclude a modest reuse effect or establish nominal coverage, and graph selection and pilot estimation remain unpropagated sources of uncertainty.

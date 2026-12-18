@@ -1,0 +1,29 @@
+\newpage
+\head{Glossary}\label{glossary}
+{\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm}p{11.5cm}@{}}
+\toprule
+Term & Meaning\\\midrule
+Bank & Fixed set of trial vectors $G_j|F\rangle$ for one molecule, chosen classically (S1).\\
+Bank root $E_*$ & Lowest noiseless generalized eigenvalue of the bank's $H$ and $S$. Errors are measured from it unless $E(v)$ is named.\\
+Word & A Pauli string $W_\ell$ in the expansion of the bank's matrix elements (S4).\\
+Setting & One circuit: prepare the HF determinant, apply a Clifford $C_g$ and read every qubit in $Z$.\\
+Reader & A setting and a word whose signed parity that setting measures. A word can have several readers.\\
+Score & A reader's signed parity on one outcome after readout and gate correction.\\
+Family & One simulated replicate with its own readout graph, rates, drift, calibrations, pilot and endpoint draws. Methods are compared within families.\\
+Pilot & The first 3.92M shots, in two halves, used to choose $v$ and $s$ and to estimate moments for planning. They never enter $\widehat E$.\\
+Direction $v$, shift $s$ & Coefficients of the selected trial vector in the bank, and the centring energy. Both are frozen before the endpoint.\\
+Endpoint & Fresh shots that estimate $R=v^\dagger(H-sS)v$ and $D=v^\dagger Sv$. The reported energy is \mbox{$\widehat E=s+\widehat R/\widehat D$}.\\
+Selection, endpoint error & $E(v)-E_*\ge0$, from choosing $v$ with noisy pilot data, and $\widehat E-E(v)$, from counting, calibration and preparation errors.\\
+Wordwise, sector constraint & Reader weights that reproduce every word coefficient ($Pw=c$), or only the operator on the fixed-spin reference sector ($APw=Ac$).\\
+Assignment register & 320k calibration shots over intended input strings, used to learn the readout graph and its local inverses.\\
+Learned blocks, product, masks & Readout correction by learned components of at most three qubits, by independent single-qubit inverses, or by random $X$ masks before readout (TREX).\\
+Early probes, refresh & Gate-contrast probes at two anchor locations before planning (80k shots), and at every site and pair before scoring (60k per qubit).\\
+Electron loss & A preparation that loses one HF electron, with probability 0.001, leaving the spin sector.\\
+Coverage & Number of families, out of 40, whose interval contains the target: $E_*$ unless $E(v)$ is named.\\
+Covariance, shot-only interval & $\widehat E\pm1.96\sqrt{\widehat V}$ with counting and shared calibration variance, or with counting variance alone.\\
+Predicted, sampled RMSE & RMSE that integrates over the endpoint draw to first order, or that uses one sampled draw per family.\\
+Off, On, Loss, Both & Reweighting at fixed counts with neither, the shared calibration penalty, the loss constraints, or both (Section 8.1, S6.1).\\
+\bottomrule
+\end{tabular}}
