@@ -6,22 +6,20 @@
  \frac{\mathrm{diag}(p_x)-p_xp_x^\top}{M_x}F_x^\top,\qquad
  UU^\top=J\,\mathrm{diag}(\Sigma_{\rm reg},\Sigma_{\rm refresh})J^\top .
 \]
-We factor the register covariance in these local coordinates and append independent binomial refresh columns. This retains cross terms between the gate and block fits. For every refit we checked the resulting ratio variance at the population endpoint against direct differentiation through the full register. The graph is fixed in both calculations. The solve penalizes each operator separately. It need not minimize nonlinear energy error.
+We factor the register covariance in these local coordinates and append independent binomial refresh columns. This retains cross terms between the gate and block fits. For every refit we checked the resulting ratio variance at the population endpoint against direct differentiation through the full register. The graph is fixed in both calculations. As shown in Section~2, when $R$ and $D$ share the same planning matrix $M$ and constraint matrix $B$, the separate solutions $w(b_R)-\omega w(b_D)$ minimize the same quadratic form for $b_R-\omega b_D$ to first order; this still does not guarantee optimal nonlinear RMSE or optimal shot allocation.
 
 \textbf{Paired comparison.} Both plans below use the same direction and observations. The alternative combines finite-pilot coupling and both full loss constraints. We compare it with the original early plan, including all three of the original allocation updates. Each row contains 40 families. Fresh families 1200--1239 repeat the registered simulation order with new seeds on the eight-qubit banks.
-\begin{center}\small
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{llccccr}
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{llccccrr}
 \toprule
- & & \multicolumn{2}{c}{Predicted RMSE} & \multicolumn{2}{c}{Sampled RMSE} & \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}
-Cohort & Bank & Original & Both & Original & Both & 95\% interval\\
+ & & \multicolumn{2}{c}{Predicted RMSE} & \multicolumn{2}{c}{Sampled RMSE} & \multicolumn{2}{c}{95\% interval for $\Delta\mathrm{MSE}$}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+Cohort & Bank & Original & Both & Original & Both & Predicted & Sampled\\
 \midrule
 \input{paired_rows.tex}
 \end{tabular}
 \end{center}
-{\small RMSE is in mHa. Intervals are for the change in predicted MSE (both minus original, mHa$^2$), using 10,000 paired family resamples and pointwise percentile limits. Sampled RMSE uses one common endpoint histogram per family. The predicted comparison integrates counting noise to first order. It includes realized calibration errors through the population ratios.}\par
+{\small RMSE is in mHa. Both interval columns give pointwise 95\% percentile limits for $\Delta\mathrm{MSE}$ (both minus original, mHa$^2$) using the same 10,000 paired family resamples. Sampled RMSE uses one common endpoint histogram per family; predicted RMSE integrates counting noise to first order while keeping realized calibration errors through the population ratios.}\par
 
-On water, coupling alone improved on Off but missed the original 1.119 mHa baseline. Adding the constraints reduced predicted RMSE by 0.032 mHa and sampled RMSE by 0.004 mHa (1.1276 to 1.1233 before rounding to three decimals). We prioritized the three eight-qubit banks for fresh validation given these small gains on counting-limited water and the cost of repeating its ten-qubit, 1,344-setting simulation.
-
-These checks apply to the same channel and loss support. S5 examines LiH baseline variation. S6.1 tests whether the intervals remain reliable after fitting the weights with the same calibration data used to score the measurements.
+Both predicted and sampled intervals confirm MSE reductions on LiH and \bh{} in both cohorts. On fresh \hf, predicted $\Delta\mathrm{MSE}$ excludes zero ($[-0.147,-0.052]$ mHa$^2$), whereas sampled $\Delta\mathrm{MSE}$ includes zero ($[-0.176,+0.054]$ mHa$^2$), leaving the finite-sample \hf{} gain unresolved. Across the 40 fresh pairs per bank, Both reduced absolute error in 24 (\hf), 34 (LiH) and 27 (\bh) families. On initial water (no fresh cohort exists for this contrast), adding constraints lowered predicted RMSE by 0.032 mHa and sampled RMSE by 0.004 mHa ($1.1276\to1.1233$; sampled $\Delta\mathrm{MSE}$ $[-0.312,+0.284]$ mHa$^2$), so we prioritized the eight-qubit banks for fresh validation. Section~10.2 tests \bh{} under 2026 IBM Boston rates; S5 examines LiH baseline variation, and S6.1 checks fixed-plan intervals under calibration reuse.

@@ -56,3 +56,22 @@ def test_registered_channel_fails_on_boston_where_the_capped_one_holds():
             failed += 1
         assert capped_channel(a[g], b[g], True).min() >= 0
     assert failed > 0
+
+
+def test_boston_beh2_four_fit_archive_and_tables():
+    from paper_calibrated_subspace.boston_beh2 import check
+
+    summaries = check(write=False)
+    for cname, expected_orig, expected_both in (
+        ("heldout", 15, 36),
+        ("fresh", 12, 35),
+    ):
+        s = summaries[cname]
+        assert s["arms"]["original"]["root_hits"] == expected_orig
+        assert s["arms"]["original"]["root_lo"] == 0
+        assert s["arms"]["on"]["root_hits"] <= 5
+        assert abs(s["arms"]["both"]["loss_shift_mha"]) < 1e-3
+        assert s["arms"]["both"]["root_hits"] == expected_both
+        assert s["interaction_ci"][1] < 0
+        assert s["both_vs_orig_sampled_ci"][1] < 0
+

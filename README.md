@@ -39,8 +39,13 @@ constraints on single-electron loss and rescored the same histograms in
 | LiH | 0.729 | 0.254 | 37/40 | 38/40 |
 | BeH₂ | 0.301 | 0.192 | 35/40 | 38/40 |
 
-RMSE uses the sampled estimates. On BeH₂, reweighting alone covered
-only 22/40 roots. In a separate water study, averaging over endpoint
+RMSE uses the sampled estimates. On BeH₂, reweighting alone narrowed intervals
+while leaving the preparation-loss shift intact (coverage fell from 36/40 to
+22/40); combining it with single-electron loss constraints gave a sampled MSE
+interaction of −0.069 mHa² (95% CI [−0.107, −0.033]) and 38/40 hits. Paired
+sampled-MSE intervals confirm gains on fresh LiH and BeH₂, whereas fresh H₄
+([−0.176, +0.054] mHa²) and initial H₂O ([−0.312, +0.284] mHa²) remain
+statistically unresolved. In a separate water study, averaging over endpoint
 noise removed the apparent benefit of reallocating shots.
 The [follow-up checks](paper_calibrated_subspace/README.md#endpoint-noise-and-interval-coverage)
 report both results and test calibration reuse. The molecular measurements
@@ -74,9 +79,13 @@ errors above zero, so learned blocks equal product inversion here.
 A [rerun with 2026 ibm_boston readout rates](paper_calibrated_subspace/README.md#recent-device-readout-rates)
 caps the planted correlations, which the original additive form cannot
 carry at those lower error rates. Learned-block RMSE changed within paired
-uncertainty on all four banks, but BeH₂ covariance intervals covered only
-15/40 bank roots because the mean error did not shrink with the calibration
-noise.
+uncertainty on all four banks, while BeH₂ covariance coverage fell to
+15/40 with all 25 misses above the bank root (22 on exact graphs; 15/40
+for the selected energy as well). Repeating the BeH₂ four-fit comparison
+under Boston rates confirmed that penalty alone collapsed coverage to 2/40
+(3/40 on 40 fresh families 1200–1239), whereas adding loss constraints
+eliminated the +0.366 mHa loss shift, reduced sampled RMSE to 0.140 mHa
+(0.135 mHa fresh), and restored hits to 36/40 (35/40 fresh).
 
 The installed package supports [product readout calibration](clifford_qc/measurement/calibrated_readout.py).
 The [study code](benchmarks/run_mixed_channel.py) also learns correlated blocks

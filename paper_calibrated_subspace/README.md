@@ -19,8 +19,11 @@ check the records and rebuild the generated tables, six figures and paper.
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
 export PYTHONPATH=.
 python benchmarks/check_mixed_channel.py
+python paper_calibrated_subspace/check_readers.py
 python paper_calibrated_subspace/check_diagnostics.py
 python paper_calibrated_subspace/check_followup.py
+python paper_calibrated_subspace/boston_beh2.py
+python paper_calibrated_subspace/check_hardware.py
 cd paper_calibrated_subspace
 python make_assets.py
 python new_assets.py
@@ -190,9 +193,11 @@ They add no measurement settings or shots to a family.
   Off-list observables fall outside this check.
 - [cancellation_summary.csv](cancellation_summary.csv) reports averages
   over 40 paired families, beginning at 343 (all four banks) or 1200
-  (new draws on the three eight-qubit banks). The last three columns
-  compare predicted MSE with the original plan using 10,000 paired
-  bootstrap resamples and a pointwise 95% percentile interval.
+  (new draws on the three eight-qubit banks). The paired-interval columns
+  compare both predicted and sampled MSE with the original plan using the
+  same 10,000 paired bootstrap resamples (seed 17) and pointwise 95%
+  percentile limits; `check_readers.py --write` refreshes the CSV and
+  [paired_rows.tex](paired_rows.tex).
 - [cancellation.csv.gz](cancellation.csv.gz) retains all 2,240 family and
   plan combinations. Errors are in mHa, variances and MSE in mHa².
   The loss shift removes only endpoint preparation loss. Predicted MSE
@@ -266,6 +271,8 @@ sampled errors against the earlier allocation and reweighting records.
   the population endpoint. Errors are in mHa and variances in mHa².
 - `off`, `on`, `loss` and `both` cross the shared penalty with the two
   loss constraints. All four use the same counts and pilot moments.
+  Section 8.1 promotes the fresh BeH₂ row and its paired sampled MSE
+  interaction (`Both - Loss - On + Off = -0.069 [-0.107, -0.033]` mHa²).
   `original` uses the earlier forward model. Intervals use the observed
   histogram with fixed weights and graph. Selection error is subtracted
   only to evaluate coverage of the selected energy.
@@ -330,3 +337,47 @@ python paper_calibrated_subspace/transfer.py intervals "$work/rows" "$work/cache
 python paper_calibrated_subspace/transfer.py pack "$work/rows" "$work/components"
 python paper_calibrated_subspace/transfer.py summarize
 ```
+
+### Boston BeH₂ four-fit replication
+
+[boston_beh2.py](boston_beh2.py) repeats the fixed-count BeH₂ four-fit
+comparison (`original`, `off`, `on`, `loss`, `both`) under the 2026
+`ibm_boston` readout profile on both the held-out Table 15 cohort
+(families 343–382, replayed from [transfer_records.json.gz](transfer_records.json.gz))
+and 40 fresh Boston families (1200–1239). Within each family, the pilot,
+learned readout graph, calibration, weights within each fit, and shot
+counts stay fixed when toggling endpoint loss.
+
+- [boston_beh2.json.gz](boston_beh2.json.gz) stores all 80 family records
+  (40 held-out + 40 fresh) with population loss shifts, sampled errors,
+  denominators, interval variances, graph-recovery flags, and parent archive
+  SHA-256 digests.
+- [boston_beh2_summary.csv](boston_beh2_summary.csv) and
+  [boston_beh2_rows.tex](boston_beh2_rows.tex) tabulate the summary rows
+  and high/low miss counts for both $E_*$ and $E(v)$ (Table 16).
+- Run `PYTHONPATH=. python paper_calibrated_subspace/boston_beh2.py` to
+  verify the archive, summary CSV, and LaTeX table offline (also called by
+  `check_followup.py`, `check_diagnostics.py`, and `tests/test_recent_device.py`).
+  Run with `--run` to regenerate the archive from scratch (using
+  `rp.replay(..., numerical=True)` on held-out 343–382 while enforcing
+  exact histogram SHA-256 digests and `1e-7` observable agreement with
+  `transfer_records.json.gz`).
+
+## Pinned analysis digests (SHA-256)
+
+These SHA-256 digests pin the primary analysis archives and offline
+verifiers in this directory (for citation alongside a repository commit or
+release tag):
+
+| File | SHA-256 |
+|---|---|
+| `boston_beh2.json.gz` | `4efe3897f6e2383a78e1f2c7648cfdd69ec7650e33052d8256b82f4325419cb6` |
+| `kingston_hardware.json.gz` | `c0a15c21013652608d86e259d86b5db5c95aa2cdb7f59790598b29b8cf0ac074` |
+| `transfer_records.json.gz` | `0231859f6d22cfd385805985a22bddc20453d9fe48c8b13160c2e102c99f55ab` |
+| `endpoint_checks.json.gz` | `d7368056ba9dd9a215c44fc76c8dd340eaea64bf924445e60cfe056663fd8134` |
+| `cancellation.csv.gz` | `ae63e7e6565547beae219f31771018dd9080c10d0070cdacccd4f9d9e8236175` |
+| `boston_beh2.py` | `9386c1f0d23c5c8984d914850377f024c48c57f1380b13eded7aafeb0e411473` |
+| `check_hardware.py` | `eefd53d40fcacf6ee12e798e2c1010ba8dca7f99c1f7c8762f630cc9918a3920` |
+| `check_readers.py` | `10e08254caaa0c61c412ba076d512a76fa874ca006258f543282d2e15461a40a` |
+| `check_followup.py` | `8d46fb4efced428fb0b6af5b90437c1e62afe554f66d969f4d1280b61411b649` |
+| `check_diagnostics.py` | `7dd587a6e582359e048ac7e4569a209eaec480229ee5799a9728028edc4fdcbc` |

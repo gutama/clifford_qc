@@ -131,7 +131,7 @@ def draw_kingston_hardware():
     ep1, ep2 = check(write=False)
 
     # Drawn at its printed width (0.96 of a 6.3 in text block) so no text shrinks below 7 pt.
-    fig, axes = plt.subplots(1, 2, figsize=(6.05, 2.75), gridspec_kw={"width_ratios": [1.18, 1.0]})
+    fig, axes = plt.subplots(1, 2, figsize=(6.05, 2.35), gridspec_kw={"width_ratios": [1.18, 1.0]})
     for ax in axes:
         ax.set_axisbelow(True)
         ax.grid(axis="y", color="#e1e9eb", lw=0.6)
@@ -199,15 +199,16 @@ def draw_kingston_hardware():
     # Above the data and the shaded band, not on them.
     ax.legend(
         loc="upper center",
+        bbox_to_anchor=(0.48, 1.0),
         frameon=False,
-        fontsize=7.5,
+        fontsize=7.0,
         ncol=2,
-        handletextpad=0.3,
-        columnspacing=0.9,
+        handletextpad=0.25,
+        columnspacing=0.55,
         borderaxespad=0.2,
     )
 
-    fig.subplots_adjust(left=0.095, right=0.99, bottom=0.2, top=0.88, wspace=0.24)
+    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.22, top=0.88, wspace=0.24)
     fig.savefig(HERE / "kingston_hardware.pdf", metadata=meta)
     plt.close(fig)
 

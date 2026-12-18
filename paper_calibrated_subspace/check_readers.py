@@ -65,6 +65,9 @@ def summarize(data):
             "delta_mse_vs_original",
             "lower",
             "upper",
+            "sampled_delta_mse_vs_original",
+            "sampled_lower",
+            "sampled_upper",
         ]
     )
     for bank, first in cohorts():
@@ -96,6 +99,8 @@ def summarize(data):
         for j, arm in enumerate(ARMS):
             delta = mse[:, j] - mse[:, 0]
             ci = np.quantile(delta[resamples].mean(1), [0.025, 0.975])
+            sdelta = draw[:, j] ** 2 - draw[:, 0] ** 2
+            sci = np.quantile(sdelta[resamples].mean(1), [0.025, 0.975])
             metrics = [
                 shot[:, j].mean(),
                 cal[:, j].mean(),
@@ -106,6 +111,8 @@ def summarize(data):
                 np.sqrt(clean[:, j].mean()),
                 delta.mean(),
                 *ci,
+                sdelta.mean(),
+                *sci,
             ]
             writer.writerow([bank, first, *arm, *(f"{x:.9f}" for x in metrics)])
         v = (shot + cal).mean(0)
@@ -160,6 +167,7 @@ def tables(summary):
                 name,
                 *(f"{z[m]:.3f}" for m in ("predicted_rmse", "sampled_rmse") for z in (orig, both)),
                 f"$[{both['lower']:+.3f},{both['upper']:+.3f}]$",
+                f"$[{both['sampled_lower']:+.3f},{both['sampled_upper']:+.3f}]$",
             ]
         )
     output = {
@@ -194,6 +202,7 @@ def check_readers():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assemble", type=Path)
+    ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
     assert __debug__
     check_readers()
@@ -205,10 +214,13 @@ if __name__ == "__main__":
         summary.write_text(result)
     else:
         result = summarize(gzip.decompress(archive.read_bytes()).decode())
-        assert result == summary.read_text()
+        if args.write:
+            summary.write_text(result)
+        else:
+            assert result == summary.read_text()
     for key, text in tables(result).items():
         file = HERE / (key + ".tex")
-        if args.assemble:
+        if args.assemble or args.write:
             file.write_text(text)
         else:
             assert file.read_text() == text

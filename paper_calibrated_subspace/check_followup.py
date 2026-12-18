@@ -91,6 +91,21 @@ def fresh(data):
             "beh2": (35, 36, 22, 37, 38, 39, 36),
         }
         assert tuple(hits[arm].sum() for arm in ARMS) == expected[bank]
+        draw = {arm: np.array([r[arm]["draw"] for r in rows]) for arm in ARMS}
+        improved_abs = int(np.sum(np.abs(draw["both"]) < np.abs(draw["original"])))
+        expected_abs = {"h4": 24, "lih": 34, "beh2": 27}
+        assert improved_abs == expected_abs[bank]
+        idx = np.random.default_rng(17).integers(40, size=(10000, 40))
+        inter = draw["both"] ** 2 - draw["loss"] ** 2 - draw["on"] ** 2 + draw["off"] ** 2
+        inter_ci = np.quantile(inter[idx].mean(1), [0.025, 0.975])
+        print(
+            f"  abs improved vs original: {improved_abs}/40 | "
+            f"interaction (Both-Loss-On+Off): {inter.mean():+.6f} "
+            f"[{inter_ci[0]:+.4f},{inter_ci[1]:+.4f}]"
+        )
+        if bank == "beh2":
+            np.testing.assert_allclose(inter.mean(), -0.069213, rtol=0, atol=1e-5)
+            np.testing.assert_allclose(inter_ci, [-0.1069, -0.0328], rtol=0, atol=5e-4)
 
 
 def volatility(data, followup):
@@ -169,6 +184,9 @@ def main():
     fresh(data)
     volatility(data, followup)
     water(data, followup)
+    from paper_calibrated_subspace import boston_beh2
+
+    boston_beh2.check(write=False)
     if args.assemble:
         raw = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
         ARCHIVE.write_bytes(gzip.compress(raw, mtime=0))
