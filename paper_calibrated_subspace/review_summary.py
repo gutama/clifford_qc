@@ -134,4 +134,6 @@ def report(directory=Path(".")):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Checks require assertions. Remove -O/-OO and unset PYTHONOPTIMIZE.")
     report()

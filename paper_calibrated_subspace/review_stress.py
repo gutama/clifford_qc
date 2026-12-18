@@ -178,6 +178,8 @@ def family(state, row, data, stress, bootstrap):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Checks require assertions. Remove -O/-OO and unset PYTHONOPTIMIZE.")
     profile, i, k = sys.argv[1:4]
     assert profile in ("boston", "guadalupe") and 0 <= int(i) < int(k)
     if profile == "boston":

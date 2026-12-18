@@ -54,6 +54,8 @@ def run(keys=range(1600, 1800)):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Checks require assertions. Remove -O/-OO and unset PYTHONOPTIMIZE.")
     with open("review_reference.csv", "w") as out:
         for i, row in enumerate(run()):
             if not i:
