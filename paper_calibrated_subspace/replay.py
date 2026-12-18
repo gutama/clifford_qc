@@ -25,7 +25,10 @@ def replay(state, row, *, numerical=False):
     a, b = device(n)
     key = i+10000*(1+trial.SYSTEMS.index(name))
     rng = np.random.default_rng([20261214, key])
-    assert rng.permutation(n).tolist() == sum(row["groups"], [])
+    # Consume this draw even when Python removes assertions.
+    permutation = rng.permutation(n).tolist()
+    if permutation != sum(row["groups"], []):
+        raise ValueError(f"{name} {i}: permutation mismatch")
     drift = float(rng.choice([.8, 1., 1.2]))
     assert drift == row["drift"]
     truth = [(g, channel(a[g], b[g], True)) for g in row["groups"]]
@@ -95,6 +98,8 @@ def replay(state, row, *, numerical=False):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Checks require assertions. Remove -O/-OO and unset PYTHONOPTIMIZE.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--numerical",action="store_true",help="Check all arm estimates, SEs and denominators in place of exact floating-point plan digests")
@@ -102,7 +107,8 @@ if __name__ == "__main__":
     parser.add_argument("--part", type=int, default=0)
     parser.add_argument("--parts", type=int, default=1)
     args = parser.parse_args()
-    assert __debug__ and 0 <= args.part < args.parts
+    if not 0 <= args.part < args.parts:
+        parser.error("require 0 <= part < parts")
     args.dest.mkdir(exist_ok=True, parents=True)
     for name in trial.SYSTEMS:
         state = trial.setup(name, args.dest)

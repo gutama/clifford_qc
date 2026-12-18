@@ -96,7 +96,7 @@ def main():
         ax.set_yscale("log")
         ax.set_ylim(.15, 10)
         ax.set_xticks(xs, xs)
-        ax.set_yticks([.2, .5, 1.6, 4, 8], [".2", ".5", "1.6", "4", "8"])
+        ax.set_yticks([.2, .5, 1.6, 4, 8], ["0.2", "0.5", "1.6", "4", "8"])
         ax.minorticks_off()
         ax.set_title(name, loc="left", fontsize=10, fontweight="bold", pad=4)
         ax.spines[["left", "bottom"]].set_color("#9da7aa")
@@ -115,7 +115,7 @@ def main():
     fig.text(.008, .49, "RMS error (mHa)", rotation=90, va="center", fontsize=10)
     fig.text(.52, .012, "Total shots (millions)", ha="center", fontsize=10)
     fig.savefig(HERE/"curves.pdf", metadata={"CreationDate": None, "ModDate": None})
-    write_table("costs.tex", costs, ["Bank", "Blocks", "Masks", "Product", "No gate", "Hits", "B", "M", "P", "N"])
+    write_table("costs.tex", costs, ["Bank", "Blocks", "Masks", "Product", "No gate", "Within 1.6", "B", "M", "P", "N"])
     interval_assets()
     write_table("contrasts.tex", contrasts, ["Bank", r"$\Delta\,\mathrm{MSE}$", r"95\% interval", "ZZ off", "Marginal only"])
 

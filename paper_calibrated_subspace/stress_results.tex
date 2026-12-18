@@ -1,0 +1,33 @@
+\newpage
+\head{10.3\quad How far does loss protection transfer?}
+We generated 200 additional \bh{} families per profile (1600--1799, S8). We compare plans at the same pilot, fitted graph, calibration and endpoint counts within each family. For these exploratory contrasts we use predicted RMSE against $E_*$ (Section~2.1) to average over the final draw. Sampled RMSE and root hits retain that draw. The original registered endpoint remains sampled RMSE.
+
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Profile & Plan & Loss shift & Predicted & Sampled & Width & Root hits\\
+\midrule
+Guadalupe & Original & $+0.279$ & 0.345 & 0.343 & 0.933 & 166\\
+& Off & $+0.251$ & 0.319 & 0.318 & 1.085 & 184\\
+& On & $+0.277$ & 0.327 & 0.327 & 0.642 & 124\\
+& Loss & $<0.001$ & 0.363 & 0.362 & 1.436 & 193\\
+& Both & $<0.001$ & 0.243 & 0.236 & 0.823 & 185\\
+\addlinespace
+Boston & Original & $+0.364$ & 0.338 & 0.340 & 0.530 & 100\\
+& Off & $+0.243$ & 0.204 & 0.205 & 0.594 & 170\\
+& On & $+0.317$ & 0.320 & 0.322 & 0.310 & 24\\
+& Loss & $<0.001$ & 0.188 & 0.188 & 0.743 & 194\\
+& Both & $<0.001$ & 0.119 & 0.121 & 0.416 & 182\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{large} Additional 16M-shot simulations.} Mean signed loss shift (absolute value where bounded), predicted and sampled RMSE, and mean full width in mHa. Hits are out of 200 for nominal 95\% covariance intervals.}\par
+
+\textbf{Accuracy and coverage.} The predicted MSE change for Both relative to Off is $-0.043$ $[-0.060,-0.027]$ on Guadalupe and $-0.027$ $[-0.034,-0.021]$ mHa$^2$ on Boston. The combined fit has the smallest RMSE on each profile under the modeled loss. Loss alone gives wider intervals with more hits. On Boston, Both covers 182/200 roots (pointwise 95\% Clopper--Pearson interval 86.2--94.6\%). Relearning the readout graph in a bootstrap raises the count to 183 (S8). These data do not support a general claim of nominal coverage.
+
+\textbf{Why Off changes the loss shift.} Sector equality leaves the ionized diagonals free. On Boston the mean ideal residual diagonal over one-loss states drops from 0.365 Ha for Original to 0.243 Ha for Off. Substitution in the noiseless ratio gives shifts of 0.364 and 0.243 mHa, close to the noisy shifts. On Guadalupe the corresponding diagonals change much less (0.280 to 0.252 Ha). The refit changes several inputs together. It need not reduce loss bias on a different bank.
+
+\textbf{Changing the error.} Tripling the probability of a single loss changes Boston predicted RMSE under Both by less than 0.001 mHa. Replacing the channel by uniform two-electron loss at the original probability raises it to 0.336 mHa. The constraints protect the modeled determinants, with no such guarantee elsewhere (S8.1).
+
+\textbf{Changing the input.} At fixed HF plans, the word-to-sector counting variance ratio falls from 7.27 on a loss-free HF input to 3.01 on an equal superposition of two determinants in the same spin sector (S8.1). This check changes the endpoint state only. It leaves correlated-state planning and preparation costs open.

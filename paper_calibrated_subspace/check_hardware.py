@@ -656,17 +656,13 @@ def verify_epoch(
         "pilot_prod_sel_mha": pilot_prod["err_sel_mha"],
     }
 
-    out["mask_sd_mha"] = mask_diagnostic(
-        bank,
-        trex_hist,
-        raw["trex_masks"],
-        cfg["shot_chunk"] // cfg["trex_masks_per_chunk"],
-        weights,
-        loc,
-        probe_info["spatial_fit"],
-        cal_info,
-        const,
-    )
+    def mask_sd(fit):
+        return mask_diagnostic(
+            bank, trex_hist, raw["trex_masks"], cfg["shot_chunk"] // cfg["trex_masks_per_chunk"],
+            weights, loc, fit, cal_info, const,
+        )
+
+    out["mask_sd_mha"] = mask_sd(probe_info["spatial_fit"])
     # 2-depth ablation + q1 coherent 1Q-probe sensitivity check (when 6-row probes exist)
     if probe_hist.shape[0] == 6:
         ablation: dict[str, dict[str, Any]] = {}
@@ -687,35 +683,19 @@ def verify_epoch(
                     median_q1=use_med_q1,
                 )
                 sfit = pi["spatial_fit"]
-                p_row = score_arm(
-                    "product",
-                    bank,
-                    end_hist,
-                    weights,
-                    const,
-                    shift,
-                    selected_energy,
-                    loc,
-                    oa_pat,
-                    oa_hist,
-                    cal_info,
-                    sfit,
-                )
-                t_row = score_arm(
-                    "trex",
-                    bank,
-                    trex_hist,
-                    weights,
-                    const,
-                    shift,
-                    selected_energy,
-                    loc,
-                    oa_pat,
-                    oa_hist,
-                    cal_info,
-                    sfit,
-                )
-                ablation[f"{tag}:{m_name}"] = {"product": p_row, "trex": t_row}
+                key = f"{tag}:{m_name}"
+                # The main table also reports learned readout under the single-depth fit.
+                arm_names = ("product", "trex")
+                if key == "measured:single":
+                    arm_names = ("product", "learned", "trex")
+                    out["single_mask_sd_mha"] = mask_sd(sfit)
+                ablation[key] = {
+                    arm: score_arm(
+                        arm, bank, trex_hist if arm == "trex" else end_hist, weights, const,
+                        shift, selected_energy, loc, oa_pat, oa_hist, cal_info, sfit,
+                    )
+                    for arm in arm_names
+                }
         out["ablation"] = ablation
     return out
 
@@ -845,6 +825,7 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
         [
             "epoch",
             "layout_mode",
+            "fit",
             "arm",
             "err_root_mha",
             "err_sel_mha",
@@ -858,16 +839,24 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
             "model_mask_sd_mha",
         ]
     )
-    for ep_name, mode, data in (
-        ("epoch1", "adjacent", ep1),
-        ("epoch2", "disjoint", ep2),
+    # Raw and no-gate scores do not depend on a gate fit. Emit each only once.
+    single = {**ep2["arms"], **ep2["ablation"]["measured:single"]}
+    baseline = ("raw", "no_gate")
+    corrected = ("product", "learned", "trex")
+    for ep_name, mode, fit_label, scores, arms, mask_sd in (
+        ("epoch1", "adjacent", "none", ep1["arms"], baseline, None),
+        ("epoch1", "adjacent", "single_depth", ep1["arms"], corrected, ep1["mask_sd_mha"]),
+        ("epoch2", "disjoint", "none", ep2["arms"], baseline, None),
+        ("epoch2", "disjoint", "single_depth", single, corrected, ep2["single_mask_sd_mha"]),
+        ("epoch2", "disjoint", "depth_one", ep2["arms"], corrected, ep2["mask_sd_mha"]),
     ):
-        for arm in ("raw", "no_gate", "product", "learned", "trex"):
-            r = data["arms"][arm]
+        for arm in arms:
+            r = scores[arm]
             w.writerow(
                 [
                     ep_name,
                     mode,
+                    fit_label,
                     arm,
                     f"{r['err_root_mha']:.6f}",
                     f"{r['err_sel_mha']:.6f}",
@@ -878,7 +867,7 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
                     int(r["covers_root_95"]),
                     int(r["covers_sel_95"]),
                     "fixed_randomizations",
-                    f"{data['mask_sd_mha']:.6f}" if arm == "trex" else "",
+                    f"{mask_sd:.6f}" if arm == "trex" else "",
                 ]
             )
 
@@ -892,9 +881,13 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
     for idx, (ep_lbl, data) in enumerate(
         (("Epoch 1 (adjacent)", ep1), ("Epoch 2 (disjoint)", ep2))
     ):
-        for j, arm in enumerate(("raw", "no_gate", "product", "trex")):
-            r = data["arms"][arm]
-            lead = ep_lbl if j == 0 else ""
+        shared = data["arms"] if idx == 0 else single
+        rows = [(ep_lbl, "raw", shared), ("", "no_gate", shared),
+                ("Single depth", "product", shared), ("", "trex", shared)]
+        if idx == 1:
+            rows.extend([("Depth one", "product", data["arms"]), ("", "trex", data["arms"])])
+        for lead, arm, fit in rows:
+            r = fit[arm]
             cov = "Yes" if r["covers_root_95"] else "No"
             rows_tex.append(
                 f"{lead} & {arm_labels[arm]} & "
@@ -1026,7 +1019,8 @@ def _assert_summary_csv_close(expected_text: str, actual_text: str, atol: float 
 
 def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """Verify archive digests, rescore both epochs, check Jacobians and committed tables."""
-    assert __debug__
+    if not __debug__:
+        raise RuntimeError("Hardware verification requires assertions")
     bundle = json.loads(gzip.decompress(ARCHIVE.read_bytes()).decode("utf-8"))
     usage = reconcile_usage(bundle)
     assert usage == dict(
@@ -1076,6 +1070,8 @@ def check(write: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Checks require assertions. Remove -O/-OO and unset PYTHONOPTIMIZE.")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assemble", type=Path, help="Work directory containing live run folders")
     ap.add_argument("--write", action="store_true", help="Write summary CSV and TeX fragments")
@@ -1088,5 +1084,8 @@ if __name__ == "__main__":
         f"Verified ibm_kingston archive: Epoch 1 (adjacent, {e1['total_shots']:,} shots) "
         f"prod={e1['arms']['product']['err_root_mha']:+.3f}, trex={e1['arms']['trex']['err_root_mha']:+.3f} mHa | "
         f"Epoch 2 (disjoint, {e2['total_shots']:,} shots) "
-        f"prod={e2['arms']['product']['err_root_mha']:+.3f}, trex={e2['arms']['trex']['err_root_mha']:+.3f} mHa."
+        f"single depth prod={e2['ablation']['measured:single']['product']['err_root_mha']:+.3f}, "
+        f"trex={e2['ablation']['measured:single']['trex']['err_root_mha']:+.3f} mHa | "
+        f"depth one prod={e2['arms']['product']['err_root_mha']:+.3f}, "
+        f"trex={e2['arms']['trex']['err_root_mha']:+.3f} mHa."
     )

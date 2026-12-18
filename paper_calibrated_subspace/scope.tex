@@ -1,7 +1,7 @@
 \newpage
 \head{10\quad Interpretation and reproducibility}
 \smallhead{What the Hartree--Fock reference leaves untested}
-Every simulated molecular measurement starts from the same intended determinant $|F\rangle=|1^{N_{\rm e}}0^{n-N_{\rm e}}\rangle$ for its bank. The setting uses local Clifford gates and at most one layer of disjoint CZ gates. The trial superposition enters through classical operator coefficients (S4). Its preparation cost and noise are absent. Ideal reference expectations are classically elementary here. Three consequences limit transfer to a correlated reference.
+Each primary benchmark starts from the same intended determinant $|F\rangle=|1^{N_{\rm e}}0^{n-N_{\rm e}}\rangle$ for its bank. The setting uses local Clifford gates and at most one layer of disjoint CZ gates. The trial superposition enters through classical operator coefficients (S4). Its preparation cost and noise are absent. Ideal reference expectations are classically elementary here. Section~10.3 changes only the endpoint input. Three limits remain.
 
 \textbf{Loss support.} Removing one occupied electron gives just $N_{\rm e}$ possible bit strings. A correlated state can have support after loss on as many as $\binom{n}{N_{\rm e}-1}$ determinants of the $n$ spin orbitals, exponential at fixed filling. Even that many diagonal constraints would miss coherences. One alternative for a pure reference and known annihilation channels is to restrict both operators to zero on the span of the loss images $a_j|\psi_0\rangle$. Its dimension is at most $n$, but finding the images and realizing all block constraints in the available readers may be difficult. Symmetry verification~\cite{symmetry,mcardle} would remove every parity-odd leaked component for any reference, but it needs the fermion parity among the readable parities. In the recorded \bh{} circuits that parity is readable in only 2 of 32 settings, which hold 75 of 669 readers, so this route would need new circuits.
 
@@ -21,7 +21,8 @@ Families & Role & Simulation order\\
 500--539 & Rescaled and refitted allocation (S5) & Validation$^{b}$\\
 900--939 & Fresh \bh{} loss test (Section 7.1) & Registered$^{a}$\\
 1200--1239 & Fresh eight-qubit reweighting (S6, Section~10.2) & Registered\\
+1600--1799 & \bh{} stress tests on both profiles (S8) & Registered order\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{\tabno{families} Family cohorts.} Registered runs draw assignment before early probes, then refresh and endpoints in increasing budget order. Validation draws early probes first, then assignment and refresh, going directly to 16M. Pilots use separate streams. $^{a}$Section 7.1 redraws endpoints with a common seed per family across plans. $^{b}$S5 also replays the registered order on LiH and \bh. Section~10.2 repeats 304--382 (all four banks) and 1200--1239 (\bh) under 2026 ibm\_boston rates.}\par
+{\small\textbf{\tabno{families} Family cohorts.} The registered order draws assignment before early probes, then refresh and endpoints in increasing budget order. Validation draws early probes first, then assignment and refresh, going directly to 16M. Pilots use separate streams. $^{a}$Section 7.1 redraws endpoints with a common seed per family across plans. $^{b}$S5 also replays the registered order on LiH and \bh. Section~10.2 repeats 304--382 (all four banks) and 1200--1239 (\bh) under 2026 ibm\_boston rates.}\par

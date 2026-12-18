@@ -17,9 +17,11 @@ check the records and rebuild the generated tables, six figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
-export PYTHONPATH=.
+export PYTHONPATH="$PWD"
 python benchmarks/check_mixed_channel.py
 python paper_calibrated_subspace/check_readers.py
+# Includes review_summary.py and review_verify.py on all seven S8 CSVs.
+# Also exercises review_stress.py and review_reference.py on three keys.
 python paper_calibrated_subspace/check_diagnostics.py
 python paper_calibrated_subspace/check_followup.py
 python paper_calibrated_subspace/boston_beh2.py
@@ -151,7 +153,7 @@ From the repository root, replay the [archived records](kingston_hardware.json.g
 PYTHONPATH=. python paper_calibrated_subspace/check_hardware.py
 ```
 
-The [verifier](check_hardware.py) checks histogram hashes, circuit audits and the job ledger, then regenerates the [scores](kingston_summary.csv) in memory. It checks the probe derivatives numerically, including the median replacement and clipping in the sensitivity analysis. Use `--write` to refresh the tables. The 14 jobs account for 2,035,712 shots, 570 seconds and 9.392467 RUs including finalized smoke usage. The recorded account total of 9.488776 RUs leaves 0.096309 RUs unattributed.
+The [verifier](check_hardware.py) checks histogram hashes, circuit audits and the job ledger, then regenerates the [scores](kingston_summary.csv) in memory. The CSV identifies each row by `epoch`, `fit` and `arm`. Both epochs report `single_depth`. Epoch 2 also reports `depth_one` on the same records with unchanged planning weights. Raw and no-gate scores appear once per epoch with `fit=none`. Each TREX row uses its own fit for the model mask SD. The verifier checks the probe derivatives numerically, including the median replacement and clipping in the sensitivity analysis. Use `--write` to refresh the tables. The 14 jobs account for 2,035,712 shots, 570 seconds and 9.392467 RUs including finalized smoke usage. The recorded account total of 9.488776 RUs leaves 0.096309 RUs unattributed.
 
 The optional `--assemble DIR` command is only for rebuilding the archive from the original acquisition folders. It also reads `DIR/kingston_account.json` with the separately recorded `smoke_finalized_ru`, `smoke_finalized_seconds`, `total_consumed_ru` and `total_consumed_seconds` fields. These values are preserved in the archive's `account_usage_summary`. The runner leaves a new total blank if a receipt is missing or pending.
 
@@ -369,6 +371,52 @@ counts stay fixed when toggling endpoint loss.
   exact histogram SHA-256 digests and `1e-7` observable agreement with
   `transfer_records.json.gz`).
 
+## Additional BeH₂ checks in Sections 10.3 and S8
+
+This exploratory extension uses 200 new families per readout profile, indexed 1600–1799. Both profiles share the family keys. The primary comparison here averages over the endpoint distribution, with sampled results retained for interval counts. The historical registration remains unchanged.
+
+Under Boston rates the combined fit lowers predicted RMSE from 0.204 mHa for Off to 0.119 mHa. It covers the root 182 times, compared with 194 for loss constraints alone. The register bootstrap refits the graph and gives 183 hits at fixed weights. Replacing uniform single-electron loss by two-electron loss at the same probability raises the combined fit's predicted RMSE to 0.336 mHa.
+
+### Reproduction
+
+Start in the repository root on this revision. The runs used Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Run with assertions enabled. The S8 commands reject `-O`, `-OO` and nonzero `PYTHONOPTIMIZE` before opening any output files. Keep the profiles in separate Python processes. No IBM credentials are needed. The commands regenerate the CSVs in a temporary directory.
+
+~~~bash
+set -e
+export PYTHONPATH="$PWD"
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+paper="$PWD/paper_calibrated_subspace"
+work=$(mktemp -d)
+cd "$work"
+for part in 0 1 2 3; do
+    python "$paper/review_stress.py" boston "$part" 4
+done
+for part in 0 1; do
+    python "$paper/review_stress.py" guadalupe "$part" 2
+done
+python "$paper/review_reference.py"
+for file in boston_beh2.json.gz transfer_budgets.csv; do
+    cp "$paper/$file" .
+done
+python "$paper/review_summary.py"
+python "$paper/review_verify.py"
+~~~
+
+To check the saved CSVs directly from inside the paper directory, run
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH=..
+python review_summary.py
+python review_verify.py
+~~~
+
+The mixed-channel CI gate calls both checks through `check_diagnostics.py`. The summary indexes the Boston cohorts by name and the gate checks the paired changes and intervals against the family ranges in `transfer.tex`. The verifier replays keys 1600, 1601 and 1799 on both profiles and the correlated reference, compares the Boston results with a second in-process five-arm calculation and checks the bootstrap dual against explicit score tables. The two calculations share replay inputs and scoring routines, so agreement checks reproducibility and cannot rule out shared errors. Cross-platform comparisons to saved floating-point observables allow absolute error up to 1e-7 with zero relative tolerance. Identifiers are exact. The in-process checks retain their tighter tolerances.
+
+The graph bootstrap holds each plan's weights and refresh data fixed. The coherence check enumerates all 295 Pauli words and compares phase zero and phase π with the corresponding incoherent mixtures on family 1600. The fixed pair has no ideal cross term at any phase. The vacuum provides a coupled positive control.
+
+The data columns ending in _mse integrate the noisy endpoint distribution to first order for the ratio. Columns ending in _shift toggle the specified endpoint input relative to a clean HF input. Energies use mHa, squared errors use mHa², and the raw residual diagonal rd uses Ha. The graph_half and half columns are half-widths, and plus and minus give the respective lower and upper extensions for the ideal single-loss bound. In review_reference.csv, word and sector are counting variances in mHa². The correlated-input test leaves the original HF plans fixed.
+
 ## Pinned analysis digests (SHA-256)
 
 These SHA-256 digests pin the primary analysis archives and offline
@@ -383,7 +431,20 @@ release tag):
 | `endpoint_checks.json.gz` | `d7368056ba9dd9a215c44fc76c8dd340eaea64bf924445e60cfe056663fd8134` |
 | `cancellation.csv.gz` | `ae63e7e6565547beae219f31771018dd9080c10d0070cdacccd4f9d9e8236175` |
 | `boston_beh2.py` | `5ce3b9c9f596885055844dad1368fbe1b7303e2260785734baa77fe41cbc731e` |
-| `check_hardware.py` | `eefd53d40fcacf6ee12e798e2c1010ba8dca7f99c1f7c8762f630cc9918a3920` |
+| `check_hardware.py` | `1a35dc30e61e3cf357637962e3f8cecbff30a95939039a6522cd2aa649de1dc0` |
 | `check_readers.py` | `10e08254caaa0c61c412ba076d512a76fa874ca006258f543282d2e15461a40a` |
 | `check_followup.py` | `8d46fb4efced428fb0b6af5b90437c1e62afe554f66d969f4d1280b61411b649` |
-| `check_diagnostics.py` | `7dd587a6e582359e048ac7e4569a209eaec480229ee5799a9728028edc4fdcbc` |
+| `check_diagnostics.py` | `f622bd9fefc5d2483a0995b2571ef38b82e39878b6a816747b7b0576e02ae9d0` |
+| `review_stress.py` | `bfd124cfc994729590c89a678b812618c223e9a01adf80b1a0a1e5f9b0227481` |
+| `review_reference.py` | `ea5b92e6b2d4c4b581f6cc8e03319f87a30f464c5fbd893ea57ad0aea0f0d6c2` |
+| `review_summary.py` | `b29fdde474cc537b46d483bfdcd746396528231966df4a123fb0005bb4142f01` |
+| `review_verify.py` | `06f4c585f37c2414527cfcdb74971bb6e0ec937381557bbb3f44e89975df5fc3` |
+| `review_boston_0.csv` | `c36fccf1076fddf624b041888a2f87797fd2a83f35256121a95acf36705c4c6b` |
+| `review_boston_1.csv` | `1bb1f740a173e86c8d3144babc2c0014c5a3f8e9e2b15f4af1cadcd9b126c2b5` |
+| `review_boston_2.csv` | `04c66480f945995b5cddf0e7ce68c6efc63754d1a0959d48a02daf7c0f39f9ff` |
+| `review_boston_3.csv` | `14bc832c6013b5b7a0c1de06f3fcf36ee1f22fd43d058916bde2c8f7ccd5934c` |
+| `review_guadalupe_0.csv` | `619456b670895f23faed824c4536db814a714b812777f8300ee12eb877e4646b` |
+| `review_guadalupe_1.csv` | `6a402ef7451764c80088bb6ddefac7e225b83e3dfa3785f3e1e7ae32894c67d9` |
+| `review_reference.csv` | `010683dc990f5bb46a46fb84e206aeef6daf83332d52732728c249950291a917` |
+| `replay.py` | `6e5ce514a9f0a393aee8ce96953dda749bf0b00f340efc080f18c8d8c5d9bd05` |
+| `kingston_summary.csv` | `47dd930e07e7c0b9a23247bc4859f4824983f0a71f16d900b3f2c1dbec9896ae` |

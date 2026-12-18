@@ -1,0 +1,63 @@
+\newpage
+\head{S8\quad Analysis status and additional checks}
+The protocol in the repository (commit d5a6f9e, 14 December 2026) predates the registered simulation producer. Registration here means a versioned research plan. It does not imply external registration or a prospective hardware protocol. Reusing its random draw order does not make an analysis prospective.
+
+\begin{center}\small
+\begin{tabular}{@{}p{3.45cm}p{11.6cm}@{}}
+\toprule
+Status & Comparisons\\
+\midrule
+Planned & Guadalupe four-bank budget sweep, threshold crossings, signed errors, paired controls, shot-only and split conformal intervals on 304--382.\\
+Exploratory & Fixed-graph calibration covariance, sector ablation, loss and allocation contrasts, refitted weights, Boston transfer, all new families and both Kingston runs.\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{status} Scope of the protocol.} The original plan specifies the split into 39 calibration and 40 evaluation families. All confidence intervals here are pointwise.}\par
+
+\textbf{Additional families.} We used the registered draw order with new family keys, matching indices across profiles. Under Boston we applied the capped channel of Section~10.2. We used one joint set of 10,000 bootstrap resamples of the 200 indices (NumPy seed 20261218) and percentile limits. Each comparison keeps all plans of a family together. The two profiles share keys and are analyzed separately.
+
+\textbf{Pilot size.} We redrew the two-stage pilot at 1.18M using the same calibration and pilot stream keys as at 3.92M. We compare the mean squared selection error $[E(v)-E_*]^2$ without reallocating endpoint shots. The inverse-square model predicts a ratio of $(3.92/1.18)^2=11.04$. The observed ratios are 12.88 $[9.87,16.78]$ on Guadalupe and 11.87 $[9.39,15.00]$ on Boston. Both intervals contain the prediction. Two sizes cannot establish the exponent or the optimum.
+
+\textbf{Graph uncertainty.} On each Boston family we resampled 1,250 assignment outcomes within each of the 256 input strata independently, using their empirical frequencies. Each of 200 bootstrap registers per family refits the edges, block columns and assignment-dependent gate correction at each plan's fixed weights and observed refresh and endpoint counts. We replace the assignment term in the ratio variance by the bootstrap variance, retaining the shot and refresh terms. The assignment term enters once. Mean width under Both goes from 0.416 to 0.429 mHa. Hits change from 8 to 9 among ten incomplete graphs and remain 174 among 190 exact graphs. Original remains at 100 overall. This conditional bootstrap cannot recover unseen outcomes or account for all selection effects.
+
+\textbf{A bias allowance.} Let $R_j,D_j$ denote the ideal fitted operator diagonals for a single loss at site $j$, and $D_F$ the clean denominator. At loss probability $p=0.001$ the single-site ratio shifts are
+\[
+ b_j=\frac{p[R_j-(E(v)-s)D_j]}{(1-p)D_F+pD_j}.
+\]
+With positive denominators, any mixture over these sites has a shift between their extrema. Extend the lower interval endpoint down by $\max(0,\max_j b_j)$ and the upper endpoint up by $\max(0,-\min_j b_j)$. For Boston Original this raises hits from 100 to 195 and mean width from 0.530 to 1.021 mHa. Under Both the correction vanishes. This diagnostic uses the known HF target and the assumed loss support. It does not bound graph error, selection or coherent leakage.
+
+\newpage
+\head{S8.1\quad Misspecified leakage and correlated inputs}
+\textbf{Conditions.} We keep the ordinary pilot, register, refresh, direction, weighted scores and counts for each family of Table~\ref{tab:large}. We change only the ideal endpoint input before applying the same gate, spectator and readout channels. All entries integrate endpoint probabilities and propagate the counting covariance through the ratio. They measure transfer of an existing plan. We do not retrain the plans on the modified inputs.
+
+\begin{center}\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Profile & Plan & Single & Triple rate & Two losses & Fixed pair & Coherent\\
+\midrule
+Guadalupe & Off & 0.319 & 0.723 & 0.590 & 0.550 & 0.550\\
+& Loss & 0.363 & 0.364 & 0.441 & 0.410 & 0.409\\
+& Both & 0.243 & 0.243 & 0.380 & 0.382 & 0.382\\
+\addlinespace
+Boston & Off & 0.204 & 0.639 & 0.516 & 0.415 & 0.415\\
+& Loss & 0.188 & 0.188 & 0.323 & 0.264 & 0.264\\
+& Both & 0.119 & 0.119 & 0.336 & 0.323 & 0.323\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\tabno{mismatch} Predicted root RMSE (mHa).} Single and triple use uniform single-electron loss at probabilities 0.001 and 0.003. The last three columns have leaked population 0.001.}\par
+
+\textbf{Leakage support.} Two losses means a uniform mixture over the six unordered pairs of occupied orbitals. Fixed pair removes the first two occupied electrons, giving $|L\rangle=|00110000\rangle$. The coherent stress uses $\sqrt{1-p}|F\rangle+\sqrt p|L\rangle$, a formal qubit preparation error across number sectors. The fixed-pair mixture has the same populations.
+
+\textbf{Which coherences can the bank detect?} No word among the 295 has the $X/Y$ flip mask connecting $|F\rangle$ to $|L\rangle$. Thus $\langle F|W_\ell|L\rangle=0$ for every word and the ideal means agree with the mixture at every relative phase. Readout mixing and counting covariance can still distinguish their noisy statistics. Table~\ref{tab:mismatch} does not test an ideal $\sqrt p$ cross term.
+
+As a positive control, 37 words connect $|F\rangle$ to the vacuum. At $p=0.001$ on Boston family 1600 with Original weights, the ideal ratio shifts by $+0.161$ and $-0.161$ mHa relative to the corresponding mixture at phases $0$ and $\pi$, respectively. This single-plan check demonstrates phase sensitivity, not a model for physical electron loss.
+
+Under Boston rates the mean signed loss shift under Both is $-0.00057$ mHa at triple rate and $+0.264$ mHa for uniform two-electron loss. The latter gives a predicted MSE difference (Both minus Loss) of $+0.009$ $[-0.004,0.021]$ mHa$^2$. The ordering is unresolved. For the coherent test the difference is $+0.035$ $[0.017,0.053]$ mHa$^2$. The fixed-pair control shows that a change of support alone can produce this deterioration.
+
+\textbf{A correlated endpoint in the target sector.} On Guadalupe we also take
+\[
+ |\psi(q)\rangle=\sqrt{1-q}\,|11110000\rangle+\sqrt q\,|00111100\rangle.
+\]
+Each determinant has two spin-up and two spin-down electrons. We remove endpoint loss in all three cases. We propagate both amplitudes through each Clifford before taking squared moduli. We compare the two HF-trained policies from Section~2.1, retaining each policy's own allocation. We checked ideal numerator and denominator agreement to $10^{-8}$ on every input. For $q=0,0.2,0.5$ the ratios of mean counting variances are 7.27 $[7.21,7.33]$, 3.52 $[3.51,3.52]$ and 3.01 $[3.00,3.01]$. The target changes with the input. These are variance comparisons, not claims about solving for a new ground state.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import gzip
 import json
 from unittest.mock import Mock
@@ -12,7 +13,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from examples import beh2_ibm_hardware as runner
-from paper_calibrated_subspace.check_hardware import ARCHIVE, check
+from paper_calibrated_subspace.check_hardware import ARCHIVE, SUMMARY, check
 
 
 def test_kingston_hardware_archive_and_tables():
@@ -34,6 +35,28 @@ def test_kingston_hardware_archive_and_tables():
     corrected = ep2["ablation"]["q1_median:eff1"]
     assert corrected["product"]["total_se_mha"] == pytest.approx(0.304714, abs=1e-6)
     assert corrected["trex"]["total_se_mha"] == pytest.approx(0.326170, abs=1e-6)
+
+
+def test_kingston_summary_distinguishes_fixed_plan_gate_fits():
+    with SUMMARY.open() as f:
+        rows = list(csv.DictReader(f))
+    scores = {(r["epoch"], r["fit"], r["arm"]): r for r in rows}
+    assert len(scores) == len(rows) == 13
+    for epoch in ("epoch1", "epoch2"):
+        for arm in ("raw", "no_gate"):
+            assert (epoch, "none", arm) in scores
+    for epoch, fit, product, trex, mask_sd in (
+        ("epoch1", "single_depth", 5.969067, 3.324935, 0.466940),
+        ("epoch2", "single_depth", 0.962070, 1.207942, 0.283200),
+        ("epoch2", "depth_one", -0.405349, -0.165366, 0.283331),
+    ):
+        for arm in ("product", "learned", "trex"):
+            row = scores[epoch, fit, arm]
+            expected = trex if arm == "trex" else product
+            assert float(row["err_root_mha"]) == pytest.approx(expected, abs=1.1e-6)
+        assert float(scores[epoch, fit, "trex"]["model_mask_sd_mha"]) == pytest.approx(
+            mask_sd, abs=1.1e-6
+        )
 
 
 def test_mask_draw_is_the_sampling_unit():
