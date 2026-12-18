@@ -1,31 +1,32 @@
 \newpage
 \head{S7\quad Kingston acquisition and uncertainty}
-On 17 December 2026 we used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
+We used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
 
-\begin{center}\footnotesize
-\setlength{\tabcolsep}{3.0pt}
-\begin{tabular}{lrrl}
+\begin{center}\small
+\setlength{\tabcolsep}{9pt}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Run & Shots & RU & IBM Quantum job IDs\\
+Stage & Epoch 1 (adjacent) & Epoch 2 (disjoint)\\
 \midrule
-Smoke check & 12,288 & 0.089 & {\scriptsize\texttt{dchm90cs3rfc73b8bflg}}\\
-Epoch 1 (untwirled) & 32,768 & 0.180 & {\scriptsize\texttt{dchmbv9kg2os73eibp30}}\\
-Epoch 1 (adjacent) & 1,081,344 & 4.935 & {\scriptsize\texttt{dchmbk1kg2os73eiboo0}, \texttt{dchmi74s3rfc73b8bt3g}, \texttt{dchmc3ks3rfc73b8bjs0},}\\
- & & & {\scriptsize\texttt{dchmide3bgfs73dmcd2g}, \texttt{dchmjd4s3rfc73b8bua0}, \texttt{dchmjd9kg2os73eic3dg}}\\
-Epoch 2 (disjoint) & 909,312 & 4.188 & {\scriptsize\texttt{dchmvisf4m3s73cc5jd0}, \texttt{dchmvsss3rfc73b8cf7g}, \texttt{dchn06kf4m3s73cc5kfg},}\\
- & & & {\scriptsize\texttt{dchn0gpkg2os73eickvg}, \texttt{dchn1hhkg2os73eicm4g}, \texttt{dchn1hss3rfc73b8ch70}}\\
+Readout calibration & 131,072 & 98,304\\
+Gate probes & 32,768 & 49,152\\
+Pilot & 131,072 & 98,304\\
+Unmasked endpoint & 393,216 & 331,776\\
+TREX endpoint & 393,216 & 331,776\\
+\midrule
+Total & 1,081,344 & 909,312\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\textbf{\tabno{jobs} Usage for 14 jobs.} The 2,035,712 shots include the smoke test and initial untwirled probes. The stage records with the finalized smoke value give 9.392467 RU and 570 seconds. The archived account total is 9.488776 RU. We leave the 0.096309 RU difference unattributed. Rows are rounded individually.}\par
+{\small\textbf{\tabno{kingstonshots} Shots by stage and epoch.} A preliminary circuit check used 12,288 shots and separate untwirled probes used 32,768. Including both checks, the experiment used 2,035,712 shots.}\par
 
-\textbf{Epoch 1.} The layout in logical order was $[91,98,111,110,109,118,129,128]$. The assignment array and pilot each used 4,096 shots per row. We probed even targets at depth 64. Untwirled contrasts were $[0.051,-0.056,-0.455,0.771]$ and randomized contrasts were $[0.718,0.769,0.520,0.760]$. The change is consistent with a coherent error but does not identify its source. The pilot began at 04:33 UTC and the unmasked endpoint at 04:46 after resuming from checkpoints. Each endpoint used 393,216 shots.
+\textbf{Epoch 1.} The layout in logical order was $[91,98,111,110,109,118,129,128]$. The assignment array and pilot each used 4,096 shots per row. We probed even targets at depth 64. Untwirled contrasts were $[0.051,-0.056,-0.455,0.771]$ and randomized contrasts were $[0.718,0.769,0.520,0.760]$. The change is consistent with a coherent error but does not identify its source. We resumed from checkpoints after a pause. The unmasked endpoint began about 13 minutes after the pilot ended. Each endpoint used 393,216 shots.
 
 For the unrotated HF setting the frequency of a one on physical site 110 was 0.9910 in the pilot and 0.9841 in the endpoint, compared with 0.9908 in calibration for intended ones. Applying the same readout-only endpoint weights to pilot and endpoint changed the error relative to $E(v)$ from $+5.525$ to $+7.310$ mHa. This diagnostic is sensitive to changes in preparation as well as readout. The pilot also influenced the fitted weights.
 
 \textbf{Epoch 2.} The layout $[148,149,44,45,49,50,91,98]$ had no coupling edges between pairs. Both assignment and pilot used 3,072 shots per row. Each endpoint used 331,776 shots. The same pilot-to-endpoint diagnostic changed by $+0.140$ mHa. We probed odd targets at depths 2 and 64 to match the orientation of the 36 CZ gates across the bank.
 
-\textbf{Replay.} Both epochs ran from an uncommitted runner on top of commit 08417a9, and the archive stores no hash of it. The committed runner was revised afterwards and now records its own SHA-256. Every reported number comes from the offline verifier, not the runner. Run \texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}. The verifier checks the archived epoch histogram digests, recorded circuit audits, counts and job ledger, then reconstructs the fixed-sector estimates and tables offline. The archive retains setting totals and mask identities. It lacks individual mask histograms.
+\textbf{Replay.} Both epochs ran from an uncommitted runner on top of commit 08417a9, and the archive stores no hash of it. The committed runner was revised afterwards and now records its own SHA-256. Every reported number comes from the offline verifier, not the runner. Run \texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}. The verifier checks histogram digests, circuit audits and shot counts before reconstructing the fixed-sector estimates and tables offline. The archive retains setting totals and mask identities. It lacks individual mask histograms.
 
 \newpage
 \head{S7.1\quad Probe fits and shared randomizations}
