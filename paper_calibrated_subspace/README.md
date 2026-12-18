@@ -17,9 +17,11 @@ check the records and rebuild the generated tables, six figures and paper.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
-export PYTHONPATH=.
+export PYTHONPATH="$PWD"
 python benchmarks/check_mixed_channel.py
 python paper_calibrated_subspace/check_readers.py
+# Includes review_summary.py and review_verify.py on all seven S8 CSVs.
+# Also exercises review_stress.py and review_reference.py on three keys.
 python paper_calibrated_subspace/check_diagnostics.py
 python paper_calibrated_subspace/check_followup.py
 python paper_calibrated_subspace/boston_beh2.py
@@ -377,7 +379,7 @@ Under Boston rates the combined fit lowers predicted RMSE from 0.204 mHa for Off
 
 ### Reproduction
 
-Use the source tree at c047929616e51ed603bec137f45bcecd170a86b9 with this supplement overlaid. The following commands start in the repository root. The runs used Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Keep the profiles in separate Python processes. No IBM credentials are needed. The commands regenerate the CSVs in a temporary directory.
+Start in the repository root on this revision. The runs used Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Keep the profiles in separate Python processes. No IBM credentials are needed. The commands regenerate the CSVs in a temporary directory.
 
 ~~~bash
 set -e
@@ -400,7 +402,18 @@ python "$paper/review_summary.py"
 python "$paper/review_verify.py"
 ~~~
 
-To check the saved CSVs without regenerating them, run the last two commands from the paper directory with the same environment. The verifier replays three Boston keys against the original five-arm code and checks the dual calculation against explicit score tables. The graph check uses a conditional bootstrap of the assignment register. It leaves pilot weights and refresh data fixed.
+To check the saved CSVs directly from inside the paper directory, run
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH=..
+python review_summary.py
+python review_verify.py
+~~~
+
+The mixed-channel CI gate calls both checks through `check_diagnostics.py`. The summary indexes the Boston cohorts by name and the gate checks the paired changes and intervals against the family ranges in `transfer.tex`. The verifier replays keys 1600, 1601 and 1799 on both profiles and the correlated reference, compares Boston with the independent five-arm calculation and checks the bootstrap dual against explicit score tables. Cross-platform comparisons to saved floating-point observables allow absolute error up to 1e-7 with zero relative tolerance. Identifiers are exact. The in-process checks retain their tighter tolerances.
+
+The graph bootstrap holds each plan's weights and refresh data fixed. The coherence check enumerates all 295 Pauli words and compares phase zero and phase π with the corresponding incoherent mixtures on family 1600. The fixed pair has no ideal cross term at any phase. The vacuum provides a coupled positive control.
 
 The data columns ending in _mse integrate the noisy endpoint distribution to first order for the ratio. Columns ending in _shift toggle the specified endpoint input relative to a clean HF input. Energies use mHa, squared errors use mHa², and the raw residual diagonal rd uses Ha. The graph_half and half columns are half-widths, and plus and minus give the respective lower and upper extensions for the ideal single-loss bound. In review_reference.csv, word and sector are counting variances in mHa². The correlated-input test leaves the original HF plans fixed.
 
@@ -421,4 +434,15 @@ release tag):
 | `check_hardware.py` | `d0de2eaf129abcd547bba24c66ac3e421854429cf560ec4f2a30486161d8b4c6` |
 | `check_readers.py` | `10e08254caaa0c61c412ba076d512a76fa874ca006258f543282d2e15461a40a` |
 | `check_followup.py` | `8d46fb4efced428fb0b6af5b90437c1e62afe554f66d969f4d1280b61411b649` |
-| `check_diagnostics.py` | `7dd587a6e582359e048ac7e4569a209eaec480229ee5799a9728028edc4fdcbc` |
+| `check_diagnostics.py` | `de0bd0811759e66dda6395a94eb36c9c6c09e50976346b99458156fa7d49b25e` |
+| `review_stress.py` | `e804a38ff464bd3aec80d6aa9dc7f32090705f16e6ea5e990d58406e9c488c0d` |
+| `review_reference.py` | `ecfb8dcc03518ea0a9d99312ba5aafb7b5fda05017839309f565d70518985cde` |
+| `review_summary.py` | `04b83084f65442b63b7b8e97efeb949e76e273ca648d5bd6d6093833d76989cc` |
+| `review_verify.py` | `ffbedf1942d914c5f9692dda931796126eca30437b5627c7a28ea8c6f468970e` |
+| `review_boston_0.csv` | `c36fccf1076fddf624b041888a2f87797fd2a83f35256121a95acf36705c4c6b` |
+| `review_boston_1.csv` | `1bb1f740a173e86c8d3144babc2c0014c5a3f8e9e2b15f4af1cadcd9b126c2b5` |
+| `review_boston_2.csv` | `04c66480f945995b5cddf0e7ce68c6efc63754d1a0959d48a02daf7c0f39f9ff` |
+| `review_boston_3.csv` | `14bc832c6013b5b7a0c1de06f3fcf36ee1f22fd43d058916bde2c8f7ccd5934c` |
+| `review_guadalupe_0.csv` | `619456b670895f23faed824c4536db814a714b812777f8300ee12eb877e4646b` |
+| `review_guadalupe_1.csv` | `6a402ef7451764c80088bb6ddefac7e225b83e3dfa3785f3e1e7ae32894c67d9` |
+| `review_reference.csv` | `010683dc990f5bb46a46fb84e206aeef6daf83332d52732728c249950291a917` |

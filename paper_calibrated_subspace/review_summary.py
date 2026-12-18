@@ -22,10 +22,24 @@ def ci(x):
     return binomtest(int(x.sum()), len(x)).proportion_ci()
 
 
-def report():
+def sampled_contrasts(cohorts):
+    """Use manuscript order regardless of JSON serialization order."""
+    for name, start in (("heldout", 343), ("fresh", 1200)):
+        cohort = cohorts[name]
+        keys = [f"beh2_{j}" for j in range(start, start + 40)]
+        assert set(cohort) == set(keys)
+        sample = np.array(
+            [cohort[k]["both"]["draw"] ** 2 - cohort[k]["off"]["draw"] ** 2 for k in keys]
+        )
+        rs = np.random.default_rng(17).integers(40, size=(10000, 40))
+        lo, hi = interval(sample[rs].mean(1))
+        yield name, start, sample.mean(), lo, hi
+
+
+def report(directory=Path(".")):
     rng = np.random.default_rng(20261218)
     ids = rng.integers(200, size=(10000, 200))
-    ref = read("review_reference.csv")
+    ref = read(directory / "review_reference.csv")
     assert len(ref) == 600
     for p in (0, 0.2, 0.5):
         a = ref[ref["p"] == p]
@@ -38,7 +52,7 @@ def report():
             interval(a["word"][ids].mean(1) / a["sector"][ids].mean(1)),
         )
     for profile in ("guadalupe", "boston"):
-        x = np.hstack([read(f) for f in sorted(Path(".").glob("review_" + profile + "_*.csv"))])
+        x = np.hstack([read(f) for f in sorted(directory.glob("review_" + profile + "_*.csv"))])
         assert len(x) == 1000
         fits = {}
         for arm in ["original", "off", "on", "loss", "both"]:
@@ -96,8 +110,8 @@ def report():
         ]:
             diff = fits["both"][key] - fits[y][key]
             print(key, "both minus", y, diff.mean(), interval(diff[ids].mean(1)))
-        u = a["small"] ** 2
-        v = a["selection"] ** 2
+        u = fits["original"]["small"] ** 2
+        v = fits["original"]["selection"] ** 2
         print(
             "selection",
             u.mean(),
@@ -105,16 +119,18 @@ def report():
             u.mean() / v.mean(),
             interval(u[ids].mean(1) / v[ids].mean(1)),
         )
-    bundle = json.load(gzip.open("boston_beh2.json.gz"))
-    for cohort in bundle["cohorts"].values():
-        sample = np.array(
-            [row["both"]["draw"] ** 2 - row["off"]["draw"] ** 2 for row in cohort.values()]
+    with gzip.open(directory / "boston_beh2.json.gz") as f:
+        contrasts = list(sampled_contrasts(json.load(f)["cohorts"]))
+    for name, first, delta, lo, hi in contrasts:
+        print(
+            f"{name} ({first}-{first + 39}) Both minus Off sampled MSE: "
+            f"{delta:.6f} [{lo:.6f}, {hi:.6f}] mHa^2"
         )
-        rs = np.random.default_rng(17).integers(40, size=(10000, 40))
-        print("both minus off sampled", sample.mean(), interval(sample[rs].mean(1)))
-    for row in csv.DictReader(open("transfer_budgets.csv")):
-        if row["budget_M"] == "16":
-            print("TREX", row["profile"], row["bank"], row["trex_cov_hits"])
+    with (directory / "transfer_budgets.csv").open() as f:
+        for row in csv.DictReader(f):
+            if row["budget_M"] == "16":
+                print("TREX", row["profile"], row["bank"], row["trex_cov_hits"])
+    return contrasts
 
 
 if __name__ == "__main__":

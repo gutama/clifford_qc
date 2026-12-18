@@ -11,14 +11,14 @@ from paper_calibrated_subspace.oracle import law, setup_family
 from paper_calibrated_subspace.replay import replay
 
 
-def run():
+def run(keys=range(1600, 1800)):
     state = t.setup("beh2", Path("."))
     bank, a, gates, loc, masks, _, _ = state
     assert 60 in t.blocks(8)[0]
     x, y = [np.array([amplitudes(g, i) for g in gates]) for i in (240, 60)]
     probs = [abs(np.sqrt(1 - p) * x + np.sqrt(p) * y) ** 2 for p in (0, 0.2, 0.5)]
     np.testing.assert_allclose(probs[0], bank.probs, atol=1e-12)
-    for j in range(1600, 1800):
+    for j in keys:
         row = t.trial(state, "beh2", j)
         data = replay(state, row)
         truth, rates, _, cal, early, inputs, (v, s), _ = setup_family(state, row, data)

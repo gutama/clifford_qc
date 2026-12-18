@@ -91,6 +91,14 @@ if __name__ == "__main__":
     from paper_calibrated_subspace import check_hardware, boston_beh2
     check_hardware.check()
     boston_beh2.check()
+    from paper_calibrated_subspace import review_summary, review_verify
+    here = Path(__file__).resolve().parent
+    transfer = (here / "transfer.tex").read_text()
+    for name, first, change, low, high in review_summary.report(here):
+        label = f"{first}--{first + 39}"
+        expected = f"{label} (${change:.3f}$ $[{low:.3f},{high:.3f}]$)"
+        assert expected in transfer, f"{name} sampled MSE mismatch: {expected}"
+    review_verify.check(here)
     print(
         "Checked post hoc study, full covariance, input array, mask law, coverage tables, "
         "Boston BeH2 four-fit archive and IBM Kingston hardware archive."
