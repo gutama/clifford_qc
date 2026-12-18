@@ -892,9 +892,13 @@ def render_outputs(ep1: dict[str, Any], ep2: dict[str, Any]) -> tuple[str, str, 
     for idx, (ep_lbl, data) in enumerate(
         (("Epoch 1 (adjacent)", ep1), ("Epoch 2 (disjoint)", ep2))
     ):
-        for j, arm in enumerate(("raw", "no_gate", "product", "trex")):
-            r = data["arms"][arm]
-            lead = ep_lbl if j == 0 else ""
+        shared = data["arms"] if idx == 0 else {**data["arms"], **ep2["ablation"]["measured:single"]}
+        rows = [(ep_lbl, "raw", shared), ("", "no_gate", shared),
+                ("Single depth", "product", shared), ("", "trex", shared)]
+        if idx == 1:
+            rows.extend([("Depth one", "product", data["arms"]), ("", "trex", data["arms"])])
+        for lead, arm, fit in rows:
+            r = fit[arm]
             cov = "Yes" if r["covers_root_95"] else "No"
             rows_tex.append(
                 f"{lead} & {arm_labels[arm]} & "

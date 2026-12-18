@@ -34,10 +34,12 @@
 and \href{mailto:dipojono@itb.ac.id}{Hermawan Kresno Dipojono}\\
 \normalfont\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
 \textbf{Abstract.}
-Shared calibration error and preparation loss can make molecular energy intervals unreliable. We study four classically selected subspaces measured on Hartree--Fock references. Redistributing Pauli coefficients within a fixed spin sector cut counting variance by factors of 3.39 to 7.37 relative to wordwise conservation. In post hoc 16-million-shot analyses with archived IBM Guadalupe readout rates, propagating shared calibration covariance raised nominal 95\% interval hits from 19 to 39 of 40 for LiH and from 10 to 32 for \bh{} (still below 95\%, exact upper bound 91\%). In fresh \bh{} simulations, penalizing calibration sensitivity alone narrowed intervals and reduced coverage from 36 to 22 of 40. Adding single-electron loss constraints brought coverage to 38 of 40 and sampled RMSE to 0.192 mHa (sampled MSE interaction $-0.069$ mHa$^2$, 95\% CI $[-0.107,-0.033]$), whereas fresh \hf{} sampled gains remained unresolved. Under 2026 IBM Boston readout rates, \bh{} coverage fell to 15/40 with all 25 misses above the root; repeating the combined fit suppressed the $+0.366$ mHa loss shift, lowered sampled RMSE to 0.140 mHa (0.135 mHa fresh) and raised hits to 36/40 (35/40 fresh). On IBM Kingston, changing only the gate correction on the same second-run \bh{} records moved the signed error from $+0.962$ to $-0.405$ mHa. The two runs differed in layout, timing and probe design.
+Reducing variance can make molecular energy intervals less reliable when bias persists. We study four operator banks whose Hartree--Fock reference makes every target classically computable. Enforcing equality within the spin sector reduced counting variance relative to preserving each Pauli coefficient. In simulations of \bh{} with IBM Boston readout rates, penalizing calibration sensitivity narrowed intervals around biased estimates. Combining the penalty with single-electron loss constraints reduced predicted root mean square error from 0.204 to 0.119 mHa relative to an unpenalized pilot refit. Nominal 95\% intervals covered the bank root in only 182 of 200 families. The constraints tolerated changes in the loss rate and left substantial bias under two-electron loss. Two exploratory IBM Kingston runs tested sensitivity to gate correction. Neither tested the loss constraints.
 
 \smallhead{1\quad What controls accuracy?}
-We target the lowest noiseless generalized eigenvalue $E_*$ of a classically preselected operator bank measured on a Hartree--Fock (HF) determinant (Section~10). Quantum subspace expansion (QSE) uses operator-generated trial vectors~\cite{qse}. In Krylov quantum subspace expansion (KQSE), time evolution of a reference state can generate the trial vectors~\cite{kqse}. Both methods are sensitive to overlap conditioning and sampling noise~\cite{conditioning,sampling}. Our molecular banks require neither a Krylov sequence nor Toeplitz structure.
+Our target $E_*$ is the lowest noiseless generalized eigenvalue of a fixed operator bank. On the Hartree--Fock (HF) determinant $|F\rangle$, every Pauli expectation is $0$ or $\pm1$. Thus all entries of the Hamiltonian and overlap and the root are known classically. This lets us measure errors and interval coverage against a known answer.
+
+Quantum subspace expansion uses operator-generated trial vectors~\cite{qse}. Krylov methods can generate vectors by time evolution~\cite{kqse}. Overlap conditioning and sampling affect both~\cite{conditioning,sampling}. In hardware studies of sample-based chemistry and Krylov diagonalization, measured strings help construct the subspace~\cite{sqd,skqd}. Here the bank is fixed before sampling.
 
 Let $H$ and $S$ be the projected Hamiltonian and overlap in a fixed bank. A pilot selects $v$ and a centering energy $s$. Fresh measurements estimate $R=v^\dagger(H-sS)v$ and $D=v^\dagger S v$. The reported energy and its error obey
 \[
@@ -49,9 +51,9 @@ Let $H$ and $S$ be the projected Hamiltonian and overlap in a fixed bank. A pilo
 \]
 The second term includes calibration, state preparation and counting errors. Its sign can mask selection error. A small variance computed from the final histograms gives little information about systematic offsets shared across settings.
 
-\textbf{Contribution.} We build on operator subspaces, shared word banks, a simulation toolkit and weighted precision planning~\cite{acase,dacase,package,weighted}. Here we allow coefficient transfers preserving the entire spin block, propagate common calibration errors through a separate endpoint, and test how those errors change coverage and the value of another shot. We make no claim of an advantage in classical basis construction.
+\textbf{Contribution.} We build on operator subspaces, shared word banks, a simulation toolkit and weighted precision planning~\cite{acase,dacase,package,weighted}. Here we allow coefficient transfers preserving the entire spin block, propagate common calibration errors through a separate endpoint, and test how those errors change coverage and the value of another shot. Section~10.3 tests where these gains fail.
 
-Each simulated family pairs methods on one graph, set of rates, drift, calibration, pilot and endpoint realization, using a classically known HF reference (Section~10). Section~9 reports the separate hardware experiment.
+The registered design is the repository protocol frozen on 14 December 2026 (commit d5a6f9e, Section~10.1). S8 separates planned and exploratory analyses. Intervals are pointwise without multiplicity adjustment.
 
 \input{pipeline.tex}
 \newpage
@@ -76,6 +78,8 @@ Here $C_g$ is joint score covariance, $n_g$ the setting allocation, and $L_g$ di
 
 \textbf{What the sector constraint permits.} Related symmetry reductions impose fermionic marginal ($N$-representability) constraints~\cite{rubin}, block-invariant symmetry shifts (BLISS)~\cite{loaiza}, or fluid fragments and Krylov operator shifts~\cite{fluid,lee}. Here $Pw=c$ is sufficient, and we may add any vector in $\ker A$ realizable on the existing compiled circuit readers without changing bases, while penalizing shared calibration sensitivities ($UU^\top$) and enforcing explicit loss diagonals. The shared plan isolates mitigation under one allocation and need not optimize each method. For sector projector $Q$, $Q\Delta OQ=0$; with an incoherent out-of-sector fraction $p$, expectations shift by at most $p\|\Delta O\|_{\rm op}$ (coherences may add cross terms; Section~7.1 treats the ratio).
 
+\textbf{Why preserve the entire block?} Matching just the HF expectation would allow us to report its known value as a constant with zero variance. Sector equality preserves the ideal numerator and denominator for every state in the block. It imposes a common operator target even when the reference changes. It does not remove noise bias or the finite-sample bias of a ratio. Section~10.3 changes the endpoint state at fixed plans.
+
 \input{constraint.tex}
 \input{readers.tex}
 \newpage
@@ -86,9 +90,9 @@ For a disjoint pair with input-independent excess double flips $\epsilon$, its j
 
 \textbf{Mixed registers.} We spread 320,000 assignment shots over all binary strings, weighting each intended input equally. Each family hides a new random permutation with two three-site chains and remaining pairs. For every edge we increase the double-flip and no-flip probabilities by $(0.0004,0.0012,0.0016,0.0020)$ for inputs $(00,01,10,11)$, respectively, subtracting the same amount from each single flip. In a triple each edge perturbation is multiplied by the third site's marginal and both are added to the product channel.
 
-The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. We benchmark neither continuous-time Markov (CTMP) mitigation through local rates~\cite{ctmp} nor matrix-free (M3) mitigation on observed strings~\cite{m3}.
+The learner examines all 28 or 45 pairwise flip covariances relative to intended bits. It joins components in descending order above 0.00052, capped at three sites, then estimates every local column by marginalization. Tensor-product dual inversion gives the score without constructing a global inverse. This uses the locality assumption of correlated quantum readout error mitigation (QREM)~\cite{clusters}. Geller and Sun use pair correlations to approximate a multiqubit response~\cite{geller}. Here pairs select blocks whose full columns we fit. We benchmark neither continuous-time Markov (CTMP) mitigation through local rates~\cite{ctmp} nor matrix-free (M3) mitigation on observed strings~\cite{m3}.
 
-\textbf{Scaling.} The main comparison uses all $2^n$ inputs. For fixed cluster size $k$, covering arrays or uniform random strings can expose every local input in $O(2^k\log n)$ settings~\cite{arrays,clusters}. With $m$ strings the probability of missing any pattern is at most $\binom nk 2^k\exp(-m/2^k)$. This counts settings. Learning each column to a given precision requires repeated samples and control of unmodeled spectator dependence.
+\textbf{Scaling.} The main comparison uses all $2^n$ inputs. For clusters of size $k$, a sufficient random design uses $O(k\,2^k\log n)$ settings at fixed failure probability~\cite{arrays,clusters}. With $m$ strings the probability of missing any pattern is at most $\binom nk 2^k\exp(-m/2^k)$. This counts settings. Learning each column to a given precision requires repeated samples and control of unmodeled spectator dependence.
 
 \textbf{Gate drift and spectators.} Initial per-location depolarization strengths are 0.001 for one-qubit gates and 0.003 for two-qubit gates, with factors 0.7 or 1.3 away from two anchor locations. The endpoint multiplies all rates by a factor chosen uniformly from $0.8$, $1.0$ and $1.2$. Repeated active contrasts of depth 128 or 64 estimate local log attenuation. A score receives the exponential of its summed attenuation along the backward-propagated Pauli support.
 
@@ -112,7 +116,7 @@ We compare the learned blocks with singleton inversion, learned blocks without a
 \begin{center}\small
 \setlength{\tabcolsep}{5pt}\input{costs.tex}
 \end{center}
-{\small\textbf{\tabno{costs}} RMS errors in mHa at 16M. Hits count learned-block errors within 1.6 mHa out of 40. B, M, P and N give the first tested cost (millions of shots) meeting the RMS threshold for blocks, masks, product and no gate correction, respectively. A dash means no crossing up to 64M. Masks have ideal $X$ gates here. With 0.1\% gate omission, tested only on \bh, they lose their advantage (S3).}\par
+{\small\textbf{\tabno{costs}} RMS errors in mHa at 16M. Within 1.6 counts learned-block errors of at most 1.6 mHa in 40 trials. B, M, P and N give the first tested cost (millions of shots) meeting the RMS threshold for blocks, masks, product and no gate correction, respectively. A dash means no crossing up to 64M. Masks have ideal $X$ gates here. With 0.1\% gate omission, tested only on \bh, they lose their advantage (S3).}\par
 
 Each budget pays 3.92M pilot shots, 320k assignment, 80k early probes and 60k per qubit for refresh. At 16M this leaves 11.08M endpoint shots on water and 11.20M on the other banks. We rescale the 16M endpoint allocation at other budgets. Even 6M allows more than one million endpoint shots. The crossings describe this policy, not an optimized allocation.
 
@@ -156,7 +160,7 @@ At each fixed bank, method and budget, split conformal prediction instead uses t
 \begin{center}\small
 \input{coverage.tex}
 \end{center}
-{\small\textbf{\tabno{coverage}} Learned-block coverage counts out of 40 and mean full widths in mHa at 16M. Each width follows its count. Cov.\ includes assignment and gate covariance. Split denotes conformal calibration. The last column gives exact pointwise 95\% binomial bounds for covariance coverage.}\par
+{\small\textbf{\tabno{coverage}} Learned-block coverage counts out of 40 and mean full widths in mHa at 16M. Each width follows its count. Cov.\ includes assignment and gate covariance. Split denotes conformal calibration. The last column gives pointwise 95\% Clopper--Pearson bounds for covariance coverage.}\par
 
 \begin{center}
 \includegraphics[width=.84\linewidth]{intervals.pdf}
@@ -196,7 +200,7 @@ At 16M on LiH, assignment variance is roughly 20 times counting variance. If the
   \frac{u}{P^2}+\frac{a}{N_{\rm end}}+\frac{c}{N_c}+\frac{h}{N_g},
   \qquad P+N_{\rm end}+N_c+N_g=15.92\mathrm{M}.
 \]
-Here $P$ is the pilot budget, $N_{\rm end}$ the endpoint count, $N_c$ assignment shots and $N_g$ gate refresh shots. Early probes cost 80k. We estimate $u$ from mean squared selection error times $P^2$ and each remaining coefficient from mean component variance times its shot count on families 304--342 at 16M. With fixed rank, well-conditioned $S$ and an isolated lowest root, $O_p(P^{-1/2})$ matrix noise gives direction error of the same order. Stationarity of the Rayleigh quotient makes the selection error quadratic, hence $O_p(P^{-1})$. Its square motivates $u/P^2$ given bounded scaled moments. Near degeneracy, rank changes or a calibration floor can invalidate this model. It omits bias and interactions. We estimate $u$ at one pilot size, 3.92M, so the $P^{-2}$ scaling is assumed rather than tested. The \bh{} allocation extrapolates it to 1.18M.
+Here $P$ is the pilot budget, $N_{\rm end}$ the endpoint count, $N_c$ assignment shots and $N_g$ gate refresh shots. Early probes cost 80k. We estimate $u$ from mean squared selection error times $P^2$ and each remaining coefficient from mean component variance times its shot count on families 304--342 at 16M. With fixed rank, well-conditioned $S$ and an isolated lowest root, $O_p(P^{-1/2})$ matrix noise gives direction error of the same order. Stationarity of the Rayleigh quotient makes the selection error quadratic, hence $O_p(P^{-1})$. Its square motivates $u/P^2$ given bounded scaled moments. Near degeneracy, rank changes or a calibration floor can invalidate this model. It omits bias and interactions. We fit $u$ at 3.92M. S8 checks the extrapolation to 1.18M on \bh{} separately.
 \begin{center}
 \includegraphics[width=.97\linewidth]{budgets.pdf}
 \end{center}
@@ -248,13 +252,14 @@ LiH & 8 & 7 & 1,411 & 213 & 0.03223 \\
 See \href{https://github.com/gutama/clifford_qc/blob/d5a6f9e2f1d9d9f6c856f4eed7d12b7ce3635974/docs/restart/MIXED_CHANNEL_PROTOCOL.md}{\texttt{docs/restart/MIXED\_CHANNEL\_PROTOCOL.md} (d5a6f9e)}, the \href{\repo/benchmarks/run_mixed_channel.py}{producer}, \record{MIXED_CHANNEL}{family archives} and \href{\repo/REPRODUCING.md}{replay instructions}. Families 304--342 calibrate intervals and 343--382 evaluate them. The covariance analysis and all follow-up comparisons are exploratory. The \href{https://github.com/gutama/clifford_qc/tree/main/paper_calibrated_subspace}{numerical supplement} holds the reader audit, paired reweighting records, the Boston \bh{} four-fit archive (\texttt{boston\_beh2.py}, \texttt{boston\_beh2.json.gz}) and the Kingston offline verifier (\texttt{check\_hardware.py} on \texttt{kingston\_hardware.json.gz}), with pinned SHA-256 digests in the supplement README. S5--S7 report the validation, coverage and hardware checks. Section 10.2's primary records are rebuilt by \href{https://github.com/gutama/clifford_qc/blob/main/benchmarks/run_recent_device.py}{\texttt{run\_recent\_device.py}} and \href{https://github.com/gutama/clifford_qc/blob/main/paper_calibrated_subspace/transfer.py}{\texttt{transfer.py}}.
 
 \input{transfer.tex}
+\input{stress_results.tex}
 \input{conclusion.tex}
 
 \newpage
-\begingroup\footnotesize\linespread{0.93}\selectfont
+\begingroup\footnotesize\linespread{0.89}\selectfont
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{\texttt{doi: #1}}}
-\begin{thebibliography}{27}
-\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+\begin{thebibliography}{30}
+\setlength{\itemsep}{-1pt}\setlength{\parsep}{0pt}
 \bibitem{qse} J. R. McClean, M. E. Kimchi-Schwartz, J. Carter and W. A. de Jong,
 Hybrid quantum-classical hierarchy for mitigation of decoherence and determination of excited states,
 \emph{Phys. Rev. A} \textbf{95}, 042308 (2017).
@@ -275,6 +280,8 @@ Sampling error analysis in quantum Krylov subspace diagonalization,
 \emph{Quantum} \textbf{8}, 1477 (2024).
 \doi{10.22331/q-2024-09-19-1477}.
 
+\bibitem{sqd} J. Robledo-Moreno et al., Chemistry beyond the scale of exact diagonalization on a quantum-centric supercomputer. \doi{10.1126/sciadv.adu9991}.
+\bibitem{skqd} E. O. Rosanowski et al., Sample-based Krylov quantum diagonalization for the Schwinger model on trapped-ion and superconducting quantum processors. \href{https://arxiv.org/abs/2510.26951}{arXiv:2510.26951}.
 \bibitem{acase} G. Utama and H. K. Dipojono, Adaptive operator-generated subspaces for effective many-body Hamiltonians, \href{https://arxiv.org/abs/2608.00560}{\mbox{arXiv:2608.00560}} (2026).
 \bibitem{dacase} G. Utama and H. K. Dipojono, DA-CASE: reusable measurements for adaptive quantum subspaces, \href{https://arxiv.org/abs/2608.08739}{\mbox{arXiv:2608.08739}} (2026).
 \bibitem{package} G. Utama and H. K. Dipojono, clifford\_qc: A Python Toolkit for Quantum Simulation, \href{https://arxiv.org/abs/2609.23059}{\mbox{arXiv:2609.23059}} (2026).
@@ -313,6 +320,7 @@ Modeling and mitigation of cross-talk effects in readout noise with applications
 \emph{Quantum} \textbf{5}, 464 (2021).
 \doi{10.22331/q-2021-06-01-464}.
 
+\bibitem{geller} M. R. Geller and M. Sun, Toward efficient correction of multiqubit measurement errors: pair correlation method. \doi{10.1088/2058-9565/abd5c9}.
 \bibitem{ctmp} S. Bravyi, S. Sheldon, A. Kandala, D. C. McKay and J. M. Gambetta,
 Mitigating measurement errors in multiqubit experiments,
 \emph{Phys. Rev. A} \textbf{103}, 042605 (2021).
@@ -362,5 +370,6 @@ Efficient quantum measurement of Pauli operators in the presence of finite sampl
 \input{sensitivity.tex}
 \input{intervals_fresh.tex}
 \input{hardware_supplement.tex}
+\input{stress_methods.tex}
 \input{glossary.tex}
 \end{document}

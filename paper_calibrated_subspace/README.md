@@ -369,6 +369,41 @@ counts stay fixed when toggling endpoint loss.
   exact histogram SHA-256 digests and `1e-7` observable agreement with
   `transfer_records.json.gz`).
 
+## Additional BeH₂ checks in Sections 10.3 and S8
+
+This exploratory extension uses 200 new families per readout profile, indexed 1600–1799. Both profiles share the family keys. The primary comparison here averages over the endpoint distribution, with sampled results retained for interval counts. The historical registration remains unchanged.
+
+Under Boston rates the combined fit lowers predicted RMSE from 0.204 mHa for Off to 0.119 mHa. It covers the root 182 times, compared with 194 for loss constraints alone. The register bootstrap refits the graph and gives 183 hits at fixed weights. Replacing uniform single-electron loss by two-electron loss at the same probability raises the combined fit's predicted RMSE to 0.336 mHa.
+
+### Reproduction
+
+Use the source tree at c047929616e51ed603bec137f45bcecd170a86b9 with this supplement overlaid. The following commands start in the repository root. The runs used Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Keep the profiles in separate Python processes. No IBM credentials are needed. The commands regenerate the CSVs in a temporary directory.
+
+~~~bash
+set -e
+export PYTHONPATH="$PWD"
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+paper="$PWD/paper_calibrated_subspace"
+work=$(mktemp -d)
+cd "$work"
+for part in 0 1 2 3; do
+    python "$paper/review_stress.py" boston "$part" 4
+done
+for part in 0 1; do
+    python "$paper/review_stress.py" guadalupe "$part" 2
+done
+python "$paper/review_reference.py"
+for file in boston_beh2.json.gz transfer_budgets.csv; do
+    cp "$paper/$file" .
+done
+python "$paper/review_summary.py"
+python "$paper/review_verify.py"
+~~~
+
+To check the saved CSVs without regenerating them, run the last two commands from the paper directory with the same environment. The verifier replays three Boston keys against the original five-arm code and checks the dual calculation against explicit score tables. The graph check uses a conditional bootstrap of the assignment register. It leaves pilot weights and refresh data fixed.
+
+The data columns ending in _mse integrate the noisy endpoint distribution to first order for the ratio. Columns ending in _shift toggle the specified endpoint input relative to a clean HF input. Energies use mHa, squared errors use mHa², and the raw residual diagonal rd uses Ha. The graph_half and half columns are half-widths, and plus and minus give the respective lower and upper extensions for the ideal single-loss bound. In review_reference.csv, word and sector are counting variances in mHa². The correlated-input test leaves the original HF plans fixed.
+
 ## Pinned analysis digests (SHA-256)
 
 These SHA-256 digests pin the primary analysis archives and offline
@@ -383,7 +418,7 @@ release tag):
 | `endpoint_checks.json.gz` | `d7368056ba9dd9a215c44fc76c8dd340eaea64bf924445e60cfe056663fd8134` |
 | `cancellation.csv.gz` | `ae63e7e6565547beae219f31771018dd9080c10d0070cdacccd4f9d9e8236175` |
 | `boston_beh2.py` | `5ce3b9c9f596885055844dad1368fbe1b7303e2260785734baa77fe41cbc731e` |
-| `check_hardware.py` | `eefd53d40fcacf6ee12e798e2c1010ba8dca7f99c1f7c8762f630cc9918a3920` |
+| `check_hardware.py` | `d0de2eaf129abcd547bba24c66ac3e421854429cf560ec4f2a30486161d8b4c6` |
 | `check_readers.py` | `10e08254caaa0c61c412ba076d512a76fa874ca006258f543282d2e15461a40a` |
 | `check_followup.py` | `8d46fb4efced428fb0b6af5b90437c1e62afe554f66d969f4d1280b61411b649` |
 | `check_diagnostics.py` | `7dd587a6e582359e048ac7e4569a209eaec480229ee5799a9728028edc4fdcbc` |

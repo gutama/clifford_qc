@@ -1,6 +1,6 @@
 \newpage
 \head{S7\quad Kingston acquisition and uncertainty}
-We used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each probe branch used 8,192 shots. Each randomized two-qubit branch split them across 16 circuits.
+We used Qiskit 2.6.3 and Qiskit IBM Runtime 0.52.1 on \texttt{ibm\_kingston}, a 156-qubit Heron r2 processor. We prepared the HF bit string, with logical site zero most significant, and used software Pauli randomization around CZ gates in the repeated two-qubit probes and endpoint circuits. The assignments used the first eight columns of the strength-three array in Section~10.1. Each depth used two branches (intended zero and one), each with 8,192 shots. Both epochs used one-qubit depth 128 and two-qubit depth 64, giving four branches. Epoch~2 added two branches at two-qubit depth 2. Each randomized two-qubit branch used 16 circuits of 512 shots.
 
 \begin{center}\small
 \setlength{\tabcolsep}{9pt}

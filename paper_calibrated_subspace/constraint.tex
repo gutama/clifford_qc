@@ -6,10 +6,10 @@ We compare two ways of estimating the same numerator and denominator. Wordwise s
 
 \textbf{Removing the last sampling draw.} For each plan we evaluate the exact noisy endpoint distribution in simulation. Let $\bar{E}=s+\bar R/\bar D$ be the ratio estimate formed from its expectations at the fitted calibration. Section 5 gives the first-order counting and calibration variances. We use the population score covariance for counting and retain the observed calibration frequencies for uncertainty propagation. We then remove endpoint loss alone, leaving the plan and calibration fixed, to obtain $\bar{E}_0$.
 \begin{center}\small
-\setlength{\tabcolsep}{5.5pt}
+\setlength{\tabcolsep}{4.2pt}
 \begin{tabular}{llrrrrr}
 \toprule
-Bank & Constraint & Counting & Calibration & Loss shift & Bias & Predicted RMSE\\
+Bank & Constraint & Counting & Calibration & Loss shift & Bias vs.\ $E(v)$ & Pred.\ RMSE vs.\ $E_*$\\
 \midrule
 \water & Word & 4.5459 & 0.2218 & $+0.533$ & $+0.494$ & 2.346\\
  & Sector & 0.9355 & 0.0402 & $+0.221$ & $+0.167$ & 1.119\\

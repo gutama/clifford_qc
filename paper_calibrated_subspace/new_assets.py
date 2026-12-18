@@ -144,8 +144,9 @@ def draw_kingston_hardware():
     x = np.arange(len(arms))
     y1 = [ep1["arms"][a]["err_root_mha"] for a in arms]
     e1 = [Z95 * ep1["arms"][a]["total_se_mha"] for a in arms]
-    y2 = [ep2["arms"][a]["err_root_mha"] for a in arms]
-    e2 = [Z95 * ep2["arms"][a]["total_se_mha"] for a in arms]
+    common = {**ep2["arms"], **ep2["ablation"]["measured:single"]}
+    y2 = [common[a]["err_root_mha"] for a in arms]
+    e2 = [Z95 * common[a]["total_se_mha"] for a in arms]
 
     # Neutral epoch colours: orange and green already mean assignment and endpoint shots.
     ax.axhspan(-1.6, 1.6, color="#6B6B6B", alpha=0.08, zorder=0)
@@ -153,19 +154,19 @@ def draw_kingston_hardware():
     ax.axhline(-1.6, color="#6B6B6B", lw=0.7, ls="--", alpha=0.8)
     ax.axhline(0.0, color="#263c45", lw=0.65)
     ax.bar(
-        x - 0.18, y1, 0.34, color="#34424a", label="Epoch 1 (adjacent, single-depth fit)",
+        x - 0.18, y1, 0.34, color="#34424a", label="Epoch 1 (adjacent)",
         yerr=e1, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
     )
     ax.bar(
         x + 0.18, y2, 0.34, color="#8d989e", edgecolor="white", hatch="////", linewidth=0,
-        label="Epoch 2 (separated, depth-one fit)",
+        label="Epoch 2 (separated)",
         yerr=e2, error_kw=dict(elinewidth=0.9, capsize=2, ecolor="#142C3A"),
     )
     ax.set_xticks(x, arm_names)
     ax.set_ylabel("Error vs. bank root (mHa)")
     ax.set_ylim(-2.4, 15.6)
     ax.set_yticks(range(0, 16, 5))
-    ax.set_title("A. Two-epoch hardware comparison", loc="left", fontsize=9, weight="bold")
+    ax.set_title("A. Single-depth fit in both epochs", loc="left", fontsize=9, weight="bold")
     ax.legend(loc="upper right", frameon=False, fontsize=7.5)
 
     # Right panel: Epoch 2 2-depth probe model ablation (as measured vs q1 median sensitivity)
