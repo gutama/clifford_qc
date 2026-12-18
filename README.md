@@ -65,14 +65,14 @@ standard error in mHa.
 | --- | --- | ---: | ---: |
 | 1 · Adjacent pairs | Single depth | +5.969 ± 0.224 | +3.325 ± 0.283 |
 | 2 · Separated pairs | Single depth | +0.962 ± 0.280 | +1.208 ± 0.303 |
-| 2 · Separated pairs | Depth one, prespecified | −0.405 ± 0.296 | −0.165 ± 0.318 |
+| 2 · Separated pairs | Depth one | −0.405 ± 0.296 | −0.165 ± 0.318 |
 
 Layout, timing, probe design and shot counts changed together. Two runs
 cannot establish which change mattered or how often intervals cover the
 root. The error bars condition on the realized randomizations because
 the archive pools counts across masks.
-Epoch 1 measured a single probe depth. Epoch 2 measured two and fixed the
-depth-one extrapolation in its configuration before running. The readout
+Epoch 1 measured a single probe depth. Epoch 2 measured two. Its
+archived configuration uses the depth-one extrapolation. The readout
 learner found no pair above its threshold, which sat about 30 standard
 errors above zero, so learned blocks equal product inversion here.
 
@@ -85,7 +85,8 @@ for the selected energy as well). Repeating the BeH₂ four-fit comparison
 under Boston rates confirmed that penalty alone collapsed coverage to 2/40
 (3/40 on 40 fresh families 1200–1239), whereas adding loss constraints
 eliminated the +0.366 mHa loss shift, reduced sampled RMSE to 0.140 mHa
-(0.135 mHa fresh), and restored hits to 36/40 (35/40 fresh).
+(0.135 mHa fresh), and raised hits to 36/40 (35/40 fresh).
+Loss constraints alone had more hits (38/40 and 37/40) with wider intervals.
 
 The installed package supports [product readout calibration](clifford_qc/measurement/calibrated_readout.py).
 The [study code](benchmarks/run_mixed_channel.py) also learns correlated blocks

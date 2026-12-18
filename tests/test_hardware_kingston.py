@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from unittest.mock import Mock
 
@@ -11,7 +12,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from examples import beh2_ibm_hardware as runner
-from paper_calibrated_subspace.check_hardware import check
+from paper_calibrated_subspace.check_hardware import ARCHIVE, check
 
 
 def test_kingston_hardware_archive_and_tables():
@@ -97,3 +98,39 @@ def test_partial_receipts_never_become_totals(monkeypatch):
     assert runner.complete_usage([None, 0.3]) is None
     assert runner.complete_usage([0.2, float("nan")]) is None
     assert runner.complete_usage([0.2, 0.3]) == 0.5
+
+
+def test_replay_probe_override_preserves_planning_weights(tmp_path, monkeypatch):
+    record = json.loads(gzip.decompress(ARCHIVE.read_bytes()))["epoch2_disjoint"]
+    path = tmp_path / "epoch2.json"
+    path.write_text(json.dumps(record))
+    output = []
+    monkeypatch.setattr(runner, "print_epoch_summary", output.append)
+    args = ["--mode", "rescore", "--input", str(path)]
+    for flags in ([], ["--probe-model", "single"], ["--probe-model", "single", "--replan"]):
+        assert runner.main(args + flags) == 0
+    original, fixed, replanned = [row["scoring"] for row in output]
+    assert fixed["pilot_plan"] == original["pilot_plan"]
+    assert fixed["spatial_probes"]["probe_model"] == "single"
+    assert fixed["pilot_plan"]["probe_model"] == "eff1"
+    for arm, value in (("product", 0.962), ("trex", 1.208)):
+        measured = fixed["arms"][arm]["error_vs_bank_root_mha"]
+        comparison = original["probe_model_comparison"]["single"]["arms"][arm]
+        assert measured == pytest.approx(comparison["error_vs_bank_root_mha"], abs=1e-7)
+        assert measured == pytest.approx(value, abs=0.0005)
+    plan = replanned["pilot_plan"]
+    assert plan["probe_model"] == "single"
+    assert plan["weights_sha256"] != fixed["pilot_plan"]["weights_sha256"]
+    assert plan["actual_endpoint_counts"] == fixed["pilot_plan"]["actual_endpoint_counts"]
+
+
+def test_split_job_overhead_and_invalid_probe_options():
+    # OA, two-depth probes and pilot each have their own queue of PUBs.
+    n = (32, 96, 32)
+    assert sum(runner.job_overhead_seconds(k, 16) for k in n) == 10 * runner.SUB_JOB_OVERHEAD_S
+    assert runner.job_overhead_seconds(33, 16) == 3 * runner.SUB_JOB_OVERHEAD_S
+    assert runner.job_overhead_seconds(0, 16) == 0
+    with pytest.raises(SystemExit):
+        runner.parse_args(["--max-pubs-per-job", "0"])
+    with pytest.raises(SystemExit):
+        runner.parse_args(["--mode", "hardware", "--replan"])

@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -56,6 +57,22 @@ ARMS = ("original", "off", "on", "loss", "both")
 COHORTS = (("heldout", range(343, 383)), ("fresh", range(1200, 1240)))
 BOOTSTRAP_SEED = 17
 BOOTSTRAP_DRAWS = 10000
+
+
+SCHEMA = "clifford_qc.boston_beh2_four_fit.v2"
+
+
+def parent_sha256() -> dict[str, str]:
+    """Bind the held-out replay and fresh simulations to their exact input files."""
+    inputs = (
+        tr.ARCHIVE,
+        recent.CONFIGS / "boston_marginals.json",
+        recent.CONFIGS / "phase19_banks" / "beh2.json",
+    )
+    return {
+        path.relative_to(HERE.parent).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in inputs
+    }
 
 
 def run_family(
@@ -98,9 +115,7 @@ def run_family(
     cov, jac, widths, var = moments(est, prob, features(est), sizes)
 
     def solve(matrix: Any, c: np.ndarray, variance: np.ndarray) -> np.ndarray:
-        w, _ = SectorSplit(bank.idx, (cov, jac, widths, variance), penalty, matrix).solve(
-            c, counts
-        )
+        w, _ = SectorSplit(bank.idx, (cov, jac, widths, variance), penalty, matrix).solve(c, counts)
         summed = aggregate(bank.idx, w, len(target))
         assert np.max(abs(matrix @ (summed - c))) < 1e-8
         assert np.max(abs(a @ (summed - target))) < 1e-8
@@ -155,7 +170,8 @@ def generate(cache: Path) -> dict[str, Any]:
 
     tr_archive = json.loads(gzip.decompress(tr.ARCHIVE.read_bytes()))
     result: dict[str, Any] = {
-        "schema": "clifford_qc.boston_beh2_four_fit.v1",
+        "schema": SCHEMA,
+        "parent_sha256": parent_sha256(),
         "profile": {
             "backend": src["backend"],
             "date": src["date"],
@@ -189,7 +205,9 @@ def generate(cache: Path) -> dict[str, Any]:
                 )
             records_out[key] = rec
         result["cohorts"][cohort_name] = records_out
-        print(f"boston beh2 {cohort_name}: {len(records_out)} families in {time.monotonic() - t0:.1f}s")
+        print(
+            f"boston beh2 {cohort_name}: {len(records_out)} families in {time.monotonic() - t0:.1f}s"
+        )
     return result
 
 
@@ -349,9 +367,7 @@ def render_outputs(summaries: dict[str, dict[str, Any]]) -> tuple[str, str]:
         "both": "Both interventions",
     }
     tex_lines = []
-    for idx, (cname, clabel) in enumerate(
-        (("heldout", "343--382"), ("fresh", "1200--1239"))
-    ):
+    for idx, (cname, clabel) in enumerate((("heldout", "343--382"), ("fresh", "1200--1239"))):
         for j, arm in enumerate(ARMS):
             r = summaries[cname]["arms"][arm]
             lead = clabel if j == 0 else ""
@@ -374,6 +390,14 @@ def check(write: bool = False) -> dict[str, dict[str, Any]]:
     assert __debug__
     bundle = json.loads(gzip.decompress(ARCHIVE.read_bytes()).decode("utf-8"))
     tr_archive = json.loads(gzip.decompress(tr.ARCHIVE.read_bytes()).decode("utf-8"))
+
+    assert bundle["schema"] == SCHEMA, "unexpected Boston archive schema"
+    assert bundle.get("parent_sha256") == parent_sha256(), "Boston parent SHA-256 mismatch"
+    _, src = recent.marginals("boston")
+    assert bundle["profile"] == {
+        **{k: src[k] for k in ("backend", "date", "sha256", "sites")},
+        "generator": "capped",
+    }, "Boston profile mismatch"
 
     # Cross-check held-out original arm against transfer_records.json.gz
     held = bundle["cohorts"]["heldout"]

@@ -986,6 +986,13 @@ def apply_synthetic_correlated_readout(
     return out
 
 
+def job_overhead_seconds(pubs: int, max_pubs_per_job: int) -> float:
+    """Each stage is submitted separately, including any partially filled final job."""
+    if max_pubs_per_job < 1 or pubs < 0:
+        raise ValueError("max_pubs_per_job must be positive and PUB count nonnegative")
+    return SUB_JOB_OVERHEAD_S * math.ceil(pubs / max_pubs_per_job)
+
+
 def finalized_usage(job):
     """Keep pending receipts distinct from zero usage."""
     for attempt in range(6):
@@ -1122,11 +1129,12 @@ class OpenPlanExecutor:
 
         # Submit-all-then-collect across sub-jobs for maximum Batch efficiency.
         jobs = []
-        est_seconds = 0.0
+        if len(audits) != len(exec_circuits):
+            raise ValueError("each submitted circuit needs a timing audit")
+        est_seconds = job_overhead_seconds(len(exec_circuits), self.max_pubs_per_job)
+        est_seconds += sum(a.per_shot_seconds * shots for a in audits)
         for start in range(0, len(exec_circuits), self.max_pubs_per_job):
             sub_circs = exec_circuits[start : start + self.max_pubs_per_job]
-            sub_audits = audits[start : start + self.max_pubs_per_job]
-            est_seconds += SUB_JOB_OVERHEAD_S + sum(a.per_shot_seconds * shots for a in sub_audits)
             jobs.append(self._sampler.run(sub_circs, shots=int(shots)))
 
         rows = np.zeros((len(isa_circuits), 1 << N_QUBITS), dtype=np.int64)
@@ -1827,22 +1835,33 @@ def score_full_epoch(
     extra_1q_per_2q_short: float | None = None,
     probe_2q_target: str = "even",
     probe_model: str = "auto",
+    planning_probe_model: str | None = None,
 ) -> dict[str, Any]:
     """Run complete ``clifford_qc`` + 5-arm BeH2 scoring from raw ``q0``-MSB histograms."""
     hf_check_pilot = assert_hf_endianness(pilot_hist[1])
     hf_check_endpoint = assert_hf_endianness(endpoint_hist[1])
 
     cal_info = fit_oa_register(oa_patterns, oa_hist, cov_threshold=cov_threshold)
-    probe_info = fit_spatial_probes(
-        cal_info,
-        probe_hist,
-        depth_1q,
-        depth_2q,
-        depth_2q_short=depth_2q_short,
-        extra_1q_per_2q_probe=extra_1q_per_2q_probe,
-        extra_1q_per_2q_short=extra_1q_per_2q_short,
-        probe_2q_target=probe_2q_target,
-        probe_model=probe_model,
+
+    def fit_model(model: str):
+        return fit_spatial_probes(
+            cal_info,
+            probe_hist,
+            depth_1q,
+            depth_2q,
+            depth_2q_short=depth_2q_short,
+            extra_1q_per_2q_probe=extra_1q_per_2q_probe,
+            extra_1q_per_2q_short=extra_1q_per_2q_short,
+            probe_2q_target=probe_2q_target,
+            probe_model=model,
+        )
+
+    # The planning fit determines the weights, even when replay changes the correction.
+    probe_info = fit_model(probe_model)
+    plan_info = (
+        probe_info
+        if planning_probe_model in (None, probe_model)
+        else fit_model(planning_probe_model)
     )
     gates = [s.clifford.gates for s in bank.b["settings"]]
     loc = [
@@ -1861,7 +1880,7 @@ def score_full_epoch(
         sector,
         pilot_hist,
         cal_info["cal"],
-        probe_info["early_fit"],
+        plan_info["early_fit"],
         loc,
         target,
         const,
@@ -1906,17 +1925,7 @@ def score_full_epoch(
     if probe_hist.shape[0] == 6 and depth_2q_short is not None:
         probe_model_comparison = {}
         for m_name in ("single", "slope", "eff1"):
-            m_probe = fit_spatial_probes(
-                cal_info,
-                probe_hist,
-                depth_1q,
-                depth_2q,
-                depth_2q_short=depth_2q_short,
-                extra_1q_per_2q_probe=extra_1q_per_2q_probe,
-                extra_1q_per_2q_short=extra_1q_per_2q_short,
-                probe_2q_target=probe_2q_target,
-                probe_model=m_name,
-            )
+            m_probe = fit_model(m_name)
             m_arms: dict[str, Any] = {}
             for a_name, h_use in (
                 ("product", endpoint_hist),
@@ -1993,6 +2002,8 @@ def score_full_epoch(
         "spatial_probes": spatial_probes_out,
         "probe_model_comparison": probe_model_comparison,
         "pilot_plan": {
+            "probe_model": plan_info["probe_model"],
+            "weights_sha256": array_digest(np.vstack(weights)),
             "ritz_vector": [float(x) for x in np.real(v)],
             "shift_ha": float(shift),
             "max_sector_constraint_defect": float(record["max_matrix_error"]),
@@ -2187,6 +2198,8 @@ def run_epoch(
             "Runtime twirling.enable_gates=True has a 0-CZ zero-fill bug on qiskit-ibm-runtime "
             "0.52.1; use the built-in software CZ Pauli twirling (--software-pauli-twirl, default on)."
         )
+    if args.probe_model in ("eff1", "slope") and args.probe_depth_2q_short is None:
+        raise ValueError("two-depth fit requires --probe-depth-2q-short")
     if live and args.synthetic_correlated_readout:
         raise ValueError("synthetic correlated readout is only for offline runs")
     if args.include_trex and (
@@ -2254,7 +2267,7 @@ def run_epoch(
         seed_transpiler=args.seed,
         min_sx_counts=probe_min_sx,
     )
-    # Pack 1Q probes (repeated probe_twirls times) + 2Q twirled probes into ONE uniform-shot job
+    # Pack 1Q probes (repeated probe_twirls times) + 2Q twirled probes into uniform-shot jobs
     probe_pubs: list[Any] = []
     probe_pub_audits: list[TranspileAudit] = []
     probe_pub_rows: list[int] = []
@@ -2282,32 +2295,22 @@ def run_epoch(
 
     # Pre-flight RU estimate across stages that will actually submit on QPU
     mean_setting_per_shot = float(np.mean([a.per_shot_seconds for a in setting_audits]))
-    est_oa_s = (
-        0.0
-        if resuming
-        else SUB_JOB_OVERHEAD_S + sum(a.per_shot_seconds * args.cal_shots for a in oa_audits)
-    )
-    est_probe_s = SUB_JOB_OVERHEAD_S + sum(
-        a.per_shot_seconds * probe_shots_per_pub for a in probe_pub_audits
-    )
-    est_pilot_s = (
-        0.0
-        if resuming
-        else SUB_JOB_OVERHEAD_S + sum(a.per_shot_seconds * args.pilot_shots for a in setting_audits)
-    )
-    est_end_chunks = max(32, int(round(args.endpoint_shots / args.shot_chunk)))
-    est_end_jobs = math.ceil(est_end_chunks / args.max_pubs_per_job)
-    est_end_s = (
-        est_end_jobs * SUB_JOB_OVERHEAD_S + est_end_chunks * args.shot_chunk * mean_setting_per_shot
-    )
+
+    def stage_time(audits, shots):
+        return job_overhead_seconds(len(audits), args.max_pubs_per_job) + sum(
+            a.per_shot_seconds * shots for a in audits
+        )
+
+    est_oa_s = 0.0 if resuming else stage_time(oa_audits, args.cal_shots)
+    est_probe_s = stage_time(probe_pub_audits, probe_shots_per_pub)
+    est_pilot_s = 0.0 if resuming else stage_time(setting_audits, args.pilot_shots)
+    est_end_chunks = max(len(setting_audits), int(round(args.endpoint_shots / args.shot_chunk)))
+    endpoint_runtime = est_end_chunks * args.shot_chunk * mean_setting_per_shot
+    est_end_s = job_overhead_seconds(est_end_chunks, args.max_pubs_per_job) + endpoint_runtime
     est_trex_s = 0.0
     if args.include_trex:
         trex_pubs = est_end_chunks * args.trex_masks_per_chunk
-        trex_jobs = math.ceil(trex_pubs / args.max_pubs_per_job)
-        est_trex_s = (
-            trex_jobs * SUB_JOB_OVERHEAD_S
-            + est_end_chunks * args.shot_chunk * mean_setting_per_shot
-        )
+        est_trex_s = job_overhead_seconds(trex_pubs, args.max_pubs_per_job) + endpoint_runtime
     est_total_s = est_oa_s + est_probe_s + est_pilot_s + est_end_s + est_trex_s
     est_total_ru = est_total_s / 60.0
 
@@ -2973,6 +2976,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="auto",
         help="2Q attenuation estimator when 2-depth probes are present (auto=eff1 for 2-depth)",
     )
+    ap.add_argument(
+        "--replan",
+        action="store_true",
+        help="In rescore mode, refit weights with the selected probe model. Actual shots stay fixed.",
+    )
     ap.add_argument("--pilot-shots", type=int, default=4096, help="Shots per pilot setting (x32)")
     ap.add_argument(
         "--endpoint-shots",
@@ -3029,6 +3037,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Skip the mandatory offline AerSimulator preflight before live hardware",
     )
     args = ap.parse_args(argv)
+    if args.replan and args.mode != "rescore":
+        ap.error("--replan only applies to --mode rescore")
+    if args.max_pubs_per_job < 1:
+        ap.error("--max-pubs-per-job must be positive")
     if args.cov_threshold is None and args.mode != "rescore":
         args.cov_threshold = DEFAULT_COV_THRESHOLD
     return args
@@ -3062,6 +3074,7 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(pubs, sort_keys=True).encode()
             ):
                 raise ValueError("invalid saved TREX mask records")
+        recorded_model = str(cfg.get("probe_model", "auto"))
         scoring = score_full_epoch(
             bank=bank,
             oa_patterns=np.asarray(raw["oa32_patterns"], dtype=np.int64),
@@ -3089,13 +3102,15 @@ def main(argv: list[str] | None = None) -> int:
             depth_2q_short=cfg.get("probe_depth_2q_short"),
             extra_1q_per_2q_short=cfg.get("extra_1q_per_2q_short"),
             probe_2q_target=str(cfg.get("probe_2q_target", "even")),
-            probe_model=(
-                args.probe_model
-                if args.probe_model != "auto"
-                else str(cfg.get("probe_model", "auto"))
-            ),
+            probe_model=recorded_model if args.probe_model == "auto" else args.probe_model,
+            planning_probe_model=None if args.replan else recorded_model,
         )
         rescored = dict(saved, status=f"{saved['status']}:rescored", scoring=scoring)
+        mode = "replanned weights" if args.replan else "original plan"
+        print(
+            f"Replay ({mode}, fixed shots): planning={scoring['pilot_plan']['probe_model']}, "
+            f"scoring={scoring['spatial_probes']['probe_model']}"
+        )
         print_epoch_summary(rescored)
         return 0
 

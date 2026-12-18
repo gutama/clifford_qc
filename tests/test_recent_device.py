@@ -75,3 +75,13 @@ def test_boston_beh2_four_fit_archive_and_tables():
         assert s["interaction_ci"][1] < 0
         assert s["both_vs_orig_sampled_ci"][1] < 0
 
+
+def test_boston_rejects_changed_parent(monkeypatch):
+    from paper_calibrated_subspace import boston_beh2 as boston
+
+    altered = boston.parent_sha256()
+    assert len(altered) == 3
+    altered["paper_calibrated_subspace/transfer_records.json.gz"] = "0" * 64
+    monkeypatch.setattr(boston, "parent_sha256", lambda: altered)
+    with pytest.raises(AssertionError, match="parent SHA-256 mismatch"):
+        boston.check()

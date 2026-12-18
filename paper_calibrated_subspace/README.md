@@ -166,6 +166,10 @@ python examples/beh2_ibm_hardware.py --mode offline --probe-depth-2q-short 2 --i
 python examples/beh2_ibm_hardware.py --mode rescore --input work/kingston_offline/run_record.json
 ```
 
+For two-depth records, add `--probe-model single` to the rescore command to change the gate correction at the original weights. This reproduces the Epoch 2 comparison in Section 9. The product error is +0.962 mHa for the single-depth correction and −0.405 mHa for the depth-one correction. Add `--replan` only to study a different question, how refitting the weights changes the estimate on those same shots. Neither replay submits circuits.
+
+The preflight estimate counts each job needed to split a stage at `--max-pubs-per-job`. It excludes resumed stages and uses the mean setting duration for the endpoints until the pilot establishes the allocation. Actual device usage may differ.
+
 The runner checks device, ordered layout, calibration snapshot, settings, acquisition metadata and counts before resuming from saved calibration and pilot stages. Older checkpoints without that provenance can be analyzed as completed records but cannot be resumed.
 
 ### Constraint and allocation checks
@@ -350,8 +354,10 @@ counts stay fixed when toggling endpoint loss.
 
 - [boston_beh2.json.gz](boston_beh2.json.gz) stores all 80 family records
   (40 held-out + 40 fresh) with population loss shifts, sampled errors,
-  denominators, interval variances, graph-recovery flags, and parent archive
-  SHA-256 digests.
+  denominators, interval variances, graph-recovery flags, and SHA-256 digests of
+  `transfer_records.json.gz`, `benchmarks/configs/boston_marginals.json` and
+  `benchmarks/configs/phase19_banks/beh2.json`. The offline check validates all
+  three input files and the recorded profile before comparing the tables.
 - [boston_beh2_summary.csv](boston_beh2_summary.csv) and
   [boston_beh2_rows.tex](boston_beh2_rows.tex) tabulate the summary rows
   and high/low miss counts for both $E_*$ and $E(v)$ (Table 16).
@@ -371,12 +377,12 @@ release tag):
 
 | File | SHA-256 |
 |---|---|
-| `boston_beh2.json.gz` | `4efe3897f6e2383a78e1f2c7648cfdd69ec7650e33052d8256b82f4325419cb6` |
+| `boston_beh2.json.gz` | `b43f76ceaed4cfd0fab2bcd9ba704a82d4389a85f821ea93ec331e16b351148b` |
 | `kingston_hardware.json.gz` | `c0a15c21013652608d86e259d86b5db5c95aa2cdb7f59790598b29b8cf0ac074` |
 | `transfer_records.json.gz` | `0231859f6d22cfd385805985a22bddc20453d9fe48c8b13160c2e102c99f55ab` |
 | `endpoint_checks.json.gz` | `d7368056ba9dd9a215c44fc76c8dd340eaea64bf924445e60cfe056663fd8134` |
 | `cancellation.csv.gz` | `ae63e7e6565547beae219f31771018dd9080c10d0070cdacccd4f9d9e8236175` |
-| `boston_beh2.py` | `9386c1f0d23c5c8984d914850377f024c48c57f1380b13eded7aafeb0e411473` |
+| `boston_beh2.py` | `5ce3b9c9f596885055844dad1368fbe1b7303e2260785734baa77fe41cbc731e` |
 | `check_hardware.py` | `eefd53d40fcacf6ee12e798e2c1010ba8dca7f99c1f7c8762f630cc9918a3920` |
 | `check_readers.py` | `10e08254caaa0c61c412ba076d512a76fa874ca006258f543282d2e15461a40a` |
 | `check_followup.py` | `8d46fb4efced428fb0b6af5b90437c1e62afe554f66d969f4d1280b61411b649` |
