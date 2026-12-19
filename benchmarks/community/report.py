@@ -1,5 +1,6 @@
 """Render the archived shot thresholds without optional dependencies."""
 
+import argparse
 import gzip
 import json
 from pathlib import Path
@@ -41,6 +42,31 @@ def render(record):
     lines.extend(
         [
             "",
+            "## Classical selected CI under determinant caps",
+            "",
+            "The first two columns give the smallest determinant support on the complete "
+            "Epstein–Nesbet path meeting each target. Each remaining pair gives a noiseless "
+            "arm’s determinant count and the signed error (mHa) of classical SCI with "
+            "at most that many determinants. The classical arm takes zero shots. "
+            "Its CSF count can differ from M when matching determinant support.",
+            "",
+            "| System | SCI 1.6 | SCI 0.16 | A-CASE cap / SCI error | GCIM cap / SCI error |",
+            "|---|---:|---:|---:|---:|",
+        ]
+    )
+    for x in record["instances"]:
+        curve = {int(k): v[1] for k, v in x["sci"]["determinant_curve"].items()}
+        cells = [x["name"]]
+        for target in (1.6, 0.16):
+            cells.append(str(min((k for k, v in curve.items() if abs(v) <= target), default="—")))
+        for arm in ("acase", "gcim"):
+            cap = x[arm]["exact_determinants"]
+            err = curve[max(k for k in curve if k <= cap)]
+            cells.append(f"{cap} / " + (f"{err:.4f}" if abs(err) >= 5e-5 else "≈0"))
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.extend(
+        [
+            "",
             "## Spin audit",
             "",
             "These fixed-magnetization ground states fall below the "
@@ -77,5 +103,11 @@ def render(record):
 
 
 if __name__ == "__main__":
-    with gzip.open(Path(__file__).with_name("screen.json.gz"), "rt") as f:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "record", type=Path, nargs="?", default=Path(__file__).with_name("screen.json.gz")
+    )
+    args = parser.parse_args()
+    opener = gzip.open if args.record.suffix == ".gz" else open
+    with opener(args.record, "rt", encoding="utf-8") as f:
         print(render(json.load(f)), end="")

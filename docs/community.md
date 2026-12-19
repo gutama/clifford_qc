@@ -25,7 +25,9 @@ The three Newton controls are excluded from the counts.
 U₂ illustrates the difference between finite-shot error and basis truncation.
 At 2.48 Å the noiseless A-CASE error is 0.1030 mHa. The first tested budget
 to reach 0.16 mHa at the 90th percentile is 1e15 shots. At 2.0 and 2.8 Å
-the noiseless errors already exceed 0.16 mHa. At 2.6 Å the noiseless error
+the noiseless errors already exceed 0.16 mHa. Classical SCI reaches that
+target at 309 and 301 determinants respectively, compared with 301 and 295
+in the fixed-M solutions. At 2.6 Å the noiseless error
 is 0.1243 mHa and the 90th percentile still misses through 1e15 shots.
 
 ## Source and spin audit
@@ -193,10 +195,11 @@ curl -fL https://portal.nersc.gov/cfs/m888/dcamps/hamlib/chemistry/electronic/st
 unzip /tmp/H2.zip H2.hdf5 -d /tmp
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python -m benchmarks.community.run /tmp/Benchmark-QC /tmp/fe2s2 /tmp/H2.hdf5 --jobs 4 --out /tmp/replay.json.gz
-python -m benchmarks.community.report
+python -m benchmarks.community.report /tmp/replay.json.gz > /tmp/replay.md
+diff -u benchmarks/community/results.md /tmp/replay.md
 ```
 
-The report command renders the checked-in archive. Small numerical changes
+Without an argument the report command renders the checked-in archive. Small numerical changes
 in the orbital preparation or nearly tied gradient scores can change paths
 across BLAS and library versions. Inspect the spin and orbital checks before
 comparing results from a different stack.
