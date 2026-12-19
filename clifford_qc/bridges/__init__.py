@@ -3,6 +3,8 @@
 Each submodule imports its third-party dependency at module import time,
 so import only the bridges whose extras are installed:
 
+- ``clifford_qc.bridges.qiskit_bridge``      (``'.[qiskit]'``)
+- ``clifford_qc.bridges.hamlib``             (``'.[hamlib]'``)
 - ``clifford_qc.bridges.stim_bridge``        (``pip install -e '.[stim]'``)
 - ``clifford_qc.bridges.openfermion_bridge`` (``'.[openfermion]'``)
 - ``clifford_qc.bridges.pytket_bridge``      (``'.[pytket]'``)

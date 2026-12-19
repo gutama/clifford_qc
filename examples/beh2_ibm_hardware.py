@@ -256,25 +256,6 @@ def physical_location_hits(
 # ---------------------------------------------------------------------------
 
 
-def qiskit_counts_to_msb_row(counts: dict[str, int], n: int = N_QUBITS) -> np.ndarray:
-    """Convert Qiskit little-endian counts (``q_{n-1}...q_0``) to a ``q0``-MSB row.
-
-    In Qiskit, ``measure(range(n), range(n))`` places logical qubit 0 at the
-    rightmost character of each bitstring. ``clifford_qc`` and
-    ``beh2_settings.json`` place logical qubit 0 at the leftmost (most
-    significant) bit. Reversing the bitstring aligns Qiskit outcomes to
-    ``clifford_qc`` bit order.
-    """
-    row = np.zeros(1 << n, dtype=np.int64)
-    for raw_bits, count in counts.items():
-        bits_clean = raw_bits.replace(" ", "")
-        if len(bits_clean) != n or set(bits_clean) - {"0", "1"}:
-            raise ValueError(f"unexpected bitstring {raw_bits!r} for n={n}")
-        msb_bits = bits_clean[::-1]
-        row[int(msb_bits, 2)] += int(count)
-    return row
-
-
 def row_to_msb_dict(row: np.ndarray, n: int = N_QUBITS) -> dict[str, int]:
     return {format(idx, f"0{n}b"): int(val) for idx, val in enumerate(row) if int(val) > 0}
 
@@ -1127,6 +1108,8 @@ class OpenPlanExecutor:
             else [compact_isa_to_layout(qc, self.layout) for qc in isa_circuits]
         )
 
+        from clifford_qc.bridges.qiskit_bridge import bitarray_histogram
+
         # Submit-all-then-collect across sub-jobs for maximum Batch efficiency.
         jobs = []
         if len(audits) != len(exec_circuits):
@@ -1147,8 +1130,10 @@ class OpenPlanExecutor:
             job_ids.append(str(job.job_id()))
             result = job.result()
             for pub_res in result:
-                counts = pub_res.data.c.get_counts()
-                rows[cursor] = qiskit_counts_to_msb_row(counts, N_QUBITS)
+                if pub_res.data.c.num_bits != N_QUBITS:
+                    raise ValueError("unexpected Sampler register width")
+                for bits, count in bitarray_histogram(pub_res.data.c).items():
+                    rows[cursor, int(bits, 2)] = count
                 cursor += 1
             if self.live:
                 # Read both quantities from one finalized receipt. The SDK can

@@ -269,7 +269,7 @@ def layer_stack() -> None:
         (1.25, 1.25, 7.3, 0.82, layer_title["kernel"],
          "multivector.py, pauli_kernel.py, ...", "#d9edf7"),
         (1.25, 0.15, 7.3, 0.68, layer_title["bridges"],
-         "stim, OpenFermion, pytket, PennyLane, PyZX", "#ffffff"),
+         "circuits, primitives, Hamiltonian data", "#ffffff"),
     ]
     for x, y, w, h, title, subtitle, color in tiers:
         _box(right, x, y, w, h, title, subtitle, color,

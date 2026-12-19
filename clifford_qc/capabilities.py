@@ -92,6 +92,21 @@ CAPABILITIES: dict[str, Capability] = {
             ("molecular.chemistry.prepare_chemistry", "molecular.run.main"),
         ),
         Capability(
+            "qiskit_bridge", ("qiskit",), "qiskit",
+            "Qiskit V2 primitive inputs and joint sampler outcomes",
+            ("bridges.qiskit_bridge",),
+        ),
+        Capability(
+            "qiskit_runtime", ("qiskit", "qiskit_ibm_runtime", "qiskit_aer"), "qiskit",
+            "IBM Runtime local fake-backend rehearsal",
+            ("bridges.qiskit_local.rehearse",),
+        ),
+        Capability(
+            "hamlib", ("h5py",), "hamlib",
+            "HamLib qubit Hamiltonian interchange",
+            ("bridges.hamlib",),
+        ),
+        Capability(
             "openfermion_bridge", ("openfermion",), "openfermion",
             "OpenFermion operator interchange",
             ("bridges.openfermion_bridge",),
