@@ -365,7 +365,7 @@ Eigensolver comparisons & VQE and ADAPT-VQE; qubit-exchange and coupled-exchange
 Convergence diagnostics & Second-moment blocks; true Ritz residuals with resolution floors; folded-spectrum roots, refined Ritz vectors, and inclusion intervals; opt-in convergence reports & \texttt{SecondMomentBank}, \texttt{FoldedSpectrum}, \texttt{subspace.convergence}; exact archived validation; separately bounded sampled moments and confidence reports\\
 Measurement studies & Qubit-wise and block-commuting grouping; Clifford readout circuits; anticommuting-clique compilation of a fixed functional; shared outcome caches; allocation, covariance, and uncertainty estimates & \texttt{measurement}; interval guarantees depend on the estimator and declared assumptions; clique settings do not feed the shared cache\\
 Repeated experiments & Cached model preparation; independent solves; optional reference validation; object or packed coefficients; streaming with recomputation & \texttt{prepared}, \texttt{pipeline}, \texttt{subspace}; the streaming row bound excludes other process memory\\
-Interoperability & Stim, OpenFermion, pytket, PennyLane, and PyZX adapters; a fragment-solver callback for an external embedding loop & \texttt{bridges}, \texttt{subspace.fragment}; optional dependencies and conversion-specific checks; the embedding loop stays outside the package\\
+Interoperability & Stim, OpenFermion, pytket, PennyLane, PyZX, Qiskit, and HamLib adapters; a fragment-solver callback for an external embedding loop & \texttt{bridges}, \texttt{subspace.fragment}; optional dependencies and conversion-specific checks; the embedding loop stays outside the package\\
   \end{tabular}
   \end{ruledtabular}
 \end{table*}

@@ -22,17 +22,17 @@
       }
     },
     "layer_stack.pdf": {
-      "architecture_sources_sha256": "38c8f7ec1e6a33ef7b909702b6539a59eca41344bc541dfe349cd76f565d6a39",
-      "asset_git_blob_sha": "31afd25d79acc4794b421007e096380fbaf1395c",
+      "architecture_sources_sha256": "cd7fe8187dd0505b356a67c1dafebbed41e5404b7fe479583538562103b4098f",
+      "asset_git_blob_sha": "932b44edee6f0d1a0d2565d6cf9c0a8a39d04b35",
       "sources": {
-        "paper_architecture/data/source_census.json": "ad0fa3828dcd1ec91ab943a4651258c3853f8c58d47322f485aa9a61c33d0400",
+        "paper_architecture/data/source_census.json": "95c792314d5b38b10a17d53f57e78b58e5c1ca4de82c6f99f6f9d04cfb1f1d96",
         "paper_architecture/make_tables.py": "2426b4a2e241f5203440fd83e4d8d346b751fe78c883aee280a0270c24ec3b26"
       }
     }
   },
   "generator": {
     "path": "paper_architecture/make_figures.py",
-    "sha256": "57b90ffbc84db4d93084c29d4acc75e3f60ef96f03e4f0868a8dc2f406432c3b"
+    "sha256": "b4e25cf16af6696cc8a24b7c03393c39ad760dfe81b7cabd21f5b7c90bdb026f"
   },
   "schema": "clifford_qc.architecture_figure_manifest.v1"
 }

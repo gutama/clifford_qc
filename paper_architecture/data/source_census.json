@@ -254,11 +254,11 @@
         "modules": 11
       },
       "bridges": {
-        "lines": 693,
-        "modules": 6
+        "lines": 1034,
+        "modules": 9
       },
       "evidence": {
-        "lines": 1362,
+        "lines": 1377,
         "modules": 5
       },
       "ir": {
@@ -290,9 +290,9 @@
         "modules": 1
       }
     },
-    "package_lines": 50522,
-    "package_modules": 149,
-    "test_lines": 57831,
-    "test_modules": 246
+    "package_lines": 50878,
+    "package_modules": 152,
+    "test_lines": 58086,
+    "test_modules": 249
   }
 }
