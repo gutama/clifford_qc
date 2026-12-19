@@ -1,0 +1,166 @@
+{
+  "beh2": {
+    "offlist_slots": 7491,
+    "offlist_words": 4332,
+    "parity_slots": 8160,
+    "protected": {
+      "added_feasible_dimensions": 7070,
+      "expanded_rank": 531,
+      "incremental_rank": 421,
+      "slots": {
+        "block_only": 1272,
+        "null": 5888,
+        "representable": 331
+      },
+      "target_rank": 110,
+      "words": {
+        "block_only": 738,
+        "null": 3308,
+        "representable": 286
+      }
+    },
+    "sector": {
+      "added_feasible_dimensions": 7070,
+      "expanded_rank": 527,
+      "incremental_rank": 421,
+      "slots": {
+        "block_only": 1272,
+        "null": 5888,
+        "representable": 331
+      },
+      "target_rank": 106,
+      "words": {
+        "block_only": 738,
+        "null": 3308,
+        "representable": 286
+      }
+    },
+    "settings": 32,
+    "signed_map_sha256": "7947bacb73bd9bcb120201ba8e38ca05ff5e0c5689e4e62fea3c6d3c1a359784",
+    "stored": 669,
+    "words": 295
+  },
+  "h4": {
+    "offlist_slots": 100193,
+    "offlist_words": 35122,
+    "parity_slots": 110415,
+    "protected": {
+      "added_feasible_dimensions": 99505,
+      "expanded_rank": 1300,
+      "incremental_rank": 688,
+      "slots": {
+        "block_only": 11482,
+        "null": 81280,
+        "representable": 7431
+      },
+      "target_rank": 612,
+      "words": {
+        "block_only": 4102,
+        "null": 27877,
+        "representable": 3143
+      }
+    },
+    "sector": {
+      "added_feasible_dimensions": 99505,
+      "expanded_rank": 1296,
+      "incremental_rank": 688,
+      "slots": {
+        "block_only": 11482,
+        "null": 81280,
+        "representable": 7431
+      },
+      "target_rank": 608,
+      "words": {
+        "block_only": 4102,
+        "null": 27877,
+        "representable": 3143
+      }
+    },
+    "settings": 433,
+    "signed_map_sha256": "05d85f647e0939af2b89902663dd75e18b391307692bb99941aac0a476e042b5",
+    "stored": 10222,
+    "words": 2719
+  },
+  "lih": {
+    "offlist_slots": 49261,
+    "offlist_words": 20199,
+    "parity_slots": 54315,
+    "protected": {
+      "added_feasible_dimensions": 48498,
+      "expanded_rank": 1261,
+      "incremental_rank": 763,
+      "slots": {
+        "block_only": 5404,
+        "null": 40000,
+        "representable": 3857
+      },
+      "target_rank": 498,
+      "words": {
+        "block_only": 2298,
+        "null": 15828,
+        "representable": 2073
+      }
+    },
+    "sector": {
+      "added_feasible_dimensions": 48498,
+      "expanded_rank": 1257,
+      "incremental_rank": 763,
+      "slots": {
+        "block_only": 5404,
+        "null": 40000,
+        "representable": 3857
+      },
+      "target_rank": 494,
+      "words": {
+        "block_only": 2298,
+        "null": 15828,
+        "representable": 2073
+      }
+    },
+    "settings": 213,
+    "signed_map_sha256": "2fcec9b92d179dde890b76820eee9cdfa008bcd0db6c9b22cac55e31cb5e4ed2",
+    "stored": 5054,
+    "words": 1411
+  },
+  "water": {
+    "offlist_slots": 1266893,
+    "offlist_words": 367497,
+    "parity_slots": 1374912,
+    "protected": {
+      "added_feasible_dimensions": 1261725,
+      "expanded_rank": 10006,
+      "incremental_rank": 5168,
+      "slots": {
+        "block_only": 101738,
+        "null": 1026560,
+        "representable": 138595
+      },
+      "target_rank": 4838,
+      "words": {
+        "block_only": 28920,
+        "null": 286483,
+        "representable": 52094
+      }
+    },
+    "sector": {
+      "added_feasible_dimensions": 1261725,
+      "expanded_rank": 10000,
+      "incremental_rank": 5168,
+      "slots": {
+        "block_only": 101738,
+        "null": 1026560,
+        "representable": 138595
+      },
+      "target_rank": 4832,
+      "words": {
+        "block_only": 28920,
+        "null": 286483,
+        "representable": 52094
+      }
+    },
+    "settings": 1344,
+    "signed_map_sha256": "4db07c95f011b999021b0460f235d98f55d030497b9c95782087ba611f3a978b",
+    "stored": 108019,
+    "words": 16811
+  }
+}
