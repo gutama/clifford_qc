@@ -127,6 +127,7 @@ jobs:
               --require sparse_linalg --require stabilizer_backend
               --require openfermion_bridge --require pytket_bridge
               --require pennylane_bridge --require pyzx_bridge
+              --require qiskit_bridge --require qiskit_runtime --require hamlib
               --require molecular_input
     steps:
       - uses: actions/checkout@v4

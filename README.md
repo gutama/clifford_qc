@@ -122,7 +122,9 @@ Install only the extras needed for your workflow (see [`pyproject.toml`](pyproje
 | `chemistry` | PySCF + OpenFermion molecular input generation (reading supported FCIDUMP files needs only core) |
 | `stim` | Stabilizer execution and legacy Stim tableau elimination measurement/restriction paths |
 | `openfermion`, `pytket`, `pennylane`, `pyzx` | Individual ecosystem bridges |
-| `bridges` | All bridge dependencies (`stim`, `openfermion`, `pytket`, `pennylane`, `pyzx`) |
+| `qiskit` | [V2 PUBs, joint Sampler outcomes and local IBM Runtime rehearsal](docs/community.md#qiskit-v2) |
+| `hamlib` | [HDF5 qubit Hamiltonians with release, key and encoding](docs/community.md#hamlib) |
+| `bridges` | All bridge dependencies including Qiskit and HamLib |
 | `cupy`, `torch` | Optional CUDA GPU backends for large `PauliSoA` operator products |
 | `test` | Pytest, Hypothesis, coverage, Ruff, and Mypy |
 | `release` | Distribution build and Twine metadata checks |
@@ -135,6 +137,11 @@ python -m pip install -e '.[research,stim]'
 
 Bridge modules are imported explicitly from `clifford_qc.bridges` and support
 documented operation subsets rather than arbitrary cross-framework portability.
+
+The [chemistry benchmark](docs/community.md) compares A-CASE, ADAPT-GCIM and
+fixed-orbital selected CI on N₂, quintet FeS, reduced [2Fe–2S] and U₂.
+The [per-instance results](benchmarks/community/results.md) include selection costs,
+spin checks and misses at both accuracy targets.
 
 Inspect available capabilities without importing optional packages:
 
