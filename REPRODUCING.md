@@ -1569,39 +1569,21 @@ pip install -e .[test,research,stim]       # automatic CI extras
 python -m pytest
 ```
 
-This is the automatic CI dependency set; record gates additionally pin NumPy
-and SciPy through `check_record_environment.py`. Optional tests report skips
-when OpenFermion, PennyLane, pytket, PyZX or PySCF is absent. Chemistry builders
-remain optional: install `.[chemistry]` when running those workflows. Test
-collection totals change with the checkout and installed extras; use
-`python -m pytest --collect-only -q` for the current count.
-
-The counts above are expected accounting for a successful suite in this
-dependency set, derived from collection; they are not a claim that the full
-suite ran for each change. `check_docs.py` enforces the pair through the
-identity relating them. Each of
-the seven dropped files contributes exactly one skip and no collected tests, so
-the remaining `13 - 7 = 6` skips are per-test and *are* collected:
-
-```text
-collected == passed + (skipped - files dropped at collection)
-5138      == 5132   + (13      -   7)
-```
-
-Both sides are computed from the tree, so a drift in either quoted number
-breaks the identity. The check runs collection only and never executes a test.
-Because the identity is specific to one environment, it is enforced only when
-the installed extras are the ones the `pip install` line above names — decided
-by importability of the guarded modules, not by counting files. Under any other
-extras it reports "unverified" and says which modules differ.
-
-Adding the remaining extras therefore *changes both numbers*, which is
-expected rather than a failure:
+Record gates additionally pin NumPy and SciPy through
+`check_record_environment.py`. Optional tests report skips when OpenFermion,
+PennyLane, pytket, PyZX, PySCF, Qiskit or h5py is absent. Run
+`python -m pytest --collect-only -q` for the current collection count.
+Module-level skips drop entire files. Per-test skips remain in the collection.
 
 ```bash
-pip install -e .[chemistry]          # optional molecular model builders
-pip install -e .[bridges]            # stim + pytket + pennylane + pyzx + openfermion
+pip install -e '.[chemistry]'        # optional molecular model builders
+pip install -e '.[bridges]'          # all bridges including Qiskit and HamLib
 ```
+
+The [community benchmark instructions](docs/community.md) cover the local
+IBM Runtime rehearsal, HamLib v1.1 H₂ and the spin-resolved chemical
+benchmarks. Use `python -m benchmarks.community.report` to read the archived
+seed results without installing any optional packages.
 
 The standalone DA-CASE paper's dyadic Clifford measurement hierarchy uses the
 ``stim`` extra to synthesize and verify exact logical diagonalizers for the
