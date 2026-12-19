@@ -23,6 +23,10 @@ TOL = 1e-10
 
 def census(bank):
     """Return (setting, packed word, sign, output mask) in setting/mask order."""
+    if not 1 <= bank.n <= 15:
+        raise ValueError(
+            f"unsupported qubit count {bank.n}; packed int32 word codes require 1 <= n <= 15"
+        )
     target = set(bank.words)
     if len(target) != len(bank.words) or 0 in target:
         raise ValueError("expected distinct nonidentity target words")
@@ -61,6 +65,9 @@ def classify(n, basis, hf, targets, candidates, *, protected):
     i**#Y after separating quadratures) cannot affect span or rank.
     """
     words = np.concatenate((targets, candidates)).astype(np.int64)
+    labels = np.zeros(len(candidates), dtype=np.int8)
+    if not len(words):
+        return labels, 0, 0
     letters = (words[:, None] >> (2 * np.arange(n))) & 3
     bits = 1 << np.arange(n - 1, -1, -1)
     flip = ((letters == 1) | (letters == 2)) @ bits
@@ -68,7 +75,6 @@ def classify(n, basis, hf, targets, candidates, *, protected):
     key = 2 * flip + ((letters == 2).sum(axis=1) % 2)
     parity = np.array([i.bit_count() % 2 for i in range(1 << n)])
     loss = [hf ^ int(b) for b in bits if hf & int(b)]
-    labels = np.zeros(len(candidates), dtype=np.int8)
     old_rank = new_rank = 0
     order = np.argsort(key, kind="stable")
     for group in np.split(order, np.flatnonzero(np.diff(key[order])) + 1):

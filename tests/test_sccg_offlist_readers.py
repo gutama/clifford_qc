@@ -1,6 +1,7 @@
 """Structural checks only: no endpoint or calibration data."""
 import csv
 import json
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -46,11 +47,28 @@ def test_loss_rows_change_feasibility():
     assert rp.classify(*args, protected=True)[0].tolist() == [2]
 
 
+def test_classify_empty_inputs():
+    basis = np.array([1, 2])
+    labels, old, new = rp.classify(2, basis, 2, [], [], protected=True)
+    assert labels.tolist() == [] and (old, new) == (0, 0)
+    labels, old, new = rp.classify(2, basis, 2, [3], [], protected=True)
+    assert labels.tolist() == [] and (old, new) == (1, 1)
+    labels, old, new = rp.classify(2, basis, 2, [], [3], protected=True)
+    assert labels.tolist() == [2] and (old, new) == (0, 1)
+
+
 @pytest.fixture
 def tiny():
     setting = SimpleNamespace(clifford=SimpleNamespace(gates=[]))
     return SimpleNamespace(n=2, words=[3], b={"settings": [setting]},
                            idx=[[0]], sign=[[1]], masks=[[2]])
+
+
+@pytest.mark.parametrize("n", [0, 16])
+def test_unsupported_qubit_count_rejected(tiny, n):
+    tiny.n = n
+    with pytest.raises(ValueError, match="1 <= n <= 15"):
+        rp.census(tiny)
 
 
 @pytest.mark.parametrize("field,value", [("sign", -1), ("masks", 1), ("idx", -1)])
@@ -90,6 +108,22 @@ def test_beryllium_replay_and_export(tmp_path):
         for mode in ("sector", "protected"):
             for i, label in enumerate(rows["classes"]):
                 assert (rows[mode] == i).sum() == result[mode]["slots"][label]
+
+
+def test_out_of_sector_reference_rejected():
+    with rp.REFERENCE.open() as f:
+        reference = next(r for r in csv.DictReader(f) if r["bank"] == "beh2")
+    bank = rp.trial.beryllium()
+    bank.b["record"] = dict(bank.b["record"], hf_index=0)
+    with pytest.raises(ValueError, match="outside spin sector"):
+        rp.audit(bank, reference)
+
+
+def test_cli_check_beh2(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["audit_offlist_readers", "--bank", "beh2", "--check"])
+    rp.main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {"beh2": json.loads(rp.RESULT.read_text())["beh2"]}
 
 
 def test_archived_census_accounting():
