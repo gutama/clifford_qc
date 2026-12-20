@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import time
 from typing import Any
 
@@ -14,8 +15,9 @@ from scipy.stats import beta as beta_dist
 from scipy.stats import norm
 from scipy.stats import t as student_t
 
-from benchmarks.h2o_pooled_design import ridge
+from benchmarks.h2o_pooled_design import estimate, ridge
 from benchmarks.sccg_core import (
+    ExpandedBank,
     ambient_rhs,
     build_ambient_word_matrix,
     build_beh2_stresses,
@@ -25,6 +27,7 @@ from benchmarks.sccg_core import (
     load_bank_state,
     moments_for_readers,
     pad_target,
+    score_tables_general,
     simulate_family,
 )
 from benchmarks.sccg_greedy import run_sccg_path
@@ -237,6 +240,260 @@ def summarize_confirmatory_arm(
     return out
 
 
+VALID_PLAN_OMEGA_MODES = ("zero", "pilot")
+
+
+def estimate_pilot_omega(
+    eb: ExpandedBank,
+    est: Any,
+    factor: np.ndarray,
+    prob_fit: np.ndarray,
+    sz_fit: np.ndarray,
+    counts: np.ndarray,
+    pen_fit: np.ndarray,
+    target: np.ndarray,
+    const: np.ndarray,
+    *,
+    den_floor: float = 0.1,
+) -> float:
+    """Estimate residual ratio R_hat / D_hat strictly from fit-half pilot counts and calibration."""
+    a1, ns1, nl1 = build_ambient_word_matrix(eb.n, eb.basis, eb.hf, eb.all_words, single_loss=True, two_loss=False)
+    t_idx, t_m, t_s, t_l, _ = select_pool_readers(eb, "target")
+    b_e = (a1 @ build_reader_aggregation(t_idx, len(eb.all_words))).tocsr()
+    tpad = pad_target(target, len(eb.all_words))
+    r1 = ambient_rhs(a1, ns1, nl1, tpad, const)
+    cov_e, jac_e, wid_e = moments_for_readers(est, prob_fit, factor, t_m, t_s, t_l, sz_fit)
+    st_e = build_qp_state(cov_e, wid_e, pen_fit, counts, jac_e, b_e, r1, cal_weight=1.0)
+    w_e_g = list(np.split(st_e.w0, st_e.cuts))
+    tables, _ = score_tables_general(est, w_e_g, t_m, t_s, t_l)
+    (r_hat, d_hat), _ = estimate(prob_fit, tables, const, population=True)
+    if (not np.isfinite(r_hat)) or (not np.isfinite(d_hat)) or abs(float(d_hat)) <= den_floor:
+        return 0.0
+    return float(r_hat / d_hat)
+
+
+def plan_sccg_candidate(
+    eb: ExpandedBank,
+    est: Any,
+    factor: np.ndarray,
+    prob_full: np.ndarray,
+    sz_full: np.ndarray,
+    pen_full: np.ndarray,
+    prob_fit: np.ndarray,
+    sz_fit: np.ndarray,
+    pen_split: np.ndarray,
+    prob_val: np.ndarray,
+    sz_val: np.ndarray,
+    counts: np.ndarray,
+    target: np.ndarray,
+    const: np.ndarray,
+    cand_cfg: dict[str, Any],
+    *,
+    seed: int,
+    plan_omega_mode: str = "zero",
+) -> tuple[dict[str, Any], dict[str, Any], float]:
+    """Measurement-only SCCG planning and validation selection (strictly blind to exact_v and endpoint truth).
+
+    When ``split_pilot=True``, the 50/50 split applies to covariance fitting (half-1) and
+    validation variance scoring (half-2). The subspace direction, target, and endpoint shot
+    allocation come from the combined pilot (matching the comparator Arm E setup).
+    """
+    if plan_omega_mode not in VALID_PLAN_OMEGA_MODES:
+        raise ValueError(f"unsupported plan_omega_mode={plan_omega_mode!r}; expected one of {VALID_PLAN_OMEGA_MODES}")
+
+    use_split = bool(cand_cfg["split_pilot"])
+    prob_plan = prob_fit if use_split else prob_full
+    sz_plan = sz_fit if use_split else sz_full
+    pen_plan = pen_split if use_split else pen_full
+
+    if plan_omega_mode == "zero":
+        plan_omega = 0.0
+    else:
+        plan_omega = estimate_pilot_omega(
+            eb, est, factor, prob_plan, sz_plan, counts, pen_plan, target, const
+        )
+
+    res_g = run_sccg_path(
+        eb,
+        est,
+        factor,
+        prob_plan,
+        sz_plan,
+        counts,
+        pen_plan,
+        target,
+        const,
+        omega=plan_omega,
+        pool=str(cand_cfg["pool"]),
+        method="sccg",
+        max_added=int(cand_cfg["max_added"]),
+        batch_size=int(cand_cfg["batch_size"]),
+        allow_blocks=bool(cand_cfg["allow_blocks"]),
+        hard_two_loss=bool(cand_cfg["hard_two_loss"]),
+        rel_gain_tol=float(cand_cfg["rel_gain_tol"]),
+        seed=seed,
+        val_est=est if use_split else None,
+        val_factor=factor if use_split else None,
+        prob_val=prob_val if use_split else None,
+        pilot_counts_val=sz_val if use_split else None,
+    )
+    sn_g = snapshot_best_val(res_g["path"]) if use_split else res_g["path"][-1]
+    return res_g, sn_g, plan_omega
+
+
+def run_confirmatory_family(
+    eb: ExpandedBank,
+    bank: Any,
+    fam: dict[str, Any],
+    fam_id: int,
+    cand_cfg: dict[str, Any],
+    *,
+    a1: Any,
+    ns1: int,
+    nl1: int,
+    a2: Any,
+    ns2: int,
+    nl2: int,
+    t_m: list[np.ndarray],
+    t_s: list[np.ndarray],
+    t_l: list[np.ndarray],
+    pz_m: list[np.ndarray],
+    pz_s: list[np.ndarray],
+    pz_l: list[np.ndarray],
+    b_e: Any,
+    b_f: Any,
+    q_e: np.ndarray | None = None,
+    q_f: np.ndarray | None = None,
+    beh2_stresses: dict[str, np.ndarray] | None = None,
+    plan_omega_mode: str = "zero",
+) -> dict[str, Any]:
+    """Run comparator, measurement-only SCCG candidate, and oracle reference on one family.
+
+    Planning strictly consumes pilot and calibration inputs; exact_v and true laws enter
+    only during post-hoc evaluation after active masks and weights are fixed.
+    """
+    est, factor = fam["est"], fam["factor"]
+    counts = fam["counts"]
+    h_full = fam["h_full"]
+    sz_full = h_full.sum(1)
+    prob_full = h_full / sz_full[:, None]
+    pen_full = ridge(bank.sizes, sz_full)
+
+    h_fit, h_val = fam["h_half1"], fam["h_half2"]
+    sz_fit, sz_val = h_fit.sum(1), h_val.sum(1)
+    prob_fit, prob_val = h_fit / sz_fit[:, None], h_val / sz_val[:, None]
+    pen_split = ridge(bank.sizes, sz_fit)
+
+    tpad = pad_target(fam["target"], len(eb.all_words))
+    r1 = ambient_rhs(a1, ns1, nl1, tpad, fam["const"])
+    r2 = ambient_rhs(a2, ns2, nl2, tpad, fam["const"])
+
+    # --- Measurement-only planning stage (no exact_v, dirty_law, clean_law, or hist) ---
+    cov_e, jac_e, wid_e = moments_for_readers(est, prob_full, factor, t_m, t_s, t_l, sz_full)
+    st_e = build_qp_state(cov_e, wid_e, pen_full, counts, jac_e, b_e, r1, cal_weight=1.0, q_b=q_e)
+    w_e_g = list(np.split(st_e.w0, st_e.cuts))
+
+    res_g, sn_g, plan_omega = plan_sccg_candidate(
+        eb,
+        est,
+        factor,
+        prob_full,
+        sz_full,
+        pen_full,
+        prob_fit,
+        sz_fit,
+        pen_split,
+        prob_val,
+        sz_val,
+        counts,
+        fam["target"],
+        fam["const"],
+        cand_cfg,
+        seed=fam_id + 9000,
+        plan_omega_mode=plan_omega_mode,
+    )
+
+    cov_f, jac_f, wid_f = moments_for_readers(est, prob_full, factor, pz_m, pz_s, pz_l, sz_full)
+    st_f = build_qp_state(cov_f, wid_f, pen_full, counts, jac_f, b_f, r2, cal_weight=1.0, q_b=q_f)
+    w_f_g = list(np.split(st_f.w0, st_f.cuts))
+
+    # --- Evaluation stage (uses exact_v, exact laws, endpoint hist, and Epoch-2 cal truth) ---
+    eval_omega = float(fam["exact_v"] - fam["shift"])
+    noisy_stresses = (
+        {k: fam["dist_fn"](p, fam["drift"]) for k, p in beh2_stresses.items()}
+        if beh2_stresses is not None
+        else None
+    )
+
+    ev_e = evaluate_general(
+        est, w_e_g, t_m, t_s, t_l, fam["const"],
+        fam["dirty_law"], fam["clean_law"], counts,
+        fam["shift"], bank.root, fam["exact_v"], fam["hist"],
+    )
+    w_e_infl = st_e.w0[:, 0] - eval_omega * st_e.w0[:, 1]
+    _, jac2_e, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], t_m, t_s, t_l, None)
+    ev_e["cal_ep2"] = 1e6 * float(np.sum((w_e_infl @ np.vstack([j for j in jac2_e if len(j)])) ** 2))
+    ev_e["added"] = 0
+    ev_e["n_active"] = st_e.n_readers
+    ev_e["family"] = fam_id
+    if noisy_stresses is not None:
+        ev_e["stresses"] = evaluate_stresses(
+            ev_e["tables"], fam["const"], counts, fam["shift"], bank.root,
+            ev_e["error"] - ev_e["loss"], noisy_stresses,
+        )
+    ev_e.pop("tables", None)
+
+    ev_g = eval_path_snapshot(sn_g, res_g, fam, bank)
+    ev_g["family"] = fam_id
+    if noisy_stresses is not None:
+        ev_g["stresses"] = evaluate_stresses(
+            ev_g["tables"], fam["const"], counts, fam["shift"], bank.root,
+            ev_g["error"] - ev_g["loss"], noisy_stresses,
+        )
+    ev_g.pop("tables", None)
+
+    tel_entry = dict(
+        family=fam_id,
+        elapsed_s=res_g["elapsed_s"],
+        seed_added=res_g["seed_added"],
+        added_selected=int(sn_g["added"]),
+        post_seed_added_selected=int(sn_g.get("post_seed_added", sn_g["added"] - res_g["seed_added"])),
+        block_accepts=res_g["block_accepts"],
+        prune_rate=res_g["prune_rate"],
+        plan_omega=float(plan_omega),
+    )
+
+    ev_f = evaluate_general(
+        est, w_f_g, pz_m, pz_s, pz_l, fam["const"],
+        fam["dirty_law"], fam["clean_law"], counts,
+        fam["shift"], bank.root, fam["exact_v"], fam["hist"],
+    )
+    w_f_infl = st_f.w0[:, 0] - eval_omega * st_f.w0[:, 1]
+    _, jac2_f, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], pz_m, pz_s, pz_l, None)
+    ev_f["cal_ep2"] = 1e6 * float(np.sum((w_f_infl @ np.vstack([j for j in jac2_f if len(j)])) ** 2))
+    ev_f["added"] = st_f.n_readers - st_e.n_readers
+    ev_f["n_active"] = st_f.n_readers
+    ev_f["family"] = fam_id
+    if noisy_stresses is not None:
+        ev_f["stresses"] = evaluate_stresses(
+            ev_f["tables"], fam["const"], counts, fam["shift"], bank.root,
+            ev_f["error"] - ev_f["loss"], noisy_stresses,
+        )
+    ev_f.pop("tables", None)
+
+    return dict(
+        ev_e=ev_e,
+        ev_g=ev_g,
+        ev_f=ev_f,
+        tel_g=tel_entry,
+        q_e=st_e.q_b,
+        q_f=st_f.q_b,
+        selected_masks=[m.copy() for m in sn_g["active_masks"]],
+        selected_w_rd=sn_g["w_rd"].copy(),
+        plan_omega=float(plan_omega),
+    )
+
+
 def run_confirmatory_cohort(
     bank_name: str,
     profile: str,
@@ -245,8 +502,11 @@ def run_confirmatory_cohort(
     *,
     margin: float,
     run_stresses: bool = False,
+    plan_omega_mode: str = "zero",
 ) -> dict[str, Any]:
-    """Run frozen comparator (E_both_full) and frozen candidate (SCCG + oracle F reference) on untouched families."""
+    """Run frozen comparator (E_both_full) and measurement-only SCCG candidate (+ oracle F reference)."""
+    if plan_omega_mode not in VALID_PLAN_OMEGA_MODES:
+        raise ValueError(f"unsupported plan_omega_mode={plan_omega_mode!r}; expected one of {VALID_PLAN_OMEGA_MODES}")
     verify_disjoint_families(families)
     t0 = time.monotonic()
     state, eb = load_bank_state(bank_name)
@@ -270,125 +530,44 @@ def run_confirmatory_cohort(
 
     for fam_id in families:
         fam = simulate_family(state, bank_name, fam_id, profile=profile, extra_cal_epoch=True)
-        est, factor = fam["est"], fam["factor"]
-        counts = fam["counts"]
-        h_full = fam["h_full"]
-        sz_full = h_full.sum(1)
-        prob_full = h_full / sz_full[:, None]
-        pen_full = ridge(bank.sizes, sz_full)
-
-        h_fit, h_val = fam["h_half1"], fam["h_half2"]
-        sz_fit, sz_val = h_fit.sum(1), h_val.sum(1)
-        prob_fit, prob_val = h_fit / sz_fit[:, None], h_val / sz_val[:, None]
-        pen_split = ridge(bank.sizes, sz_fit)
-
-        tpad = pad_target(fam["target"], len(eb.all_words))
-        r1 = ambient_rhs(a1, ns1, nl1, tpad, fam["const"])
-        r2 = ambient_rhs(a2, ns2, nl2, tpad, fam["const"])
-        omega = float(fam["exact_v"] - fam["shift"])
-        noisy_stresses = (
-            {k: fam["dist_fn"](p, fam["drift"]) for k, p in beh2_stresses.items()}
-            if beh2_stresses is not None
-            else None
+        out_f = run_confirmatory_family(
+            eb,
+            bank,
+            fam,
+            fam_id,
+            cand_cfg,
+            a1=a1,
+            ns1=ns1,
+            nl1=nl1,
+            a2=a2,
+            ns2=ns2,
+            nl2=nl2,
+            t_m=t_m,
+            t_s=t_s,
+            t_l=t_l,
+            pz_m=pz_m,
+            pz_s=pz_s,
+            pz_l=pz_l,
+            b_e=b_e,
+            b_f=b_f,
+            q_e=q_e,
+            q_f=q_f,
+            beh2_stresses=beh2_stresses,
+            plan_omega_mode=plan_omega_mode,
         )
-
-        # 1. Full-pilot comparator E_both_full
-        cov_e, jac_e, wid_e = moments_for_readers(est, prob_full, factor, t_m, t_s, t_l, sz_full)
-        st_e = build_qp_state(cov_e, wid_e, pen_full, counts, jac_e, b_e, r1, cal_weight=1.0, q_b=q_e)
         if q_e is None:
-            q_e = st_e.q_b
-        w_e_g = list(np.split(st_e.w0, st_e.cuts))
-        ev_e = evaluate_general(
-            est, w_e_g, t_m, t_s, t_l, fam["const"],
-            fam["dirty_law"], fam["clean_law"], counts,
-            fam["shift"], bank.root, fam["exact_v"], fam["hist"],
-        )
-        w_e_infl = st_e.w0[:, 0] - omega * st_e.w0[:, 1]
-        _, jac2_e, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], t_m, t_s, t_l, None)
-        ev_e["cal_ep2"] = 1e6 * float(np.sum((w_e_infl @ np.vstack([j for j in jac2_e if len(j)])) ** 2))
-        ev_e["added"] = 0
-        ev_e["n_active"] = st_e.n_readers
-        ev_e["family"] = fam_id
-        if noisy_stresses is not None:
-            ev_e["stresses"] = evaluate_stresses(
-                ev_e["tables"], fam["const"], counts, fam["shift"], bank.root,
-                ev_e["error"] - ev_e["loss"], noisy_stresses,
-            )
-        ev_e.pop("tables", None)
-        rows_e.append(ev_e)
-
-        # 2. Frozen primary candidate: SCCG per committed declaration
-        use_split = bool(cand_cfg["split_pilot"])
-        res_g = run_sccg_path(
-            eb, est, factor,
-            prob_fit if use_split else prob_full,
-            sz_fit if use_split else sz_full,
-            counts,
-            pen_split if use_split else pen_full,
-            fam["target"], fam["const"],
-            omega=omega,
-            pool=str(cand_cfg["pool"]),
-            method="sccg",
-            max_added=int(cand_cfg["max_added"]),
-            batch_size=int(cand_cfg["batch_size"]),
-            allow_blocks=bool(cand_cfg["allow_blocks"]),
-            hard_two_loss=bool(cand_cfg["hard_two_loss"]),
-            rel_gain_tol=float(cand_cfg["rel_gain_tol"]),
-            seed=fam_id + 9000,
-            val_est=est if use_split else None,
-            val_factor=factor if use_split else None,
-            prob_val=prob_val if use_split else None,
-            pilot_counts_val=sz_val if use_split else None,
-        )
-        sn_g = snapshot_best_val(res_g["path"]) if use_split else res_g["path"][-1]
-        ev_g = eval_path_snapshot(sn_g, res_g, fam, bank)
-        ev_g["family"] = fam_id
-        if noisy_stresses is not None:
-            ev_g["stresses"] = evaluate_stresses(
-                ev_g["tables"], fam["const"], counts, fam["shift"], bank.root,
-                ev_g["error"] - ev_g["loss"], noisy_stresses,
-            )
-        ev_g.pop("tables", None)
-        rows_g.append(ev_g)
-        tel_g.append(
-            dict(
-                family=fam_id,
-                elapsed_s=res_g["elapsed_s"],
-                seed_added=res_g["seed_added"],
-                added_selected=int(sn_g["added"]),
-                block_accepts=res_g["block_accepts"],
-                prune_rate=res_g["prune_rate"],
-            )
-        )
-
-        # 3. Direct oracle reference F_purez_hard2l (full pilot) for transparency
-        cov_f, jac_f, wid_f = moments_for_readers(est, prob_full, factor, pz_m, pz_s, pz_l, sz_full)
-        st_f = build_qp_state(cov_f, wid_f, pen_full, counts, jac_f, b_f, r2, cal_weight=1.0, q_b=q_f)
+            q_e = out_f["q_e"]
         if q_f is None:
-            q_f = st_f.q_b
-        w_f_g = list(np.split(st_f.w0, st_f.cuts))
-        ev_f = evaluate_general(
-            est, w_f_g, pz_m, pz_s, pz_l, fam["const"],
-            fam["dirty_law"], fam["clean_law"], counts,
-            fam["shift"], bank.root, fam["exact_v"], fam["hist"],
-        )
-        w_f_infl = st_f.w0[:, 0] - omega * st_f.w0[:, 1]
-        _, jac2_f, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], pz_m, pz_s, pz_l, None)
-        ev_f["cal_ep2"] = 1e6 * float(np.sum((w_f_infl @ np.vstack([j for j in jac2_f if len(j)])) ** 2))
-        ev_f["added"] = st_f.n_readers - st_e.n_readers
-        ev_f["n_active"] = st_f.n_readers
-        ev_f["family"] = fam_id
-        if noisy_stresses is not None:
-            ev_f["stresses"] = evaluate_stresses(
-                ev_f["tables"], fam["const"], counts, fam["shift"], bank.root,
-                ev_f["error"] - ev_f["loss"], noisy_stresses,
-            )
-        ev_f.pop("tables", None)
-        rows_f.append(ev_f)
+            q_f = out_f["q_f"]
+        rows_e.append(out_f["ev_e"])
+        rows_g.append(out_f["ev_g"])
+        rows_f.append(out_f["ev_f"])
+        tel_g.append(out_f["tel_g"])
 
     return dict(
         bank=bank_name,
         profile=profile,
+        plan_omega_mode=plan_omega_mode,
         families=[families[0], families[-1]],
         n_families=len(families),
         elapsed_s=round(time.monotonic() - t0, 2),
@@ -400,6 +579,7 @@ def run_confirmatory_cohort(
         telemetry=dict(
             mean_elapsed_s=float(np.mean([v["elapsed_s"] for v in tel_g])),
             mean_added_selected=float(np.mean([v["added_selected"] for v in tel_g])),
+            mean_post_seed_added_selected=float(np.mean([v["post_seed_added_selected"] for v in tel_g])),
             mean_prune_rate=float(np.mean([v["prune_rate"] for v in tel_g])),
             mean_block_accepts=float(np.mean([v["block_accepts"] for v in tel_g])),
             mean_seed_added=float(np.mean([v["seed_added"] for v in tel_g])),
@@ -425,24 +605,218 @@ def run_confirmatory_cohort(
     )
 
 
-def merge_confirmatory_shards(shards: list[dict[str, Any]], *, margin: float) -> dict[str, Any]:
-    """Merge disjoint family shards into one exact full-cohort confirmatory result."""
-    rows_e = [r for sh in shards for r in sh["_raw_rows"]["E_both_full"]]
-    rows_g = [r for sh in shards for r in sh["_raw_rows"]["G_sccg_frozen"]]
-    rows_f = [r for sh in shards for r in sh["_raw_rows"]["F_purez_hard2l"]]
-    tel_g = [t_r for sh in shards for t_r in sh["_raw_tel"]]
-    fams = [r["family"] for r in rows_e]
+def build_stage_provenance(
+    *,
+    declaration_sha256: str,
+    stage: str,
+    bank: str,
+    profile: str,
+    expected_families: list[int],
+    shard_families: list[int],
+    shard_index: int,
+    n_shards: int,
+    margin: float,
+    run_stresses: bool,
+    candidate_config: dict[str, Any],
+    plan_omega_mode: str,
+) -> dict[str, Any]:
+    """Build strict provenance record binding a staged part or shard to its declaration and run config."""
+    return dict(
+        schema_version=2,
+        declaration_sha256=declaration_sha256,
+        stage=stage,
+        bank=bank,
+        profile=profile,
+        expected_families=[int(f) for f in expected_families],
+        shard_families=[int(f) for f in shard_families],
+        shard_index=int(shard_index),
+        n_shards=int(n_shards),
+        margin=float(margin),
+        run_stresses=bool(run_stresses),
+        candidate_config=candidate_config,
+        plan_omega_mode=plan_omega_mode,
+    )
+
+
+def validate_stage_provenance(
+    rec: dict[str, Any],
+    *,
+    expected_declaration_sha256: str,
+    expected_stage: str,
+    expected_bank: str,
+    expected_profile: str,
+    expected_families: list[int],
+    expected_shard_families: list[int],
+    expected_shard_index: int,
+    expected_n_shards: int,
+    expected_margin: float,
+    expected_run_stresses: bool,
+    expected_candidate_config: dict[str, Any],
+    expected_plan_omega_mode: str,
+    source_label: str,
+) -> None:
+    """Validate that a part or shard strictly matches the active declaration hash and run configuration."""
+    prov = rec.get("_provenance")
+    if not isinstance(prov, dict):
+        raise ValueError(f"{source_label}: missing _provenance metadata; refuse to certify unbound part")
+    if prov.get("declaration_sha256") != expected_declaration_sha256:
+        raise ValueError(
+            f"{source_label}: declaration_sha256 mismatch "
+            f"({prov.get('declaration_sha256')} != {expected_declaration_sha256})"
+        )
+    if prov.get("stage") != expected_stage:
+        raise ValueError(f"{source_label}: stage mismatch ({prov.get('stage')} != {expected_stage})")
+    if prov.get("bank") != expected_bank or rec.get("bank") != expected_bank:
+        raise ValueError(f"{source_label}: bank mismatch ({prov.get('bank')}/{rec.get('bank')} != {expected_bank})")
+    if prov.get("profile") != expected_profile or rec.get("profile") != expected_profile:
+        raise ValueError(
+            f"{source_label}: profile mismatch ({prov.get('profile')}/{rec.get('profile')} != {expected_profile})"
+        )
+    if not math.isclose(float(prov.get("margin", float("nan"))), float(expected_margin), rel_tol=0.0, abs_tol=1e-15):
+        raise ValueError(f"{source_label}: margin mismatch ({prov.get('margin')} != {expected_margin})")
+    if bool(prov.get("run_stresses")) != bool(expected_run_stresses):
+        raise ValueError(
+            f"{source_label}: run_stresses mismatch ({prov.get('run_stresses')} != {expected_run_stresses})"
+        )
+    if prov.get("candidate_config") != expected_candidate_config:
+        raise ValueError(f"{source_label}: candidate_config mismatch against active declaration")
+    if prov.get("plan_omega_mode") != expected_plan_omega_mode:
+        raise ValueError(
+            f"{source_label}: plan_omega_mode mismatch ({prov.get('plan_omega_mode')} != {expected_plan_omega_mode})"
+        )
+    if int(prov.get("shard_index", -1)) != int(expected_shard_index) or int(prov.get("n_shards", -1)) != int(
+        expected_n_shards
+    ):
+        raise ValueError(
+            f"{source_label}: shard metadata mismatch "
+            f"({prov.get('shard_index')}/{prov.get('n_shards')} != {expected_shard_index}/{expected_n_shards})"
+        )
+    if prov.get("expected_families") != expected_families:
+        raise ValueError(f"{source_label}: expected_families list does not match declaration")
+    if prov.get("shard_families") != expected_shard_families:
+        raise ValueError(f"{source_label}: shard_families list does not match expected split")
+
+
+def validate_cohort_result(
+    res: dict[str, Any],
+    *,
+    expected_bank: str,
+    expected_profile: str,
+    expected_families: list[int],
+    expected_margin: float,
+    required_stresses: tuple[str, ...] = (),
+    source_label: str = "cohort",
+) -> None:
+    """Verify exact family IDs, arm completeness, margin consistency, and compact arm pairing."""
+    if res.get("bank") != expected_bank or res.get("profile") != expected_profile:
+        raise ValueError(f"{source_label}: cohort bank/profile mismatch")
+    if int(res.get("n_families", -1)) != len(expected_families):
+        raise ValueError(f"{source_label}: n_families={res.get('n_families')} != {len(expected_families)}")
+    if res.get("families") != [expected_families[0], expected_families[-1]]:
+        raise ValueError(f"{source_label}: family range {res.get('families')} != [{expected_families[0]}, {expected_families[-1]}]")
+
+    compact = res.get("per_family_compact")
+    if not isinstance(compact, list) or [int(r["family"]) for r in compact] != expected_families:
+        raise ValueError(f"{source_label}: per_family_compact family IDs do not exactly match declaration")
+
+    arms = res.get("arms")
+    if not isinstance(arms, dict):
+        raise ValueError(f"{source_label}: missing arms mapping")
+    for arm_name in ("E_both_full", "G_sccg_frozen", "F_purez_hard2l"):
+        if arm_name not in arms:
+            raise ValueError(f"{source_label}: missing arm {arm_name}")
+        if int(arms[arm_name].get("n", -1)) != len(expected_families):
+            raise ValueError(f"{source_label}: arm {arm_name} count {arms[arm_name].get('n')} != {len(expected_families)}")
+
+    paired_g = arms["G_sccg_frozen"]["paired_bank_root_mse"]
+    if not math.isclose(float(paired_g["margin"]), float(expected_margin), rel_tol=0.0, abs_tol=1e-15):
+        raise ValueError(
+            f"{source_label}: stored paired_bank_root_mse margin {paired_g['margin']} != {expected_margin}"
+        )
+    # Cross-check paired arm alignment against per_family_compact draws
+    compact_d_mse = float(
+        np.mean([float(r["G_draw"]) ** 2 - float(r["E_draw"]) ** 2 for r in compact])
+    )
+    if not math.isclose(compact_d_mse, float(paired_g["mean_delta_mse"]), rel_tol=1e-9, abs_tol=1e-12):
+        raise ValueError(
+            f"{source_label}: per_family_compact paired delta MSE ({compact_d_mse}) "
+            f"disagrees with arm summary ({paired_g['mean_delta_mse']})"
+        )
+
+    for st_key in required_stresses:
+        for arm_name in ("E_both_full", "G_sccg_frozen"):
+            if st_key not in arms[arm_name].get("stresses", {}):
+                raise ValueError(f"{source_label}: missing required stress {st_key!r} on arm {arm_name}")
+
+
+def merge_confirmatory_shards(
+    shards: list[dict[str, Any]],
+    *,
+    margin: float,
+    expected_families: list[int] | None = None,
+) -> dict[str, Any]:
+    """Merge disjoint family shards into one exact full-cohort confirmatory result with arm-pairing checks."""
+    if not shards:
+        raise ValueError("cannot merge empty shard list")
+    bank0 = shards[0].get("bank")
+    prof0 = shards[0].get("profile")
+    mode0 = shards[0].get("plan_omega_mode", "zero")
+
+    rows_e: list[dict[str, Any]] = []
+    rows_g: list[dict[str, Any]] = []
+    rows_f: list[dict[str, Any]] = []
+    tel_g: list[dict[str, Any]] = []
+
+    for idx_sh, sh in enumerate(shards):
+        if sh.get("bank") != bank0 or sh.get("profile") != prof0:
+            raise ValueError(f"shard {idx_sh}: bank/profile mismatch against shard 0")
+        if sh.get("plan_omega_mode", "zero") != mode0:
+            raise ValueError(f"shard {idx_sh}: plan_omega_mode mismatch against shard 0")
+        raw = sh.get("_raw_rows")
+        if not isinstance(raw, dict) or not {"E_both_full", "G_sccg_frozen", "F_purez_hard2l"}.issubset(raw):
+            raise ValueError(f"shard {idx_sh}: missing required _raw_rows arms")
+        re_s = raw["E_both_full"]
+        rg_s = raw["G_sccg_frozen"]
+        rf_s = raw["F_purez_hard2l"]
+        tg_s = sh.get("_raw_tel")
+        if not isinstance(tg_s, list):
+            raise ValueError(f"shard {idx_sh}: missing _raw_tel")
+        fe = [int(r["family"]) for r in re_s]
+        fg = [int(r["family"]) for r in rg_s]
+        ff = [int(r["family"]) for r in rf_s]
+        ft = [int(r["family"]) for r in tg_s]
+        if not (fe == fg == ff == ft):
+            raise ValueError(f"shard {idx_sh}: arm/telemetry family pairing mismatch ({fe} vs {fg} vs {ff} vs {ft})")
+        prov = sh.get("_provenance")
+        if isinstance(prov, dict) and prov.get("shard_families") != fe:
+            raise ValueError(f"shard {idx_sh}: row family IDs {fe} != provenance shard_families {prov.get('shard_families')}")
+        rows_e.extend(re_s)
+        rows_g.extend(rg_s)
+        rows_f.extend(rf_s)
+        tel_g.extend(tg_s)
+
+    fams = [int(r["family"]) for r in rows_e]
     verify_disjoint_families(fams)
     order = np.argsort(fams)
     rows_e = [rows_e[i] for i in order]
     rows_g = [rows_g[i] for i in order]
     rows_f = [rows_f[i] for i in order]
     tel_g = [tel_g[i] for i in order]
+    sorted_fams = [int(r["family"]) for r in rows_e]
+    if expected_families is not None and sorted_fams != [int(f) for f in expected_families]:
+        raise ValueError(f"merged shard family IDs {sorted_fams} != expected {expected_families}")
+
     stress_names = sorted(rows_e[0]["stresses"].keys()) if "stresses" in rows_e[0] else None
+    for idx_r in range(len(rows_e)):
+        has_st = "stresses" in rows_e[idx_r]
+        if (stress_names is not None) != has_st:
+            raise ValueError("inconsistent stress evaluation presence across merged shards")
+
     return dict(
-        bank=shards[0]["bank"],
-        profile=shards[0]["profile"],
-        families=[rows_e[0]["family"], rows_e[-1]["family"]],
+        bank=bank0,
+        profile=prof0,
+        plan_omega_mode=mode0,
+        families=[sorted_fams[0], sorted_fams[-1]],
         n_families=len(rows_e),
         elapsed_s=round(sum(float(sh["elapsed_s"]) for sh in shards), 2),
         arms=dict(
@@ -453,6 +827,9 @@ def merge_confirmatory_shards(shards: list[dict[str, Any]], *, margin: float) ->
         telemetry=dict(
             mean_elapsed_s=float(np.mean([v["elapsed_s"] for v in tel_g])),
             mean_added_selected=float(np.mean([v["added_selected"] for v in tel_g])),
+            mean_post_seed_added_selected=float(
+                np.mean([v.get("post_seed_added_selected", v["added_selected"] - v["seed_added"]) for v in tel_g])
+            ),
             mean_prune_rate=float(np.mean([v["prune_rate"] for v in tel_g])),
             mean_block_accepts=float(np.mean([v["block_accepts"] for v in tel_g])),
             mean_seed_added=float(np.mean([v["seed_added"] for v in tel_g])),
@@ -476,75 +853,149 @@ def merge_confirmatory_shards(shards: list[dict[str, Any]], *, margin: float) ->
     )
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument(
-        "--declaration",
-        type=Path,
-        default=Path("benchmarks/sccg_confirmatory_declaration.json"),
-    )
-    ap.add_argument(
-        "--output",
-        type=Path,
-        default=Path("benchmarks/sccg_rp08_confirmatory.json"),
-    )
-    ap.add_argument(
-        "--stage",
-        choices=("all", "primary", "S2_beh2_boston_16M", "S3_lih_guadalupe_16M", "finalize"),
-        default="all",
-    )
-    ap.add_argument("--part-dir", type=Path, default=Path("benchmarks"))
-    ap.add_argument("--shard", type=int, default=0, help="0-indexed shard id (only used if --n-shards > 1)")
-    ap.add_argument("--n-shards", type=int, default=1, help="Split cohort families across N shards")
-    args = ap.parse_args()
+def load_validated_stage_result(
+    part_dir: Path,
+    *,
+    stage_id: str,
+    decl_sha256: str,
+    bank: str,
+    profile: str,
+    expected_families: list[int],
+    margin: float,
+    run_stresses: bool,
+    candidate_config: dict[str, Any],
+    plan_omega_mode: str,
+    required_stresses: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Load and validate a single stage from either one full part or a complete set of shards.
 
-    decl_bytes = args.declaration.read_bytes()
+    Rejects ambiguous mixtures of full parts and shards, mismatched shard counts, stale
+    declarations/margins/configs, and any family ID or arm-pairing mismatch.
+    """
+    full_p = part_dir / f"sccg_rp08_part_{stage_id}.json"
+    sh_files = sorted(part_dir.glob(f"sccg_rp08_part_{stage_id}_sh*of*.json"))
+    if full_p.exists() and sh_files:
+        raise ValueError(
+            f"Ambiguous mixture for stage {stage_id}: found both full part {full_p.name} "
+            f"and {len(sh_files)} shard file(s) {[p.name for p in sh_files]}"
+        )
+    if not full_p.exists() and not sh_files:
+        raise FileNotFoundError(f"Missing part or shards for stage {stage_id} in {part_dir}")
+
+    if full_p.exists():
+        res = json.loads(full_p.read_text())
+        validate_stage_provenance(
+            res,
+            expected_declaration_sha256=decl_sha256,
+            expected_stage=stage_id,
+            expected_bank=bank,
+            expected_profile=profile,
+            expected_families=expected_families,
+            expected_shard_families=expected_families,
+            expected_shard_index=0,
+            expected_n_shards=1,
+            expected_margin=margin,
+            expected_run_stresses=run_stresses,
+            expected_candidate_config=candidate_config,
+            expected_plan_omega_mode=plan_omega_mode,
+            source_label=full_p.name,
+        )
+        validate_cohort_result(
+            res,
+            expected_bank=bank,
+            expected_profile=profile,
+            expected_families=expected_families,
+            expected_margin=margin,
+            required_stresses=required_stresses,
+            source_label=full_p.name,
+        )
+        return res
+
+    pat = re.compile(rf"^sccg_rp08_part_{re.escape(stage_id)}_sh(\d+)of(\d+)\.json$")
+    parsed: list[tuple[int, int, Path]] = []
+    for p in sh_files:
+        m = pat.match(p.name)
+        if m is None:
+            raise ValueError(f"Unrecognized shard filename {p.name} for stage {stage_id}")
+        parsed.append((int(m.group(1)), int(m.group(2)), p))
+
+    n_shards_set = {ns for _, ns, _ in parsed}
+    if len(n_shards_set) != 1:
+        raise ValueError(f"Ambiguous mixed shard counts {sorted(n_shards_set)} for stage {stage_id}")
+    n_shards = next(iter(n_shards_set))
+    if n_shards <= 1:
+        raise ValueError(f"Invalid shard count n_shards={n_shards} for stage {stage_id}")
+    seen_indices = [si for si, _, _ in parsed]
+    if sorted(seen_indices) != list(range(n_shards)):
+        raise ValueError(
+            f"Incomplete or duplicate shard indices {sorted(seen_indices)} for stage {stage_id} (expected 0..{n_shards - 1})"
+        )
+
+    loaded_shards: list[dict[str, Any]] = []
+    for si, ns, p in sorted(parsed, key=lambda x: x[0]):
+        sh = json.loads(p.read_text())
+        expected_sh_fams = expected_families[si::ns]
+        validate_stage_provenance(
+            sh,
+            expected_declaration_sha256=decl_sha256,
+            expected_stage=stage_id,
+            expected_bank=bank,
+            expected_profile=profile,
+            expected_families=expected_families,
+            expected_shard_families=expected_sh_fams,
+            expected_shard_index=si,
+            expected_n_shards=ns,
+            expected_margin=margin,
+            expected_run_stresses=run_stresses,
+            expected_candidate_config=candidate_config,
+            expected_plan_omega_mode=plan_omega_mode,
+            source_label=p.name,
+        )
+        loaded_shards.append(sh)
+
+    merged = merge_confirmatory_shards(loaded_shards, margin=margin, expected_families=expected_families)
+    validate_cohort_result(
+        merged,
+        expected_bank=bank,
+        expected_profile=profile,
+        expected_families=expected_families,
+        expected_margin=margin,
+        required_stresses=required_stresses,
+        source_label=f"{stage_id}(merged {n_shards} shards)",
+    )
+    return merged
+
+
+def finalize_confirmatory_results(
+    declaration_path: Path,
+    part_dir: Path,
+    *,
+    output_path: Path | None = None,
+    plan_omega_mode: str = "zero",
+) -> dict[str, Any]:
+    """Validate all staged parts/shards against the declaration and evaluate Holm-Bonferroni + safety gates."""
+    if plan_omega_mode not in VALID_PLAN_OMEGA_MODES:
+        raise ValueError(f"unsupported plan_omega_mode={plan_omega_mode!r}; expected one of {VALID_PLAN_OMEGA_MODES}")
+    decl_bytes = declaration_path.read_bytes()
     decl_sha256 = hashlib.sha256(decl_bytes).hexdigest()
     decl = json.loads(decl_bytes.decode("utf-8"))
     prim = decl["primary"]
-    prim_file = args.part_dir / "sccg_rp08_part_primary.json"
+    prim_fams = list(range(int(prim["family_start"]), int(prim["family_end"]) + 1))
 
-    if args.stage in ("all", "primary"):
-        prim_fams = list(range(int(prim["family_start"]), int(prim["family_end"]) + 1))
-        prim_res = run_confirmatory_cohort(
-            prim["bank"], prim["profile"], prim_fams, decl["candidate"],
-            margin=float(prim["practical_mse_margin_mha2"]),
-            run_stresses=True,
-        )
-        prim_res.pop("_raw_rows", None)
-        prim_res.pop("_raw_tel", None)
-        prim_file.write_text(json.dumps(prim_res, indent=2, sort_keys=True) + "\n")
-        print(f"Saved {prim_file} ({prim_res['elapsed_s']}s)", flush=True)
-        if args.stage == "primary":
-            return
+    prim_res = load_validated_stage_result(
+        part_dir,
+        stage_id="primary",
+        decl_sha256=decl_sha256,
+        bank=prim["bank"],
+        profile=prim["profile"],
+        expected_families=prim_fams,
+        margin=float(prim["practical_mse_margin_mha2"]),
+        run_stresses=True,
+        candidate_config=decl["candidate"],
+        plan_omega_mode=plan_omega_mode,
+        required_stresses=("double", "pair_coh_0", "pair_coh_pi"),
+    )
 
-    for s_cfg in decl["secondary_claims"]:
-        s_id = s_cfg["id"]
-        if s_cfg["kind"] != "cohort":
-            continue
-        if args.stage in ("all", s_id):
-            all_fams = list(range(int(s_cfg["family_start"]), int(s_cfg["family_end"]) + 1))
-            if args.n_shards > 1:
-                s_fams = all_fams[args.shard :: args.n_shards]
-                sf = args.part_dir / f"sccg_rp08_part_{s_id}_sh{args.shard}of{args.n_shards}.json"
-            else:
-                s_fams = all_fams
-                sf = args.part_dir / f"sccg_rp08_part_{s_id}.json"
-            s_res = run_confirmatory_cohort(
-                s_cfg["bank"], s_cfg["profile"], s_fams, decl["candidate"],
-                margin=float(s_cfg["practical_mse_margin_mha2"]),
-                run_stresses=bool(s_cfg.get("run_stresses", False)),
-            )
-            if args.n_shards == 1:
-                s_res.pop("_raw_rows", None)
-                s_res.pop("_raw_tel", None)
-            sf.write_text(json.dumps(s_res, indent=2, sort_keys=True) + "\n")
-            print(f"Saved {sf} ({s_res['elapsed_s']}s, N={len(s_fams)})", flush=True)
-            if args.stage == s_id:
-                return
-
-    # Finalize: assemble primary + all secondary receipts (merging shards if present) and apply Holm-Bonferroni
-    prim_res = json.loads(prim_file.read_text())
     sec_results: dict[str, Any] = {}
     sec_pvals: dict[str, float] = {}
     for s_cfg in decl["secondary_claims"]:
@@ -555,20 +1006,21 @@ def main():
             sec_pvals[s_id] = float(pv)
             sec_results[s_id] = prim_res["arms"]["G_sccg_frozen"]["stresses"][st_key]
         else:
-            full_p = args.part_dir / f"sccg_rp08_part_{s_id}.json"
-            if full_p.exists():
-                s_res = json.loads(full_p.read_text())
-            else:
-                sh_files = sorted(args.part_dir.glob(f"sccg_rp08_part_{s_id}_sh*of*.json"))
-                assert sh_files, f"missing part or shards for {s_id}"
-                s_res = merge_confirmatory_shards(
-                    [json.loads(p.read_text()) for p in sh_files],
-                    margin=float(s_cfg["practical_mse_margin_mha2"]),
-                )
-                assert s_res["n_families"] == int(s_cfg["n_families"]), (
-                    f"incomplete shard merge for {s_id}: {s_res['n_families']} != {s_cfg['n_families']}"
-                )
-                full_p.write_text(json.dumps(s_res, indent=2, sort_keys=True) + "\n")
+            s_fams = list(range(int(s_cfg["family_start"]), int(s_cfg["family_end"]) + 1))
+            req_st = ("double",) if s_cfg.get("also_test_two_loss") else ()
+            s_res = load_validated_stage_result(
+                part_dir,
+                stage_id=s_id,
+                decl_sha256=decl_sha256,
+                bank=s_cfg["bank"],
+                profile=s_cfg["profile"],
+                expected_families=s_fams,
+                margin=float(s_cfg["practical_mse_margin_mha2"]),
+                run_stresses=bool(s_cfg.get("run_stresses", False)),
+                candidate_config=decl["candidate"],
+                plan_omega_mode=plan_omega_mode,
+                required_stresses=req_st,
+            )
             sec_results[s_id] = s_res
             sec_pvals[s_id] = float(
                 s_res["arms"]["G_sccg_frozen"]["paired_bank_root_mse"]["p_value_vs_margin_t"]
@@ -602,17 +1054,166 @@ def main():
     gates_eval["ALL_PRIMARY_GATES_PASSED"] = all(gates_eval.values())
 
     out = dict(
-        declaration_path=str(args.declaration),
+        declaration_path=str(declaration_path),
         declaration_sha256=decl_sha256,
+        plan_omega_mode=plan_omega_mode,
         declaration=decl,
         primary_result=prim_res,
         primary_gates=gates_eval,
         secondary_results=sec_results,
         secondary_holm_bonferroni=holm,
     )
-    args.output.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
+    if output_path is not None:
+        output_path.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
+    return out
 
-    print(f"\n=== RP-08 CONFIRMATORY PRIMARY: {prim['bank']} ({prim['profile']}, N={prim_res['n_families']}) ===", flush=True)
+
+def _write_stage_part(
+    part_dir: Path,
+    *,
+    stage_id: str,
+    decl_sha256: str,
+    bank: str,
+    profile: str,
+    all_fams: list[int],
+    cand_cfg: dict[str, Any],
+    margin: float,
+    run_stresses: bool,
+    shard: int,
+    n_shards: int,
+    plan_omega_mode: str,
+) -> Path:
+    if n_shards < 1:
+        raise ValueError(f"n_shards must be >= 1, got {n_shards}")
+    if not (0 <= shard < n_shards):
+        raise ValueError(f"shard={shard} out of range for n_shards={n_shards}")
+    if n_shards > 1:
+        s_fams = all_fams[shard::n_shards]
+        out_file = part_dir / f"sccg_rp08_part_{stage_id}_sh{shard}of{n_shards}.json"
+    else:
+        s_fams = all_fams
+        out_file = part_dir / f"sccg_rp08_part_{stage_id}.json"
+
+    res = run_confirmatory_cohort(
+        bank,
+        profile,
+        s_fams,
+        cand_cfg,
+        margin=margin,
+        run_stresses=run_stresses,
+        plan_omega_mode=plan_omega_mode,
+    )
+    res["_provenance"] = build_stage_provenance(
+        declaration_sha256=decl_sha256,
+        stage=stage_id,
+        bank=bank,
+        profile=profile,
+        expected_families=all_fams,
+        shard_families=s_fams,
+        shard_index=shard,
+        n_shards=n_shards,
+        margin=margin,
+        run_stresses=run_stresses,
+        candidate_config=cand_cfg,
+        plan_omega_mode=plan_omega_mode,
+    )
+    if n_shards == 1:
+        res.pop("_raw_rows", None)
+        res.pop("_raw_tel", None)
+    out_file.write_text(json.dumps(res, indent=2, sort_keys=True) + "\n")
+    print(f"Saved {out_file} ({res['elapsed_s']}s, N={len(s_fams)})", flush=True)
+    return out_file
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--declaration",
+        type=Path,
+        default=Path("benchmarks/sccg_confirmatory_declaration.json"),
+    )
+    ap.add_argument(
+        "--output",
+        type=Path,
+        default=Path("benchmarks/sccg_rp08_confirmatory.json"),
+    )
+    ap.add_argument(
+        "--stage",
+        choices=("all", "primary", "S2_beh2_boston_16M", "S3_lih_guadalupe_16M", "finalize"),
+        default="all",
+    )
+    ap.add_argument("--part-dir", type=Path, default=Path("benchmarks"))
+    ap.add_argument("--shard", type=int, default=0, help="0-indexed shard id (only used if --n-shards > 1)")
+    ap.add_argument("--n-shards", type=int, default=1, help="Split cohort families across N shards")
+    ap.add_argument(
+        "--plan-omega-mode",
+        choices=VALID_PLAN_OMEGA_MODES,
+        default="zero",
+        help="Measurement-only planning omega policy ('zero' or 'pilot'; exact_v is never used in planning)",
+    )
+    args = ap.parse_args()
+
+    decl_bytes = args.declaration.read_bytes()
+    decl_sha256 = hashlib.sha256(decl_bytes).hexdigest()
+    decl = json.loads(decl_bytes.decode("utf-8"))
+    prim = decl["primary"]
+
+    if args.stage in ("all", "primary"):
+        prim_fams = list(range(int(prim["family_start"]), int(prim["family_end"]) + 1))
+        _write_stage_part(
+            args.part_dir,
+            stage_id="primary",
+            decl_sha256=decl_sha256,
+            bank=prim["bank"],
+            profile=prim["profile"],
+            all_fams=prim_fams,
+            cand_cfg=decl["candidate"],
+            margin=float(prim["practical_mse_margin_mha2"]),
+            run_stresses=True,
+            shard=args.shard if args.stage == "primary" else 0,
+            n_shards=args.n_shards if args.stage == "primary" else 1,
+            plan_omega_mode=args.plan_omega_mode,
+        )
+        if args.stage == "primary":
+            return
+
+    for s_cfg in decl["secondary_claims"]:
+        s_id = s_cfg["id"]
+        if s_cfg["kind"] != "cohort":
+            continue
+        if args.stage in ("all", s_id):
+            all_fams = list(range(int(s_cfg["family_start"]), int(s_cfg["family_end"]) + 1))
+            _write_stage_part(
+                args.part_dir,
+                stage_id=s_id,
+                decl_sha256=decl_sha256,
+                bank=s_cfg["bank"],
+                profile=s_cfg["profile"],
+                all_fams=all_fams,
+                cand_cfg=decl["candidate"],
+                margin=float(s_cfg["practical_mse_margin_mha2"]),
+                run_stresses=bool(s_cfg.get("run_stresses", False)),
+                shard=args.shard if args.stage == s_id else 0,
+                n_shards=args.n_shards if args.stage == s_id else 1,
+                plan_omega_mode=args.plan_omega_mode,
+            )
+            if args.stage == s_id:
+                return
+
+    out = finalize_confirmatory_results(
+        args.declaration,
+        args.part_dir,
+        output_path=args.output,
+        plan_omega_mode=args.plan_omega_mode,
+    )
+    prim_res = out["primary_result"]
+    gates_eval = out["primary_gates"]
+    holm = out["secondary_holm_bonferroni"]
+
+    print(
+        f"\n=== RP-08 CONFIRMATORY PRIMARY: {prim['bank']} ({prim['profile']}, N={prim_res['n_families']}, plan_omega={args.plan_omega_mode}) ===",
+        flush=True,
+    )
     for arm_name in ("E_both_full", "G_sccg_frozen", "F_purez_hard2l"):
         a = prim_res["arms"][arm_name]
         p = a["paired_bank_root_mse"]

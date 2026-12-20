@@ -381,10 +381,10 @@ def run_rp09_transfer_cohort(
             q_f2 = st_f2.q_b
         add_row("F_purez_hard2l", score_weights(st_f2.w0, st_f2.cuts, pz_m, pz_s, pz_l, time.monotonic() - ts))
 
-        # SCCG pure_z hard2l (split-pilot val-selected)
+        # SCCG pure_z hard2l (split-pilot val-selected, measurement-only planning omega=0.0)
         res_g = run_sccg_path(
             eb, est, factor, prob_fit, sz_fit, counts, pen_sp,
-            fam["target"], fam["const"], omega=omega, pool="pure_z", method="sccg",
+            fam["target"], fam["const"], omega=0.0, pool="pure_z", method="sccg",
             max_added=max_added, batch_size=batch_size, allow_blocks=True, hard_two_loss=True,
             seed=fam_id + 333,
             val_est=est, val_factor=factor, prob_val=prob_val, pilot_counts_val=sz_val,

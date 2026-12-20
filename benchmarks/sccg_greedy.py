@@ -101,6 +101,7 @@ def run_sccg_path(
     # Identify target vs off-list local positions inside each setting
     n_t_by_g = [len(x) for x in eb.target_idx]
     n_tot_by_g = [len(x) for x in idx_all]
+    target_slots = int(sum(n_t_by_g))
 
     cov_full, jac_full, wid_full = moments_for_readers(
         est, prob_fit, factor, masks_all, signs_all, loc_all, pilot_counts_fit
@@ -189,6 +190,8 @@ def run_sccg_path(
                 seed_added += 1
                 u_new = az_perp[:, j_best] / norms[j_best]
                 q_cur = np.column_stack([q_cur, u_new])
+    if seed_added > max_added:
+        raise ValueError(f"hard_two_loss required {seed_added} seed readers, exceeding max_added={max_added}")
 
     # Precompute word flip/quadrature keys for block grouping
     flip_w, _, yc_w = word_bitmasks(eb.all_words, eb.n)
@@ -248,7 +251,17 @@ def run_sccg_path(
 
     st_infl, st_rd, act_idx = solve_active()
     n_init = st_infl.n_readers
-    path: list[dict[str, Any]] = [snapshot(0, 0, st_infl, st_rd, act_idx, dict(kind="init", pruned=0, evaluated=0))]
+    assert n_init == target_slots + seed_added
+    path: list[dict[str, Any]] = [
+        snapshot(
+            0,
+            n_init - target_slots,
+            st_infl,
+            st_rd,
+            act_idx,
+            dict(kind="init", pruned=0, evaluated=0, post_seed_added=0),
+        )
+    ]
     prev_obj = path[0]["obj_mha2"]
 
     # Cache dense Q_B^T A_use once per rank change for fast column span projection
@@ -273,9 +286,9 @@ def run_sccg_path(
     total_pruned = 0
     block_accepts = 0
 
-    while (st_infl.n_readers - n_init) < max_added:
+    while (st_infl.n_readers - target_slots) < max_added:
         step += 1
-        rem_budget = max_added - (st_infl.n_readers - n_init)
+        rem_budget = max_added - (st_infl.n_readers - target_slots)
         k_take = min(batch_size, rem_budget)
 
         # Gather all inactive candidates across settings
@@ -539,11 +552,17 @@ def run_sccg_path(
 
         snap = snapshot(
             step,
-            st_infl.n_readers - n_init,
+            st_infl.n_readers - target_slots,
             st_infl,
             st_rd,
             act_idx,
-            dict(kind=round_kind, pred_gain_mha2=pred_gain, evaluated=round_eval, pruned=round_pruned),
+            dict(
+                kind=round_kind,
+                pred_gain_mha2=pred_gain,
+                evaluated=round_eval,
+                pruned=round_pruned,
+                post_seed_added=st_infl.n_readers - n_init,
+            ),
         )
         # Verify monotonicity on frozen objective (up to numerical tolerance)
         assert snap["obj_mha2"] <= prev_obj + 1e-8, (
@@ -560,10 +579,12 @@ def run_sccg_path(
         method=method,
         pool=pool,
         elapsed_s=round(time.monotonic() - t_start, 3),
+        target_slots=target_slots,
         seed_added=seed_added,
         n_init=n_init,
         n_final=st_infl.n_readers,
-        added=st_infl.n_readers - n_init,
+        added=st_infl.n_readers - target_slots,
+        post_seed_added=st_infl.n_readers - n_init,
         block_accepts=block_accepts,
         total_evaluated=total_evaluated,
         total_pruned=total_pruned,

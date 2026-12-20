@@ -500,7 +500,7 @@ def safe_screen_single_candidates(
     """
     n_cand = len(cand_settings)
     if n_cand == 0:
-        return [], dict(total=0, evaluated=0, pruned=0)
+        return [], dict(total=0, evaluated=0, pruned=0, non_psd=0)
 
     w0 = state.w0[:, rhs_col]
     nu0 = state.nu0[:, rhs_col]
@@ -548,9 +548,17 @@ def safe_screen_single_candidates(
             quad_k = quad_v
         sigma_unc[pos] = q_diag[pos] - quad_k
 
-    valid = sigma_unc > curv_rel_tol * np.maximum(np.abs(q_diag), 1.0)
-    ub = np.where(valid, (psi * psi) / (2.0 * np.where(valid, sigma_unc, 1.0)), -1.0)
-    order = np.argsort(-ub)
+    curv_tol = curv_rel_tol * np.maximum(np.abs(q_diag), 1.0)
+    non_psd = sigma_unc < -curv_tol
+    pos_unc = sigma_unc > curv_tol
+    near_zero_unc = (~pos_unc) & (~non_psd)
+
+    # Valid finite UB when sigma_unc > curv_tol; uninformative (+inf) when sigma_unc is near zero
+    # (so constrained curvature is evaluated explicitly); exclude materially negative (non-PSD) rows.
+    ub = np.full(n_cand, -1.0, dtype=float)
+    ub[pos_unc] = (psi[pos_unc] * psi[pos_unc]) / (2.0 * sigma_unc[pos_unc])
+    ub[near_zero_unc] = np.where(np.abs(psi[near_zero_unc]) > 0.0, np.inf, 0.0)
+    order = np.argsort(-ub, kind="stable")
 
     # Precompute B0_g slices and candidate local-index maps once
     starts = np.r_[0, state.cuts]
@@ -571,6 +579,8 @@ def safe_screen_single_candidates(
     evaluated = 0
     for idx_i in order:
         i = int(idx_i)
+        if non_psd[i]:
+            continue
         threshold = best[-1]["gain"] if len(best) >= top_k else 0.0
         if ub[i] <= threshold:
             break
@@ -593,7 +603,7 @@ def safe_screen_single_candidates(
             b0_kinv_k = b0_qinv_k
         u_vec = cand_a0[:, i] - b0_kinv_k
         sigma = float(sigma_unc[i] + u_vec @ cho_solve(state.dual_factor, u_vec))
-        if sigma <= curv_rel_tol * max(abs(float(q_diag[i])), 1.0):
+        if sigma <= float(curv_tol[i]):
             continue
         gain = float((psi[i] * psi[i]) / (2.0 * sigma))
         entry = dict(
@@ -610,7 +620,13 @@ def safe_screen_single_candidates(
         if len(best) > top_k:
             best.pop()
 
-    stats = dict(total=n_cand, evaluated=evaluated, pruned=n_cand - evaluated)
+    n_non_psd = int(np.sum(non_psd))
+    stats = dict(
+        total=n_cand,
+        evaluated=evaluated,
+        pruned=n_cand - evaluated - n_non_psd,
+        non_psd=n_non_psd,
+    )
     return best, stats
 
 

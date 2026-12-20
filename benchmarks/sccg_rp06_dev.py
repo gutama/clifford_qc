@@ -176,7 +176,8 @@ def run_rp06_cohort(
         target_pad = pad_target(fam["target"], len(eb.all_words))
         rhs_1l = ambient_rhs(a_1l, n_sec1, n_l1, target_pad, fam["const"])
         rhs_2l = ambient_rhs(a_2l, n_sec2, n_l2, target_pad, fam["const"])
-        omega = float(fam["exact_v"] - fam["shift"])
+        eval_omega = float(fam["exact_v"] - fam["shift"])
+        plan_omega = 0.0
 
         # 1. Full-pilot and split-pilot Arm E incumbents
         for tag, prob_u, sc_u, pen_u in (
@@ -193,7 +194,7 @@ def run_rp06_cohort(
                 fam["dirty_law"], fam["clean_law"], counts,
                 fam["shift"], bank.root, fam["exact_v"], fam["hist"],
             )
-            w_infl = st_e.w0[:, 0] - omega * st_e.w0[:, 1]
+            w_infl = st_e.w0[:, 0] - eval_omega * st_e.w0[:, 1]
             _, jac_ep2, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], t_m, t_s, t_l, None)
             u_ep2 = np.vstack([j for j in jac_ep2 if len(j)])
             ev["cal_ep2"] = 1e6 * float(np.sum((w_infl @ u_ep2) ** 2))
@@ -220,17 +221,17 @@ def run_rp06_cohort(
                 fam["dirty_law"], fam["clean_law"], counts,
                 fam["shift"], bank.root, fam["exact_v"], fam["hist"],
             )
-            w_infl = st_f.w0[:, 0] - omega * st_f.w0[:, 1]
+            w_infl = st_f.w0[:, 0] - eval_omega * st_f.w0[:, 1]
             _, jac_ep2, _ = moments_for_readers(fam["est_cal2"], fam["dirty_law"], fam["factor_cal2"], pz_m, pz_s, pz_l, None)
             u_ep2 = np.vstack([j for j in jac_ep2 if len(j)])
             ev["cal_ep2"] = 1e6 * float(np.sum((w_infl @ u_ep2) ** 2))
             ev["added"] = st_f.n_readers - int(sum(len(x) for x in t_idx))
             ev["n_active"] = st_f.n_readers
             ev["elapsed_s"] = round(f_time, 3)
-            # Compute exact influence objective at F_purez_hard2l_full for gain-recovery ratio
+            # Compute planning objective at F_purez_hard2l_full for gain-recovery ratio
             if tag == "F_purez_hard2l_full":
                 st_fi = build_qp_state(
-                    cov_f, wid_f, pen_u, counts, jac_f, b_f, rhs_2l[:, 0] - omega * rhs_2l[:, 1],
+                    cov_f, wid_f, pen_u, counts, jac_f, b_f, rhs_2l[:, 0] - plan_omega * rhs_2l[:, 1],
                     cal_weight=1.0, q_b=q_b_f,
                 )
                 f_obj_full = 2e6 * float(st_fi.obj_quad[0])
@@ -243,7 +244,7 @@ def run_rp06_cohort(
             tracemalloc.start()
         res_full = run_sccg_path(
             eb, est, factor, prob_full, sizes_full, counts, pen_full,
-            fam["target"], fam["const"], omega=omega, pool="pure_z", method="sccg",
+            fam["target"], fam["const"], omega=plan_omega, pool="pure_z", method="sccg",
             max_added=max_added, batch_size=batch_size, allow_blocks=True, hard_two_loss=True,
             seed=fam_id,
         )
@@ -279,7 +280,7 @@ def run_rp06_cohort(
         ):
             res_sp = run_sccg_path(
                 eb, est, factor, prob_fit, sizes_fit, counts, pen_split,
-                fam["target"], fam["const"], omega=omega, pool="pure_z", method=m_name,
+                fam["target"], fam["const"], omega=plan_omega, pool="pure_z", method=m_name,
                 max_added=max_added, batch_size=batch_size, allow_blocks=True, hard_two_loss=True,
                 seed=fam_id + 777,
                 val_est=est, val_factor=factor, prob_val=prob_val, pilot_counts_val=sizes_val,
@@ -308,7 +309,7 @@ def run_rp06_cohort(
                 tracemalloc.start()
             res_sf = run_sccg_path(
                 eb, est, factor, prob_fit, sizes_fit, counts, pen_split,
-                fam["target"], fam["const"], omega=omega, pool="coherence_safe", method="sccg",
+                fam["target"], fam["const"], omega=plan_omega, pool="coherence_safe", method="sccg",
                 max_added=max_added, batch_size=batch_size, allow_blocks=True, hard_two_loss=True,
                 seed=fam_id + 999,
                 val_est=est, val_factor=factor, prob_val=prob_val, pilot_counts_val=sizes_val,

@@ -519,3 +519,66 @@ def test_rp05_beh2_ambient_constraints_and_offlist_moments_fd():
     )
     assert parts is not None
     np.testing.assert_allclose(1e6 * var_analytic, float(parts[1] + parts[2]), rtol=1e-7, atol=1e-10)
+
+
+def test_safe_screen_near_zero_and_negative_unconstrained_curvature() -> None:
+    """Near-zero sigma_unc must get +inf UB and evaluate exact constrained curvature; negative sigma_unc is non-PSD."""
+    # Exact scalar counterexample: K = B = b = 1, k = 0.5, q = 0.25 + 1e-12, a = 1, h = 0
+    # Unconstrained curvature sigma_unc = 1e-12 <= curv_rel_tol, but constrained sigma = 0.25 + 1e-12 and gain = 0.5.
+    st = build_qp_state(
+        cov_by_g=[np.array([[1.0]])],
+        widths_by_g=[np.array([0.0])],
+        ridge_by_g=[0.0],
+        counts=np.array([1.0]),
+        jac_by_g=[np.zeros((1, 0))],
+        b_amb=np.array([[1.0]]),
+        b_rhs=np.array([[1.0]]),
+        cal_weight=0.0,
+    )
+    a_amb = np.array([1.0])
+    a0 = st.q_b.T @ a_amb  # [[1.0]] or [1.0]
+
+    exact_near_zero = price_single_column(st, np.array([0.5]), 0.25 + 1e-12, 0.0, a_amb)
+    assert exact_near_zero["feasible"] is True
+    assert exact_near_zero["non_psd"] is False
+    assert exact_near_zero["degenerate"] is False
+    assert np.isinf(exact_near_zero["ub_gain"])
+    np.testing.assert_allclose(exact_near_zero["sigma"], 0.25 + 1e-12, rtol=1e-10)
+    np.testing.assert_allclose(exact_near_zero["gain"], 0.5, rtol=1e-10)
+
+    top_nz, stats_nz = safe_screen_single_candidates(
+        st,
+        cand_settings=np.array([0]),
+        cand_v_cross_by_g={0: np.array([[0.5]])},
+        cand_v_diag=np.array([0.25 + 1e-12]),
+        cand_u_lr=np.zeros((1, 0)),
+        cand_h=np.array([0.0]),
+        cand_a0=a0.reshape(1, 1),
+        top_k=1,
+    )
+    assert len(top_nz) == 1
+    assert np.isinf(top_nz[0]["ub"])
+    np.testing.assert_allclose(top_nz[0]["sigma"], exact_near_zero["sigma"], rtol=1e-12)
+    np.testing.assert_allclose(top_nz[0]["gain"], exact_near_zero["gain"], rtol=1e-12)
+    assert stats_nz == dict(total=1, evaluated=1, pruned=0, non_psd=0)
+
+    # Materially negative unconstrained curvature (sigma_unc = -1e-3) is classified as non_psd, not pruned
+    exact_neg = price_single_column(st, np.array([0.5]), 0.25 - 1e-3, 0.0, a_amb)
+    assert exact_neg["non_psd"] is True
+    assert exact_neg["gain"] == 0.0
+
+    top_mix, stats_mix = safe_screen_single_candidates(
+        st,
+        cand_settings=np.array([0, 0]),
+        cand_v_cross_by_g={0: np.array([[0.5, 0.5]])},
+        cand_v_diag=np.array([0.25 - 1e-3, 0.25 + 1e-12]),
+        cand_u_lr=np.zeros((2, 0)),
+        cand_h=np.array([0.0, 0.0]),
+        cand_a0=np.hstack([a0.reshape(1, 1), a0.reshape(1, 1)]),
+        top_k=2,
+    )
+    assert len(top_mix) == 1
+    assert top_mix[0]["cand_idx"] == 1
+    np.testing.assert_allclose(top_mix[0]["gain"], 0.5, rtol=1e-10)
+    assert stats_mix == dict(total=2, evaluated=1, pruned=0, non_psd=1)
+
