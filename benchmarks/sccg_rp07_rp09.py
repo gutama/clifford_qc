@@ -819,6 +819,8 @@ def run_rp09_water(families: list[int], cache_dir: Path) -> dict[str, Any]:
         rp01_extended=rp01_w,
         ridge_unclipping_mean={k: float(np.mean([r[k] for r in ridge_stats])) for k in ridge_stats[0]},
         summary=summary,
+        raw_arm_rows={k: [{kk: vv for kk, vv in r.items() if kk != "tables"} for r in v] for k, v in arm_rows.items()},
+        raw_ridge_stats=ridge_stats,
     )
 
 
@@ -831,7 +833,8 @@ def main():
     )
     ap.add_argument("--output", type=Path, default=Path("benchmarks/sccg_rp07_rp09.json"))
     ap.add_argument("--water-cache", type=Path, default=Path("/tmp/sccg_water_cache"))
-    ap.add_argument("--n-water", type=int, default=3)
+    ap.add_argument("--water-start", type=int, default=2100)
+    ap.add_argument("--n-water", type=int, default=2)
     args = ap.parse_args()
 
     out: dict[str, Any] = json.loads(args.output.read_text()) if args.output.exists() else {}
@@ -911,7 +914,9 @@ def main():
                     )
 
     if args.part in ("all", "water"):
-        out["rp09_water"] = run_rp09_water(list(range(2100, 2100 + args.n_water)), args.water_cache)
+        out["rp09_water"] = run_rp09_water(
+            list(range(args.water_start, args.water_start + args.n_water)), args.water_cache
+        )
         save_now()
         rec = out["rp09_water"]
         print(

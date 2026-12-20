@@ -286,6 +286,11 @@ def run_confirmatory_cohort(
         r1 = ambient_rhs(a1, ns1, nl1, tpad, fam["const"])
         r2 = ambient_rhs(a2, ns2, nl2, tpad, fam["const"])
         omega = float(fam["exact_v"] - fam["shift"])
+        noisy_stresses = (
+            {k: fam["dist_fn"](p, fam["drift"]) for k, p in beh2_stresses.items()}
+            if beh2_stresses is not None
+            else None
+        )
 
         # 1. Full-pilot comparator E_both_full
         cov_e, jac_e, wid_e = moments_for_readers(est, prob_full, factor, t_m, t_s, t_l, sz_full)
@@ -304,9 +309,10 @@ def run_confirmatory_cohort(
         ev_e["added"] = 0
         ev_e["n_active"] = st_e.n_readers
         ev_e["family"] = fam_id
-        if beh2_stresses is not None:
+        if noisy_stresses is not None:
             ev_e["stresses"] = evaluate_stresses(
-                beh2_stresses, fam, ev_e["tables"], fam["const"], ev_e["error"]
+                ev_e["tables"], fam["const"], counts, fam["shift"], bank.root,
+                ev_e["error"] - ev_e["loss"], noisy_stresses,
             )
         ev_e.pop("tables", None)
         rows_e.append(ev_e)
@@ -337,9 +343,10 @@ def run_confirmatory_cohort(
         sn_g = snapshot_best_val(res_g["path"]) if use_split else res_g["path"][-1]
         ev_g = eval_path_snapshot(sn_g, res_g, fam, bank)
         ev_g["family"] = fam_id
-        if beh2_stresses is not None:
+        if noisy_stresses is not None:
             ev_g["stresses"] = evaluate_stresses(
-                beh2_stresses, fam, ev_g["tables"], fam["const"], ev_g["error"]
+                ev_g["tables"], fam["const"], counts, fam["shift"], bank.root,
+                ev_g["error"] - ev_g["loss"], noisy_stresses,
             )
         ev_g.pop("tables", None)
         rows_g.append(ev_g)
@@ -371,9 +378,10 @@ def run_confirmatory_cohort(
         ev_f["added"] = st_f.n_readers - st_e.n_readers
         ev_f["n_active"] = st_f.n_readers
         ev_f["family"] = fam_id
-        if beh2_stresses is not None:
+        if noisy_stresses is not None:
             ev_f["stresses"] = evaluate_stresses(
-                beh2_stresses, fam, ev_f["tables"], fam["const"], ev_f["error"]
+                ev_f["tables"], fam["const"], counts, fam["shift"], bank.root,
+                ev_f["error"] - ev_f["loss"], noisy_stresses,
             )
         ev_f.pop("tables", None)
         rows_f.append(ev_f)
@@ -412,6 +420,59 @@ def run_confirmatory_cohort(
             )
             for i in range(len(families))
         ],
+        _raw_rows=dict(E_both_full=rows_e, G_sccg_frozen=rows_g, F_purez_hard2l=rows_f),
+        _raw_tel=tel_g,
+    )
+
+
+def merge_confirmatory_shards(shards: list[dict[str, Any]], *, margin: float) -> dict[str, Any]:
+    """Merge disjoint family shards into one exact full-cohort confirmatory result."""
+    rows_e = [r for sh in shards for r in sh["_raw_rows"]["E_both_full"]]
+    rows_g = [r for sh in shards for r in sh["_raw_rows"]["G_sccg_frozen"]]
+    rows_f = [r for sh in shards for r in sh["_raw_rows"]["F_purez_hard2l"]]
+    tel_g = [t_r for sh in shards for t_r in sh["_raw_tel"]]
+    fams = [r["family"] for r in rows_e]
+    verify_disjoint_families(fams)
+    order = np.argsort(fams)
+    rows_e = [rows_e[i] for i in order]
+    rows_g = [rows_g[i] for i in order]
+    rows_f = [rows_f[i] for i in order]
+    tel_g = [tel_g[i] for i in order]
+    stress_names = sorted(rows_e[0]["stresses"].keys()) if "stresses" in rows_e[0] else None
+    return dict(
+        bank=shards[0]["bank"],
+        profile=shards[0]["profile"],
+        families=[rows_e[0]["family"], rows_e[-1]["family"]],
+        n_families=len(rows_e),
+        elapsed_s=round(sum(float(sh["elapsed_s"]) for sh in shards), 2),
+        arms=dict(
+            E_both_full=summarize_confirmatory_arm(rows_e, rows_e, margin=margin, stress_names=stress_names),
+            G_sccg_frozen=summarize_confirmatory_arm(rows_g, rows_e, margin=margin, stress_names=stress_names),
+            F_purez_hard2l=summarize_confirmatory_arm(rows_f, rows_e, margin=margin, stress_names=stress_names),
+        ),
+        telemetry=dict(
+            mean_elapsed_s=float(np.mean([v["elapsed_s"] for v in tel_g])),
+            mean_added_selected=float(np.mean([v["added_selected"] for v in tel_g])),
+            mean_prune_rate=float(np.mean([v["prune_rate"] for v in tel_g])),
+            mean_block_accepts=float(np.mean([v["block_accepts"] for v in tel_g])),
+            mean_seed_added=float(np.mean([v["seed_added"] for v in tel_g])),
+        ),
+        per_family_compact=[
+            dict(
+                family=rows_e[i]["family"],
+                E_draw=rows_e[i]["draw"],
+                G_draw=rows_g[i]["draw"],
+                F_draw=rows_f[i]["draw"],
+                E_draw_end=rows_e[i]["draw_endpoint"],
+                G_draw_end=rows_g[i]["draw_endpoint"],
+                sel_err=rows_e[i]["selection_error"],
+                E_width=2.0 * rows_e[i]["half_width"],
+                G_width=2.0 * rows_g[i]["half_width"],
+                E_cov=rows_e[i]["covered_root"],
+                G_cov=rows_g[i]["covered_root"],
+            )
+            for i in range(len(rows_e))
+        ],
     )
 
 
@@ -432,11 +493,9 @@ def main():
         choices=("all", "primary", "S2_beh2_boston_16M", "S3_lih_guadalupe_16M", "finalize"),
         default="all",
     )
-    ap.add_argument(
-        "--part-dir",
-        type=Path,
-        default=Path("benchmarks"),
-    )
+    ap.add_argument("--part-dir", type=Path, default=Path("benchmarks"))
+    ap.add_argument("--shard", type=int, default=0, help="0-indexed shard id (only used if --n-shards > 1)")
+    ap.add_argument("--n-shards", type=int, default=1, help="Split cohort families across N shards")
     args = ap.parse_args()
 
     decl_bytes = args.declaration.read_bytes()
@@ -452,6 +511,8 @@ def main():
             margin=float(prim["practical_mse_margin_mha2"]),
             run_stresses=True,
         )
+        prim_res.pop("_raw_rows", None)
+        prim_res.pop("_raw_tel", None)
         prim_file.write_text(json.dumps(prim_res, indent=2, sort_keys=True) + "\n")
         print(f"Saved {prim_file} ({prim_res['elapsed_s']}s)", flush=True)
         if args.stage == "primary":
@@ -462,19 +523,27 @@ def main():
         if s_cfg["kind"] != "cohort":
             continue
         if args.stage in ("all", s_id):
-            s_fams = list(range(int(s_cfg["family_start"]), int(s_cfg["family_end"]) + 1))
+            all_fams = list(range(int(s_cfg["family_start"]), int(s_cfg["family_end"]) + 1))
+            if args.n_shards > 1:
+                s_fams = all_fams[args.shard :: args.n_shards]
+                sf = args.part_dir / f"sccg_rp08_part_{s_id}_sh{args.shard}of{args.n_shards}.json"
+            else:
+                s_fams = all_fams
+                sf = args.part_dir / f"sccg_rp08_part_{s_id}.json"
             s_res = run_confirmatory_cohort(
                 s_cfg["bank"], s_cfg["profile"], s_fams, decl["candidate"],
                 margin=float(s_cfg["practical_mse_margin_mha2"]),
                 run_stresses=bool(s_cfg.get("run_stresses", False)),
             )
-            sf = args.part_dir / f"sccg_rp08_part_{s_id}.json"
+            if args.n_shards == 1:
+                s_res.pop("_raw_rows", None)
+                s_res.pop("_raw_tel", None)
             sf.write_text(json.dumps(s_res, indent=2, sort_keys=True) + "\n")
-            print(f"Saved {sf} ({s_res['elapsed_s']}s)", flush=True)
+            print(f"Saved {sf} ({s_res['elapsed_s']}s, N={len(s_fams)})", flush=True)
             if args.stage == s_id:
                 return
 
-    # Finalize: assemble primary + all secondary receipts and apply Holm-Bonferroni
+    # Finalize: assemble primary + all secondary receipts (merging shards if present) and apply Holm-Bonferroni
     prim_res = json.loads(prim_file.read_text())
     sec_results: dict[str, Any] = {}
     sec_pvals: dict[str, float] = {}
@@ -486,7 +555,20 @@ def main():
             sec_pvals[s_id] = float(pv)
             sec_results[s_id] = prim_res["arms"]["G_sccg_frozen"]["stresses"][st_key]
         else:
-            s_res = json.loads((args.part_dir / f"sccg_rp08_part_{s_id}.json").read_text())
+            full_p = args.part_dir / f"sccg_rp08_part_{s_id}.json"
+            if full_p.exists():
+                s_res = json.loads(full_p.read_text())
+            else:
+                sh_files = sorted(args.part_dir.glob(f"sccg_rp08_part_{s_id}_sh*of*.json"))
+                assert sh_files, f"missing part or shards for {s_id}"
+                s_res = merge_confirmatory_shards(
+                    [json.loads(p.read_text()) for p in sh_files],
+                    margin=float(s_cfg["practical_mse_margin_mha2"]),
+                )
+                assert s_res["n_families"] == int(s_cfg["n_families"]), (
+                    f"incomplete shard merge for {s_id}: {s_res['n_families']} != {s_cfg['n_families']}"
+                )
+                full_p.write_text(json.dumps(s_res, indent=2, sort_keys=True) + "\n")
             sec_results[s_id] = s_res
             sec_pvals[s_id] = float(
                 s_res["arms"]["G_sccg_frozen"]["paired_bank_root_mse"]["p_value_vs_margin_t"]
