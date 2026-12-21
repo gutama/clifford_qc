@@ -1,0 +1,89 @@
+{
+  "schema_version": "sccg_rp08_v1",
+  "frozen_from_dev_cohorts": [
+    "benchmarks/sccg_rp06_beh2_guadalupe.json (families 2000-2019)",
+    "benchmarks/sccg_rp06_beh2_boston.json (families 2000-2019)"
+  ],
+  "forbidden_published_and_dev_ranges": [
+    [304, 382],
+    [500, 539],
+    [900, 939],
+    [1200, 1239],
+    [1600, 1799],
+    [2000, 2019],
+    [2100, 2119]
+  ],
+  "budget_millions": 16,
+  "comparator": {
+    "name": "E_both_full",
+    "description": "Full-pilot (3.92M) calibrated, hard single-loss protected estimator on complete target readers at fixed published endpoint counts."
+  },
+  "candidate": {
+    "name": "G_sccg_pz_hard2l_split_val",
+    "description": "Split-pilot (1.96M fit / 1.96M val) SCCG with safe screening and out-of-span W_C blocks over off-list pure-Z readers with exact hard two-electron-loss constraints, whole-path selected once by unregularized validation variance.",
+    "pool": "pure_z",
+    "method": "sccg",
+    "hard_two_loss": true,
+    "allow_blocks": true,
+    "split_pilot": true,
+    "max_added": 120,
+    "batch_size": 10,
+    "rel_gain_tol": 1e-6
+  },
+  "primary": {
+    "id": "P_beh2_guadalupe_16M",
+    "bank": "beh2",
+    "profile": "guadalupe",
+    "family_start": 3000,
+    "family_end": 3079,
+    "n_families": 80,
+    "estimand": "paired_sampled_bank_root_mse_mha2",
+    "practical_mse_margin_mha2": 0.015,
+    "ucl_confidence_level": 0.975,
+    "ucl_sidedness": "one_sided_upper_equivalent_to_95pct_two_sided_upper",
+    "ucl_methods_required": ["bca_bootstrap", "studentized_bootstrap", "paired_t", "percentile_bootstrap"],
+    "bootstrap_resamples": 10000
+  },
+  "safety_gates": {
+    "max_den_failures": 0,
+    "require_narrower_mean_width": true,
+    "min_primary_root_coverage": 0.85,
+    "require_two_loss_rmse_improvement": true,
+    "max_coherent_phase_diff_mha": 0.01
+  },
+  "secondary_claims": [
+    {
+      "id": "S1_beh2_guadalupe_two_loss",
+      "kind": "primary_stress",
+      "stress": "double",
+      "description": "Two-electron-loss stress predicted MSE reduction on BeH2 Guadalupe confirmatory cohort."
+    },
+    {
+      "id": "S2_beh2_boston_16M",
+      "kind": "cohort",
+      "bank": "beh2",
+      "profile": "boston",
+      "family_start": 3000,
+      "family_end": 3079,
+      "n_families": 80,
+      "practical_mse_margin_mha2": 0.005,
+      "run_stresses": true,
+      "also_test_two_loss": true,
+      "description": "Paired sampled bank-root MSE reduction (margin 0.005 mHa^2) and two-loss stress reduction on BeH2 Boston confirmatory cohort."
+    },
+    {
+      "id": "S3_lih_guadalupe_16M",
+      "kind": "cohort",
+      "bank": "lih",
+      "profile": "guadalupe",
+      "family_start": 3000,
+      "family_end": 3039,
+      "n_families": 40,
+      "practical_mse_margin_mha2": 0.01,
+      "run_stresses": false,
+      "also_test_two_loss": false,
+      "description": "Paired sampled bank-root MSE reduction (margin 0.010 mHa^2) on LiH Guadalupe confirmatory cohort."
+    }
+  ],
+  "multiplicity_adjustment": "holm_bonferroni_alpha_0.025_one_sided"
+}
