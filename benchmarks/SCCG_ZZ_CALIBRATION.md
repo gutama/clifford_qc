@@ -61,6 +61,8 @@ the pilot. `late` applies that change after the probes, so they are stale.
 If the ZZ acts from a+1 instead of a, the probe reads zero and corrects
 nothing (`wrong_pair`). It costs slightly more error than no probe. A real
 device needs probes on every candidate pair.
+The [stress test](SCCG_ZZ_STRESS.md) replaces this probe with a joint one that
+resolves all neighbouring pairs at the same shot cost.
 
 ## Limits
 
