@@ -57,6 +57,8 @@ Removing the simulated twirled ZZ noise (`--no-zz`, 16 families) moves the
 non-loss error on BeH2 50/50 from about +0.17 to −0.03 mHa. This gate noise
 is outside the fitted calibration model and is now the largest BeH2 bias.
 The same change does not remove the Hubbard error.
+The [ZZ calibration screen](SCCG_ZZ_CALIBRATION.md) follows this up. With ZZ
+calibrated, site rows add little at this loss rate.
 
 ## Limits
 
