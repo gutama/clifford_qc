@@ -1,6 +1,6 @@
 {
  "schema_version": "sccg_zz_confirmatory_v1",
- "status": "draft",
+ "status": "frozen",
  "candidate": {
   "arm": "sector/joint",
   "description": "Joint ZZ probe, no loss protection"

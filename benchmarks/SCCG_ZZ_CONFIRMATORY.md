@@ -1,6 +1,6 @@
 # Declaration: joint ZZ probe without loss protection
 
-**Status: draft for review. No declared family has been run.** Simulation
+**Status: frozen. Reviewed and approved before any declared family ran.** Simulation
 only. The binding version is
 [`sccg_zz_confirmatory_declaration.json`](sccg_zz_confirmatory_declaration.json).
 The runner is [`sccg_zz_confirmatory.py`](sccg_zz_confirmatory.py). It
@@ -75,7 +75,7 @@ was 39 of 40 for the primary case and 34 of 40 on Boston. Boston sits at the
 
 ## Rules
 
-1. Review this draft. Then set `status` to `frozen` and commit it, before
+1. The declaration is reviewed, then marked `frozen` and committed, before
    any declared family runs.
 2. Each cohort runs once. The runner refuses a draft, a dirty tree, a
    changed source file or an existing output.
