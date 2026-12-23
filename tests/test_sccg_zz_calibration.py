@@ -32,6 +32,21 @@ def test_exposure_counts_reproduce_the_simulated_channel(label):
                                walsh(p) * np.exp(hits @ np.log(np.cos(angles))), atol=1e-13)
 
 
+def test_wrong_pair_exposure_matches_its_channel_and_only_the_oracle_corrects_it():
+    bank = study.CASES["beh2_corr_q50"]()[0]
+    n = bank.n
+    gates = [s.clifford.gates for s in bank.b["settings"]]
+    p = np.random.default_rng(1).dirichlet(np.ones(1 << n), len(gates))
+    angles = np.linspace(0.05, 0.3, n // 2)
+    out = study.twirl(p, [study.zz_flips(g, n, wrong_pair=True) for g in gates], angles)
+    hits = np.array([study.zz_hits(g, np.arange(1 << n), n, wrong_pair=True) for g in gates])
+    np.testing.assert_allclose(walsh(out), walsh(p) * np.exp(hits @ np.log(np.cos(angles))), atol=1e-13)
+    rows = study.run_case("beh2_corr_q50", [4100, 4101], "wrong_pair", "guadalupe")["rows"]
+    mse = {k: np.mean([r["mse"] for r in v]) for k, v in rows.items()}
+    assert mse["hf1/oracle"] < 0.3 * mse["hf1/none"]
+    assert mse["hf1/probe"] > 0.9 * mse["hf1/none"]
+
+
 def analysis(hist, refresh):
     return Analysis(dict(hist=hist, refresh=refresh, w=np.zeros((1, 2)), loc=np.zeros((1, 12)),
                          const=np.zeros(2), sizes=[1], masks=np.array([1]), sign=np.ones(1)))

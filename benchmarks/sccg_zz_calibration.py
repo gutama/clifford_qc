@@ -13,7 +13,7 @@ interval. The 20,000 shots per branch are removed from the endpoint budget of th
 Arms are <constraint>/<correction>: constraints as in sccg_state_loss; corrections are
   none     the archived attenuation model
   probe    the added probes
-  oracle   exact angles, no added shots (simulation diagnostic)
+  oracle   exact angles on the pair they act on, no added shots (simulation diagnostic)
 
 Conditions: `native` (0.08 rad everywhere), `varied` (each edge uniform in 0.04-0.12 rad, scaled by
 0.8, 1 or 1.2 at the endpoint and probes relative to the pilot), `late` (as varied, but that scale
@@ -65,8 +65,11 @@ CORRECTIONS = ("none", "probe", "oracle")
 RECORD = Path(__file__).with_name("sccg_state_loss.json")
 
 
-def zz_hits(gates: Any, masks: np.ndarray, n: int) -> np.ndarray:
-    """Per reader and CZ edge, count CZs after which its Pauli anticommutes with Z_a Z_(a+2)."""
+def zz_hits(gates: Any, masks: np.ndarray, n: int, *, wrong_pair: bool = False) -> np.ndarray:
+    """Per reader and CZ edge, count CZs after which its Pauli anticommutes with the ZZ.
+
+    The ZZ joins a to a+2, or a+1 to a+2 for the `wrong_pair` condition.
+    """
     z = np.array(masks, dtype=np.int64)
     x = np.zeros_like(z)
     out = np.zeros((len(z), n // 2), dtype=np.int64)
@@ -74,7 +77,7 @@ def zz_hits(gates: Any, masks: np.ndarray, n: int) -> np.ndarray:
         a = 1 << (n - 1 - qs[0])
         if name == "CZ":
             even = min(qs)
-            out[:, even // 2] += (x >> (n - 1 - even) ^ x >> (n - 1 - (even + 2) % n)) & 1
+            out[:, even // 2] += (x >> (n - 1 - even - wrong_pair) ^ x >> (n - 1 - (even + 2) % n)) & 1
             b = 1 << (n - 1 - qs[1])
             z ^= ((x & a) != 0) * b ^ ((x & b) != 0) * a
         elif name == "H":
@@ -118,8 +121,12 @@ def x_probe(a: np.ndarray, b: np.ndarray, rates: np.ndarray, angles: np.ndarray,
     return rng.binomial(SHOTS, np.column_stack((a[sites] + flip * det, b[sites] + (flip + loss * decay) * det)))
 
 
-def with_probe(est: Analysis, errors: np.ndarray) -> Analysis:
-    """Append one -log cos(theta) location per edge, with derivatives on every raw calibration rate."""
+def with_probe(est: Analysis, errors: np.ndarray, rate_variance: np.ndarray | None = None) -> Analysis:
+    """Append one -log cos(theta) location per edge, with derivatives on every raw calibration rate.
+
+    rate_variance optionally replaces the binomial variance of each branch rate, for example by a
+    between-frame estimate. The gradient is rescaled because downstream code assumes binomial counts.
+    """
     n, m = est.n, est.n // 2
     old = est.fit
     p = errors / SHOTS
@@ -135,6 +142,8 @@ def with_probe(est: Analysis, errors: np.ndarray) -> Analysis:
     for e in range(m):
         grad[e, [2 * e, 2 * e + n]] -= 1 / (DEPTH * det[e])
         grad[e, k_old + 2 * e:k_old + 2 * e + 2] = 1 / (DEPTH * contrast[e])
+    if rate_variance is not None:
+        grad[:, k_old:] *= np.sqrt(rate_variance / (p * (1 - p) / SHOTS)).ravel()
     out = copy.copy(est)
     out.fit = GateFit(np.r_[old.log_inverse, value],
                       np.vstack([np.hstack([old.gradient, np.zeros((n + m, 2 * m))]), grad]),
@@ -172,6 +181,10 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
     lost_rows = loss_diagonal_matrix(n, lost, words)
     idx, masks, signs, loc, _ = select_pool_readers(eb, "pure_z")
     loc_zz = [np.hstack([a, zz_hits(g, m, n)]) for a, g, m in zip(loc, gates, masks, strict=True)]
+    # The oracle knows both the angle and the pair it acts on. The probe always assumes (a, a+2).
+    loc_true = [np.hstack([a, zz_hits(g, m, n, wrong_pair=condition == "wrong_pair")])
+                for a, g, m in zip(loc, gates, masks, strict=True)]
+    wheres = {"none": loc, "probe": loc_zz, "oracle": loc_true}
     agg = build_reader_aggregation(idx, len(words))
     bases: dict[str, np.ndarray] = {}
     rows: dict[str, list[dict[str, float]]] = {}
@@ -224,8 +237,7 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
             # A ZZ from a+1 leaves X_a unchanged, so the wrong-pair probe sees no ZZ.
             errors = x_probe(a0, b0, rates * drift, 0 * seen if condition == "wrong_pair" else seen,
                              EPS / 4, extra_rng)
-            known = np.zeros(n // 2) if condition == "wrong_pair" else final
-            ests = {"none": est, "probe": with_probe(est, errors), "oracle": with_oracle(est, known)}
+            ests = {"none": est, "probe": with_probe(est, errors), "oracle": with_oracle(est, final)}
             ends = {"none": endpoint, "oracle": endpoint,
                     "probe": thin(endpoint, counts_end["probe"], extra_rng)}
             fit = ests["probe"].fit
@@ -236,7 +248,7 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
             pen = ridge(bank.sizes, counts_pilot)
             rhs0 = ambient_rhs(sector, n_sec, 0, pad_target(target, len(words)), const)
             for fix in CORRECTIONS:
-                e, where = ests[fix], loc if fix == "none" else loc_zz
+                e, where = ests[fix], wheres[fix]
                 cov, jac, width = moments_for_readers(e, prob, factor, masks, signs, where, counts_pilot)
                 p_fit, _ = fit_populations(eb, idx, masks, signs, where, e, prob, counts_pilot)
                 mix = transfer @ p_fit

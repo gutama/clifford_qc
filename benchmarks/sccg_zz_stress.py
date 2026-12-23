@@ -7,7 +7,9 @@ read all four in X. The 15 parities resolve seven Z-type error generators per ed
 
     Z_a Z_p, Z_a Z_c, Z_b Z_p, Z_b Z_c, Z_a, Z_b, Z_a Z_b,
 
-by generalized least squares, after removing the depolarizing part measured by the Z probes.
+by weighted least squares, after inverting the learned joint readout model and removing the
+depolarizing part measured by the Z probes. Each branch keeps its histogram for every random frame.
+The spread between frames sets the probe variance, so it covers frame and shot noise together.
 
 Corrections: none, edge (the previous probe), joint, oracle (exact Z-type rates, no added shots).
 Conditions (all Guadalupe or Boston readout, no ZZ drift):
@@ -18,9 +20,12 @@ Conditions (all Guadalupe or Boston readout, no ZZ drift):
   coherent_raw   the native angle as a fixed-sign rotation, target circuits not twirled
   coherent_16    the same rotation with 16 random Pauli frames per setting
   combined       neighbours + z_biased, coherent, 16 frames
-Deep probes always use random frames (PROBE_FRAMES per branch). Frame-to-frame variance is NOT in
-the intervals. Depolarizing errors are propagated as if the coherent rotation were absent, which
-drops terms of order (gate error) x (angle). Nothing here is preregistered.
+Deep probes always use random frames (PROBE_FRAMES per branch). Frame variance of the PILOT AND
+ENDPOINT circuits is not in the intervals. The four pair signs multiply to +1 in every frame, so the
+independent-generator model (and the oracle under coherent noise) drops a fourth-order term in the
+X_a X_b and X_p X_c parities: see frame_factor. Depolarizing errors are propagated as if the
+coherent rotation were absent, which drops terms of order (gate error) x (angle). Nothing here is
+preregistered.
 """
 from __future__ import annotations
 
@@ -63,6 +68,7 @@ from paper_calibrated_subspace.oracle import law
 
 JOINT_DEPTH = 64
 PROBE_FRAMES = 100
+FRAME_SHOTS = SHOTS // PROBE_FRAMES
 FRAMES = 16
 # Local qubit order of the joint probe: p, a, b, c. Generators as local bit masks (p = 8, ..., c = 1).
 GENERATORS = np.array([0b1100, 0b0101, 0b1010, 0b0011, 0b0100, 0b0010, 0b0110])
@@ -189,25 +195,48 @@ def coherent_probabilities(states: np.ndarray, gates: list, n: int, noise: dict[
     return out
 
 
+def zz_phase(net: np.ndarray, frames: int) -> np.ndarray:
+    """Diagonal phase on the four local qubits for net rotations of shape (frames, 4 pairs)."""
+    spin = 1 - 2 * ((np.arange(16)[:, None] >> np.arange(3, -1, -1)) & 1)
+    phase = np.zeros((frames, 16))
+    for g in range(ZZ_PAIRS):
+        i, j = [k for k in range(4) if GENERATORS[g] >> (3 - k) & 1]
+        phase += net[:, g, None] * spin[:, i] * spin[:, j] / 2
+    return phase
+
+
+def x_parities(phase: np.ndarray) -> np.ndarray:
+    """All 16 X-basis parities of exp(-i phase)|++++>."""
+    amp = np.exp(-1j * phase) / 4
+    return walsh(np.abs(walsh(amp.real) / 4 + 1j * walsh(amp.imag) / 4) ** 2)
+
+
+def frame_factor(angles: np.ndarray) -> np.ndarray:
+    """Exact parity attenuation per CZ, averaged over all 16 qubit-sign frames.
+
+    The independent model multiplies cos(angle) over the pairs a parity sees. When it sees all four,
+    the constraint that their signs multiply to +1 adds the product of the sines.
+    """
+    sign = 1 - 2 * ((np.arange(16)[:, None] >> np.arange(3, -1, -1)) & 1)
+    pair = np.column_stack([sign[:, [k for k in range(4) if GENERATORS[g] >> (3 - k) & 1]].prod(1)
+                            for g in range(ZZ_PAIRS)])
+    return x_parities(zz_phase(pair * angles, 16)).mean(0)
+
+
 def probe_parities(edge: int, rates: np.ndarray, noise: dict[str, Any], n: int, depth: int,
                    rng: np.random.Generator) -> np.ndarray:
-    """Exact parities (index 0-15, local order p a b c) after `depth` CZs on |++++>."""
+    """Parities per frame, shape (frames, 16), local order p a b c, after `depth` CZs on |++++>."""
     sites = local_sites(edge, n)
     if noise["frames"]:
         # Net signed rotation per frame, averaged over the frames actually run.
         sign = rng.choice([-1, 1], (PROBE_FRAMES, depth, 4))
-        spin = 1 - 2 * ((np.arange(16)[:, None] >> np.arange(3, -1, -1)) & 1)
-        phase = np.zeros((PROBE_FRAMES, 16))
-        for g in range(ZZ_PAIRS):
-            i, j = [k for k in range(4) if GENERATORS[g] >> (3 - k) & 1]
-            net = (sign[:, :, i] * sign[:, :, j]).sum(1) * noise["angles"][edge, g]
-            phase += net[:, None] * spin[:, i] * spin[:, j] / 2
-        amp = np.exp(-1j * phase) / 4
-        law4 = np.abs(walsh(amp.real) / 4 + 1j * walsh(amp.imag) / 4) ** 2
-        par = walsh(law4.mean(0)[None])[0]
+        net = np.column_stack([
+            sign[:, :, [k for k in range(4) if GENERATORS[g] >> (3 - k) & 1]].prod(2).sum(1)
+            * noise["angles"][edge, g] for g in range(ZZ_PAIRS)])
+        par = x_parities(zz_phase(net, PROBE_FRAMES))
     else:
-        par = np.ones(16)
-        par[1:] = np.exp(-depth * DESIGN[:, :ZZ_PAIRS] @ -np.log(np.cos(noise["angles"][edge])))
+        par = np.ones((1, 16))
+        par[:, 1:] = np.exp(-depth * DESIGN[:, :ZZ_PAIRS] @ -np.log(np.cos(noise["angles"][edge])))
     m = np.arange(16)
     on_a, on_b = m >> 2 & 1, m >> 1 & 1
     par = par * (1 - 2 * noise["z"][edge, 0]) ** (depth * on_a) * (1 - 2 * noise["z"][edge, 1]) ** (depth * on_b)
@@ -232,74 +261,148 @@ def z_probe(a: np.ndarray, b: np.ndarray, rates: np.ndarray, noise: dict[str, An
 
 
 def edge_probe(a: np.ndarray, b: np.ndarray, rates: np.ndarray, noise: dict[str, Any], loss: float,
-               rng: np.random.Generator, frame_rng: np.random.Generator) -> np.ndarray:
+               rng: np.random.Generator, frame_rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray | None]:
+    """Error counts, and the between-frame variance of each branch rate when frames are simulated."""
     n = len(a)
     sites = np.arange(0, n, 2)
-    decay = np.array([probe_parities(e, rates, noise, n, DEPTH, frame_rng)[0b0100] for e in range(n // 2)])
-    flip = (1 - decay) / 2
     det = (1 - a - b)[sites]
-    return rng.binomial(SHOTS, np.column_stack((a[sites] + flip * det, b[sites] + (flip + loss * decay) * det)))
+
+    def rate(decay: np.ndarray) -> np.ndarray:
+        flip = (1 - decay) / 2
+        return np.stack((a[sites] + flip * det, b[sites] + (flip + loss * decay) * det), axis=-1)
+
+    if not noise["frames"]:
+        decay = np.array([probe_parities(e, rates, noise, n, DEPTH, frame_rng)[0, 0b0100] for e in range(n // 2)])
+        return rng.binomial(SHOTS, rate(decay)), None
+    # The two branches are separate circuits, so each draws its own frames.
+    branch = [np.array([probe_parities(e, rates, noise, n, DEPTH, frame_rng)[:, 0b0100]
+                        for e in range(n // 2)]).T for _ in range(2)]
+    counts = rng.binomial(FRAME_SHOTS, np.stack([rate(branch[k])[..., k] for k in range(2)], axis=-1))
+    return counts.sum(0), (counts / FRAME_SHOTS).var(0, ddof=1) / PROBE_FRAMES
+
+
+def embed_local(sites: list[int], n: int) -> tuple[np.ndarray, np.ndarray]:
+    """(local value of every n-bit state, n-bit state of every local value with other sites empty)."""
+    index = np.arange(1 << n)
+    local = sum((index >> (n - 1 - q) & 1) << (3 - k) for k, q in enumerate(sites))
+    embed = np.array([sum((v >> (3 - k) & 1) << (n - 1 - q) for k, q in enumerate(sites)) for v in range(16)])
+    return np.asarray(local), embed
+
+
+def joint_laws(truth: list, rates: np.ndarray, noise: dict[str, Any], n: int, loss: float,
+               rng: np.random.Generator) -> np.ndarray:
+    """Exact four-bit output laws, shape (edges, 2 branches, frames, 16)."""
+    out = []
+    for e in range(n // 2):
+        local, embed = embed_local(local_sites(e, n), n)
+        for branch in range(2):
+            p = walsh(probe_parities(e, rates, noise, n, JOINT_DEPTH, rng)) / 16
+            if branch:
+                p = p[:, ::-1]
+                p = (1 - 4 * loss) * p + loss * sum(p[:, np.arange(16) ^ (1 << k)] for k in range(4))
+            full = np.zeros((len(p), 1 << n))
+            full[:, embed] = p
+            seen = apply(full, truth)
+            out.append(np.stack([seen[:, local == v].sum(1) for v in range(16)], axis=1))
+    laws = np.array(out).reshape(n // 2, 2, -1, 16)
+    return np.clip(laws, 0, None) / laws.sum(-1, keepdims=True)
 
 
 def joint_probe(truth: list, rates: np.ndarray, noise: dict[str, Any], n: int, loss: float,
                 rng: np.random.Generator) -> np.ndarray:
-    """Four-bit histograms, shape (edges, 2 branches, 16), through the correlated readout channel."""
-    out = np.zeros((n // 2, 2, 16), dtype=np.int64)
-    index = np.arange(1 << n)
-    for e in range(n // 2):
-        sites = local_sites(e, n)
-        local = sum((index >> (n - 1 - q) & 1) << (3 - k) for k, q in enumerate(sites))
-        embed = np.array([sum((v >> (3 - k) & 1) << (n - 1 - q) for k, q in enumerate(sites)) for v in range(16)])
-        for branch in range(2):
-            p = walsh(probe_parities(e, rates, noise, n, JOINT_DEPTH, rng)[None])[0] / 16
-            if branch:
-                p = p[::-1]
-                p = (1 - 4 * loss) * p + loss * sum(p[np.arange(16) ^ (1 << k)] for k in range(4))
-            full = np.zeros((1, 1 << n))
-            full[0, embed] = p
-            seen = np.bincount(local, weights=apply(full, truth)[0], minlength=16)
-            out[e, branch] = rng.multinomial(SHOTS, np.clip(seen, 0, None) / seen.sum())
-    return out
+    """Four-bit histograms per frame, shape (edges, 2 branches, PROBE_FRAMES, 16)."""
+    laws = joint_laws(truth, rates, noise, n, loss, rng)
+    return rng.multinomial(FRAME_SHOTS, np.broadcast_to(laws, (n // 2, 2, PROBE_FRAMES, 16)))
 
 
-def with_joint(est: Analysis, hist: np.ndarray) -> Analysis:
-    """Append seven generators per edge, carrying all calibration covariance."""
+def local_response(blocks_used: list, sites: list[int]) -> tuple[np.ndarray, list]:
+    """Learned 16x16 readout of four sites, the others prepared empty, with pieces for derivatives."""
+    y, x = np.meshgrid(np.arange(16), np.arange(16), indexing="ij")
+    parts: list[np.ndarray] = []
+    pieces: list[Any] = []
+    for group, mat in blocks_used:
+        k = len(group)
+        outer = np.arange(len(mat))
+        inside = [(j, sites.index(q)) for j, q in enumerate(group) if q in sites]
+        if not inside:
+            pieces.append(None)
+            continue
+        weight = sum(1 << (k - 1 - j) for j, _ in inside)
+        o = sum((y >> (3 - s) & 1) << (k - 1 - j) for j, s in inside)
+        i = sum((x >> (3 - s) & 1) << (k - 1 - j) for j, s in inside)
+        # Sum over outputs of the block's sites outside the probe.
+        reduced = np.array([mat[(outer & weight) == v].sum(0) for v in outer])
+        parts.append(reduced[o, i])
+        pieces.append((o, i, len(parts) - 1, outer & weight))
+    # Products of the other blocks are formed directly: learned entries can be exactly zero.
+    product = [np.prod(parts[:k] + parts[k + 1:], axis=0) if len(parts) > 1 else np.ones((16, 16))
+               for k in range(len(parts))]
+    return np.prod(parts, axis=0), [None if v is None else (v[0], v[1], product[v[2]], v[3]) for v in pieces]
+
+
+def with_joint(est: Analysis, hist: np.ndarray, factor: np.ndarray) -> Analysis:
+    """Append seven generators per edge, carrying all calibration covariance.
+
+    `factor` is cancellation.features(est): the square root of the shared register covariance over
+    the learned blocks followed by the single-site rates.
+    """
     n, m, k_gen = est.n, est.n // 2, len(GENERATORS)
     old = est.fit
     k_old = old.gradient.shape[1]
-    det = np.array([1 - s[1][1, 0] - s[1][0, 1] for s in est.sites])
+    sizes = [len(b) ** 2 for _, b in est.blocks]
+    starts = np.r_[0, np.cumsum(sizes)]
     signs = 1.0 - 2.0 * (POP[LOCAL[:, None] & np.arange(16)] % 2)
+    member = (LOCAL[:, None] >> np.arange(3, -1, -1)) & 1
+    touches = (LOCAL & 0b0110) != 0
     values = np.zeros((m, k_gen))
     grad = np.zeros((m, k_gen, k_old + m * k_gen))
+    block_grad = np.zeros((m, k_gen, starts[-1]))
+    shots_only = np.zeros((m, k_gen))
     for e in range(m):
         sites = local_sites(e, n)
-        member = (LOCAL[:, None] >> np.arange(3, -1, -1)) & 1
-        contrast, cov = np.zeros(15), np.zeros((15, 15))
+        response, pieces = local_response(est.blocks, sites)
+        inverse = np.linalg.inv(response)
+        contrast, frame_cov, shot_cov = np.zeros(15), np.zeros((15, 15)), np.zeros((15, 15))
+        d_block = np.zeros((15, starts[-1]))
         for branch in range(2):
-            p = hist[e, branch] / SHOTS
-            s = signs * ((-1.0) ** POP[LOCAL])[:, None] ** branch
-            mean = s @ p
-            contrast += mean / 2
-            cov += ((s * p) @ s.T - np.outer(mean, mean)) / SHOTS / 4
+            frames = hist[e, branch] / hist[e, branch].sum(1, keepdims=True)
+            count, p = hist[e, branch].sum(), frames.mean(0)
+            s = (((-1.0) ** POP[LOCAL])[:, None] ** branch * signs) @ inverse
+            contrast += s @ p / 2
+            # Frames are independent, so their spread contains both frame and shot noise.
+            frame_cov += np.cov(s @ frames.T) / len(frames) / 4
+            shot_cov += ((s * p) @ s.T - np.outer(s @ p, s @ p)) / count / 4
+            prepared = inverse @ p
+            for b, piece in enumerate(pieces):
+                if piece is None:
+                    continue
+                o, i, others, project = piece
+                k = len(est.blocks[b][1])
+                g = -0.5 * s[:, :, None] * (others * prepared)[None]
+                reduced = np.zeros((15, k, k))
+                np.add.at(reduced, (slice(None), o, i), g)
+                d_block[:, starts[b]:starts[b + 1]] += reduced[:, project].reshape(15, -1)
         # Parities indistinguishable from zero carry no usable logarithm.
-        keep = contrast > 8 * np.sqrt(np.diag(cov))
+        keep = contrast > 8 * np.sqrt(np.diag(frame_cov))
         if np.linalg.matrix_rank(DESIGN[keep]) < k_gen:
             raise ArithmeticError("joint ZZ probe does not resolve every generator")
-        touches = (LOCAL & 0b0110) != 0
-        y = (-np.log(np.where(keep, contrast, 1.0)) + member @ np.log(det[sites])
-             - 2 * member @ old.log_inverse[sites] - JOINT_DEPTH * touches * old.log_inverse[n + e])
+        y = (-np.log(np.where(keep, contrast, 1.0)) - 2 * member @ old.log_inverse[sites]
+             - JOINT_DEPTH * touches * old.log_inverse[n + e])
         dy = -2 * member @ old.gradient[sites] - JOINT_DEPTH * np.outer(touches, old.gradient[n + e])
-        for k, q in enumerate(sites):
-            dy[:, [q, q + n]] -= member[:, k, None] / det[q]
-        c = (cov / np.outer(contrast, contrast))[np.ix_(keep, keep)]
+        d_block /= -contrast[:, None]
         x = DESIGN[keep] * JOINT_DEPTH
-        # Weights include the shared readout and Z-probe errors, not only this probe's shots.
-        inv = np.linalg.inv(c + (dy[keep] * old.variances) @ dy[keep].T)
+        scale = np.outer(contrast, contrast)[np.ix_(keep, keep)]
+        shared = np.hstack([d_block, dy[:, :2 * n]])[keep] @ factor
+        fixed = shared @ shared.T + (dy[keep, 2 * n:] * old.variances[2 * n:]) @ dy[keep, 2 * n:].T
+        # Weights use the smooth multinomial covariance; the frame spread sets the reported variance.
+        inv = np.linalg.inv(shot_cov[np.ix_(keep, keep)] / scale + fixed)
         gain = np.linalg.solve(x.T @ inv @ x, x.T @ inv)
         values[e] = gain @ y[keep]
         grad[e, :, :k_old] = gain @ dy[keep]
+        block_grad[e] = gain @ d_block[keep]
+        shots_only[e] = np.diag(gain @ (shot_cov[np.ix_(keep, keep)] / scale) @ gain.T)
         # Independent unit-variance directions for the correlated parity noise.
-        root = np.linalg.cholesky(gain @ c @ gain.T)
+        root = np.linalg.cholesky(gain @ (frame_cov[np.ix_(keep, keep)] / scale) @ gain.T)
         lo = k_old + e * k_gen
         grad[e, :, lo:lo + k_gen] = root / np.sqrt(0.25 / SHOTS)
     pad = m * k_gen
@@ -308,10 +411,23 @@ def with_joint(est: Analysis, hist: np.ndarray) -> Analysis:
                       np.vstack([np.hstack([old.gradient, np.zeros((len(old.gradient), pad))]),
                                  grad.reshape(-1, k_old + pad)]),
                       np.r_[old.variances, np.full(pad, 0.25 / SHOTS)])
+    out.log_block_gradient = np.vstack([np.zeros((len(old.gradient), starts[-1])),
+                                        block_grad.reshape(-1, starts[-1])])
     # Downstream code reads p(1-p)/shots from refresh pairs. A half count gives the 0.25/shots above.
     assert pad % 2 == 0
     out.refresh = np.vstack([est.refresh, np.full((pad // 2, 2), SHOTS // 2)])
+    out.joint_variances = joint_variances(out, factor, shots_only.ravel())
     return out
+
+
+def joint_variances(est: Analysis, factor: np.ndarray, shots_only: np.ndarray) -> dict[str, np.ndarray]:
+    """Variance of each fitted generator, split into its independent sources."""
+    k, n = len(shots_only), est.n
+    g = est.fit.gradient[-k:]
+    register_part = (np.hstack([est.log_block_gradient[-k:], g[:, :2 * n]]) @ factor) ** 2
+    own = g[:, -k:] ** 2 @ est.fit.variances[-k:]
+    return dict(register=register_part.sum(1), z_probe=g[:, 2 * n:-k] ** 2 @ est.fit.variances[2 * n:-k],
+                probe=own, probe_shots_only=shots_only)
 
 
 def with_oracle(est: Analysis, logs: np.ndarray) -> Analysis:
@@ -347,7 +463,7 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
     agg = build_reader_aggregation(idx, len(words))
     bases: dict[str, np.ndarray] = {}
     rows: dict[str, list[dict[str, float]]] = {}
-    probe_errors, pulls = [], []
+    probes = []
 
     with device_profile(profile):
         a0, b0 = t.device(n)
@@ -399,15 +515,14 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
             factor = features(est)
             logs = true_logs(noise)
             ests = {"none": est, "oracle": with_oracle(est, logs),
-                    "edge": with_probe(est, edge_probe(a0, b0, rates * drift, noise, EPS / 4, extra_rng, new_rng))}
+                    "edge": with_probe(est, *edge_probe(a0, b0, rates * drift, noise, EPS / 4, extra_rng, new_rng))}
             ends = {"none": endpoint, "oracle": endpoint, "edge": thin(endpoint, paid, extra_rng)}
             shots4 = joint_probe(truth, rates * drift, noise, n, EPS / 4, new_rng)
-            ests["joint"] = with_joint(est, shots4)
+            ests["joint"] = with_joint(est, shots4, factor)
             ends["joint"] = thin(endpoint, paid, new_rng)
-            fit = ests["joint"].fit
-            miss = fit.log_inverse[-logs.size:] - logs.ravel()
-            probe_errors.append(float(np.sqrt(np.mean(miss**2))))
-            pulls.append(float(np.mean(miss**2 / (fit.gradient[-logs.size:] ** 2 @ fit.variances))))
+            parts = ests["joint"].joint_variances
+            probes.append(dict(family=fam, error=(ests["joint"].fit.log_inverse[-logs.size:] - logs.ravel()).tolist(),
+                               **{k: v.tolist() for k, v in parts.items()}))
             prob = pilot / counts_pilot[:, None]
             pen = ridge(bank.sizes, counts_pilot)
             rhs0 = ambient_rhs(sector, n_sec, 0, pad_target(target, len(words)), const)
@@ -434,8 +549,21 @@ def run_case(label: str, families: list[int], condition: str, profile: str) -> d
                         family=fam, draw=ev["draw"], half_width=ev["half_width"], covered=ev["covered_root"],
                         pop_error=ev["error"], loss=ev["loss"], shot=ev["shot"], cal=ev["cal"], mse=ev["mse"]))
     return dict(label=label, condition=condition, profile=profile, families=families,
-                joint_rms_error=float(np.mean(probe_errors)), joint_mean_square_pull=float(np.mean(pulls)),
+                joint_probe=probes,
                 elapsed_s=round(time.monotonic() - start, 1), rows=rows)
+
+
+def probe_summary(probes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Fit error and calibration of the joint probe, overall and per generator (pooled over edges)."""
+    col = {k: np.array([p[k] for p in probes]).reshape(len(probes), -1, len(GENERATORS))
+           for k in probes[0] if k != "family"}
+    total = col["register"] + col["z_probe"] + col["probe"]
+    pull = col["error"] ** 2 / total
+    return dict(rms_error=float(np.sqrt((col["error"] ** 2).mean())), mean_square_pull=float(pull.mean()),
+                mean_square_pull_by_generator=pull.mean((0, 1)).tolist(),
+                mean_error_by_generator=col["error"].mean((0, 1)).tolist(),
+                conditional_pull=float((col["error"] ** 2 / (
+                    total - col["probe"] + col["probe_shots_only"])).mean()))
 
 
 PAIRS = (("sector/joint", "sector/none"), ("sector/joint", "sector/edge"), ("sector/joint", "sector/oracle"),
@@ -458,7 +586,7 @@ def summarize(case: dict[str, Any], resamples: int = 10000) -> dict[str, Any]:
                        ("sampled", cols[a]["draw"] ** 2 - cols[b]["draw"] ** 2)):
             lo, hi = np.percentile(d[pick].mean(1), [2.5, 97.5])
             paired[f"{a} - {b} {tag}"] = [float(d.mean()), float(lo), float(hi)]
-    return dict(arms=arms, paired=paired)
+    return dict(arms=arms, paired=paired, joint_probe=probe_summary(case["joint_probe"]))
 
 
 def replay_gate(label: str) -> None:
@@ -488,7 +616,8 @@ def main() -> None:
     case = run_case(args.case, list(range(args.start, args.start + args.count)), args.condition, args.profile)
     case["summary"] = summarize(case)
     print(f"\n{args.case} {args.condition} {args.profile} n={args.count} {case['elapsed_s']}s "
-          f"joint rms {case['joint_rms_error']:.2e} pull^2 {case['joint_mean_square_pull']:.2f}")
+          + "joint rms {rms_error:.2e} pull^2 {mean_square_pull:.2f} (shots only {conditional_pull:.2f})".format(
+              **case["summary"]["joint_probe"]))
     keys = ("pred_rmse", "sampled_rmse", "bias", "bias_se", "loss", "shot_var", "cal_var", "mean_width")
     print(f"{'arm':14}" + "".join(f"{k:>13}" for k in keys) + " hits")
     for k, s in case["summary"]["arms"].items():

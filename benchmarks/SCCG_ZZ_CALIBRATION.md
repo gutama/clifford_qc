@@ -61,6 +61,18 @@ the pilot. `late` applies that change after the probes, so they are stale.
 If the ZZ acts from a+1 instead of a, the probe reads zero and corrects
 nothing (`wrong_pair`). It costs slightly more error than no probe. A real
 device needs probes on every candidate pair.
+
+| BeH2 50/50, `wrong_pair` | Uncorrected | Probe | Exact angle |
+|---|---:|---:|---:|
+| No loss protection | 0.324 | 0.337 | 0.210 |
+| HF-only | 0.831 | 0.844 | 0.268 |
+| Site | 0.219 | 0.222 | 0.213 |
+
+**Correction after review:** the first version gave the exact-angle arm zero
+angles here, so it repeated the uncorrected arm. It now uses the pair that
+the ZZ acts on. No other arm changed. The old rows are kept under
+`superseded` in the record.
+
 The [stress test](SCCG_ZZ_STRESS.md) replaces this probe with a joint one that
 resolves all neighbouring pairs at the same shot cost.
 
