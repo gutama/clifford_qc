@@ -435,6 +435,12 @@ def moments_for_readers(
         j_parts.append(-(scores[:, :, None] * partial[:, None, :]).reshape(len(m_arr), -1))
 
     gate = z[g_arr, m_arr, None] * (loc_arr @ est.fit.gradient)
+    # Optional derivative of attenuation logs on the learned assignment blocks (joint ZZ probe).
+    block_jac = getattr(est, "log_block_gradient", None)
+    if block_jac is not None:
+        extra = z[g_arr, m_arr, None] * (loc_arr @ block_jac)
+        ends = np.cumsum([j.shape[1] for j in j_parts])[:-1]
+        j_parts = [j + e for j, e in zip(j_parts, np.split(extra, ends, axis=1), strict=True)]
     assignment = np.column_stack([*j_parts, gate[:, : 2 * n]]) @ factor
     p_ref = est.refresh.ravel() / est.refresh_shots
     refresh = gate[:, 2 * n :] * np.sqrt(p_ref * (1.0 - p_ref) / est.refresh_shots)
@@ -515,6 +521,12 @@ def interval_general(
     moments_lin = means[g_arr, m_arr] * w_lin
     shared, de = gate_partials(est.fit, loc_arr, moments_lin, est.n)
     grad += shared
+    block_jac = getattr(est, "log_block_gradient", None)
+    if block_jac is not None:
+        flat = (moments_lin @ loc_arr) @ block_jac
+        ends = np.cumsum([len(m) ** 2 for _, m in est.blocks])[:-1]
+        grad += lift([(s, v.reshape(len(m), len(m)))
+                      for (s, m), v in zip(est.blocks, np.split(flat, ends), strict=True)], est.n)
 
     shot = float(g_vec @ cov.sum(2) @ g_vec)
     reg = register_variance(est.hist, grad)
