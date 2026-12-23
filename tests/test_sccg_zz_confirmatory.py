@@ -1,5 +1,6 @@
 """The ZZ confirmatory declaration is consistent and its runner cannot start early."""
 import copy
+import json
 
 import numpy as np
 import pytest
@@ -66,3 +67,20 @@ def test_one_strong_comparator_blocks_the_claim():
     case["rows"]["hf1/none"] = case["rows"]["sector/joint"]
     out = conf.evaluate(case, decl["primary"], small)
     assert out["tests"]["sector/none"]["passes_all_ucls"] and not out["beats_all"] and out["p_value"] > 0.5
+
+
+def test_committed_verdict_follows_from_the_family_rows():
+    decl, results = conf.load(), {}
+    for name, cohort in conf.cohorts(decl).items():
+        part = json.loads(conf.part_path(name).read_bytes())
+        assert part["declaration_sha256"] == conf.sha256(conf.DECLARATION)
+        assert part["case"]["families"] == conf.families(cohort)
+        results[name] = conf.evaluate(part["case"], cohort, decl)
+    new, old = conf.finalize(decl, results), json.loads(conf.OUTPUT.read_bytes())
+    assert new["primary_gates"] == old["primary_gates"] and new["primary_passed"] and old["primary_passed"]
+    for name, claim in old["secondary"].items():
+        assert new["secondary"][name] == pytest.approx(claim)
+    for name, result in old["cohorts"].items():
+        assert all(results[name]["coverage"][k]["hits"] == v["hits"] for k, v in result["coverage"].items())
+        for arm, stats in result["tests"].items():
+            assert results[name]["tests"][arm]["ucl975_bca"] == pytest.approx(stats["ucl975_bca"], rel=1e-6)

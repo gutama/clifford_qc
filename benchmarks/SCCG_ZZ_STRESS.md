@@ -1,5 +1,8 @@
 # ZZ calibration stress test: exploratory screen
 
+The main result was later confirmed on new families in a
+[preregistered test](SCCG_ZZ_CONFIRMATORY.md).
+
 **Exploratory, not preregistered.** Simulation only. Runner:
 [`sccg_zz_stress.py`](sccg_zz_stress.py). Per-family rows:
 [`sccg_zz_stress.json`](sccg_zz_stress.json). It tests the

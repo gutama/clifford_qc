@@ -1,10 +1,48 @@
-# Declaration: joint ZZ probe without loss protection
+# Confirmatory test: joint ZZ probe without loss protection
 
-**Status: frozen. Reviewed and approved before any declared family ran.** Simulation
-only. The binding version is
+**Status: complete. The primary and all five secondary claims passed.**
+Simulation only. The declaration was reviewed and frozen in commit `1423556`
+before any declared family ran. Each cohort ran once. The binding version is
 [`sccg_zz_confirmatory_declaration.json`](sccg_zz_confirmatory_declaration.json).
 The runner is [`sccg_zz_confirmatory.py`](sccg_zz_confirmatory.py). It
 follows the [exploratory stress test](SCCG_ZZ_STRESS.md).
+
+## Results
+
+Verdict: [`sccg_zz_confirmatory.json`](sccg_zz_confirmatory.json). Family rows
+are in one `sccg_zz_confirmatory_<ID>.json` file per cohort. MSE is in mHa² for
+BeH2 and 10⁻⁶ t² for Hubbard. The upper limit is the largest of the four.
+
+| Test | Comparator | MSE change | Upper limit | Required below | Joint-probe coverage |
+|---|---|---:|---:|---:|---:|
+| **Primary** | No correction | −0.263 | −0.196 | −0.100 | 73/80 |
+| | HF-protected | −0.975 | −0.823 | −0.100 | |
+| S1 | Single-qubit probe | −0.068 | −0.040 | 0 | 75/80 |
+| S2 Boston | No correction | −0.255 | −0.193 | −0.100 | 68/80 |
+| | HF-protected | −1.098 | −0.947 | −0.100 | |
+| S3 80/20 | No correction | −0.140 | −0.108 | −0.050 | 75/80 |
+| | HF-protected | −0.403 | −0.341 | −0.050 | |
+| S4 Hubbard | No correction | −135.1 | −116.1 | −40 | 75/80 |
+| | HF-protected | −87.2 | −72.0 | −40 | |
+| S5 native ZZ | No correction | −0.080 | −0.057 | −0.015 | 72/80 |
+| | HF-protected | −0.178 | −0.140 | −0.015 | |
+
+Primary sampled RMSE is 0.232 mHa, against 0.563 uncorrected, 1.014 with HF
+protection and 0.228 with exact Z-type rates. The probe's mean squared pull
+is 1.04. The largest Holm-adjusted secondary p-value is 4 × 10⁻⁶.
+
+**What the tests do not support**
+
+- **Boston intervals are too narrow.** They cover 68 of 80 (85%, exact 95%
+  interval 75–92%), below the nominal 95%. The exact-rate arm covers 67 of
+  80, so the joint probe is not the cause. The cause is not established.
+- **X-type errors are still not corrected.** In D1 the sampled MSE change
+  against no correction is −0.020 [−0.045, +0.004]. The predicted change is
+  −0.013 [−0.022, −0.005]. The probe pull is 29. No claim was declared here.
+- **Untwirled circuits keep a bias** of 0.10 mHa in D2, against 0.29
+  uncorrected.
+
+The rest of this page is the declaration as frozen.
 
 ## Claim
 
