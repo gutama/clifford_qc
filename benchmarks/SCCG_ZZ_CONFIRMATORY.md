@@ -33,9 +33,12 @@ is 1.04. The largest Holm-adjusted secondary p-value is 4 × 10⁻⁶.
 
 **What the tests do not support**
 
-- **Boston intervals are too narrow.** They cover 68 of 80 (85%, exact 95%
-  interval 75–92%), below the nominal 95%. The exact-rate arm covers 67 of
-  80, so the joint probe is not the cause. The cause is not established.
+- **Boston coverage was low.** Intervals cover 68 of 80 (85%, exact 95%
+  interval 75–92%), below the nominal 95%. The exact-rate arm covers 67, so
+  the joint probe is not the cause. A [post-hoc
+  diagnostic](SCCG_READOUT_GROUPS.md) traces it to missed readout
+  correlations in 4 families and an unlucky draw. Average coverage on these
+  families is 92.6%.
 - **X-type errors are still not corrected.** In D1 the sampled MSE change
   against no correction is −0.020 [−0.045, +0.004]. The predicted change is
   −0.013 [−0.022, −0.005]. The probe pull is 29. No claim was declared here.
