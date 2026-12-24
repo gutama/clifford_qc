@@ -69,3 +69,12 @@ def test_run_accounts_for_every_shot(problem):
     state, library, *_ = problem
     arms = study.run_family(state, "beh2", 9001, library)["arms"]
     assert [arms[a]["calibration"] for a in ("current/1", "library/4", "joint/16")] == [320000, 1280000, 5120000]
+
+
+def test_record_matches_its_rows():
+    record = json.loads((study.library_path("beh2").with_name("automatic_shot_split.json")).read_bytes())["systems"]
+    assert {k: len(v["rows"]) for k, v in record.items()} == dict(water=16, h4=32, lih=32, beh2=32)
+    for system in record.values():
+        for arm, values in study.report(system["rows"]).items():
+            for key, value in values.items():
+                assert value == pytest.approx(system["summary"][arm][key])
