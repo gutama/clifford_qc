@@ -1,5 +1,8 @@
 # ZZ calibration stress test: exploratory screen
 
+The main result was later confirmed on new families in a
+[preregistered test](SCCG_ZZ_CONFIRMATORY.md).
+
 **Exploratory, not preregistered.** Simulation only. Runner:
 [`sccg_zz_stress.py`](sccg_zz_stress.py). Per-family rows:
 [`sccg_zz_stress.json`](sccg_zz_stress.json). It tests the
@@ -10,6 +13,14 @@ products of single-qubit factors and left frame variance out of the probe
 uncertainty. Both are fixed and every case was rerun on the same families.
 The original rows are in [`sccg_zz_stress_v1.json`](sccg_zz_stress_v1.json).
 Because these families were already inspected, the rerun is not a fresh test.
+
+**Revised again before the confirmatory declaration.** One ZZ rate on Boston
+was off by 12 standard errors. The fit weighted each parity with the same
+histogram it was fitting. On an edge with almost no ZZ, those weights locked
+onto rare counts and biased the fit. The weights now come from a smooth model
+of the histogram. In 400 redraws of that edge, 36% missed by more than 5
+standard errors before the fix and none missed by 4 after it. All cases were
+rerun. No RMSE below changed by more than 0.3%.
 
 ## A joint probe
 
@@ -40,7 +51,7 @@ Predicted RMSE is in mHa for BeH2 and 1e-3 t for Hubbard. BeH2 rows are the
 | Combined | 0.554 | 0.328 | **0.214** | 0.214 |
 | Combined, 80/20 | 0.422 | 0.269 | **0.182** | 0.182 |
 | Combined, Boston | 0.558 | 0.349 | **0.210** | 0.213 |
-| Combined, Hubbard | 11.930 | 10.815 | **3.565** | 3.541 |
+| Combined, Hubbard | 11.930 | 10.815 | **3.560** | 3.541 |
 
 `Combined` has all four pairs, Z-type errors, coherent ZZ and 16 frames.
 
@@ -52,7 +63,7 @@ Predicted RMSE is in mHa for BeH2 and 1e-3 t for Hubbard. BeH2 rows are the
   were still twirled.
 - **X-type errors are not corrected.** They violate the model. The joint
   probe leaves −0.056 mHa bias. Its predicted-MSE change against no
-  correction is −0.0090 [−0.0180, +0.0001], so no gain is established.
+  correction is −0.0089 [−0.0180, +0.0002], so no gain is established.
 - **With `combined` noise on BeH2, HF-only protection without ZZ correction
   is about twice as bad as no protection** (50/50: 1.062 against 0.554).
 - **Site rows give no consistent benefit** with the joint probe. They
@@ -68,8 +79,8 @@ variance. The target is 1.
 
 | Condition | First version | Revised | Revised, frame variance ignored |
 |---|---:|---:|---:|
-| Sign-averaged (native, neighbours, Z-type) | 1.3–1.7 | 0.99–1.05 | 0.98–1.05 |
-| Coherent ZZ | 5–6 | 0.99–1.17 | 3.8–5.4 |
+| Sign-averaged (native, neighbours, Z-type) | 1.3–1.7 | 0.98–1.05 | 0.97–1.04 |
+| Coherent ZZ | 5–6 | 0.98–1.04 | 3.8–5.1 |
 | Extra X-type errors | 30 | 31 | 31 |
 
 - **Readout.** With exact expected histograms and no Z or ZZ noise, the first
@@ -78,8 +89,8 @@ variance. The target is 1.
 - **Frames.** Each probe keeps one histogram per random frame. The spread
   between frames contains both frame and shot noise, so the two are not
   counted twice.
-- **By generator.** Pulls range from 0.84 to 1.32, except 1.87 for one ZZ pair
-  on Boston. That case has not been explained.
+- **By generator.** Pulls range from 0.84 to 1.25 and no single error exceeds
+  4.0 standard errors, except with X-type errors.
 - **X-type errors are model error.** The failure sits in the generators
   Z_b and Z_aZ_b (pulls of 39 and 173).
 

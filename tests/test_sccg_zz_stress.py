@@ -130,6 +130,23 @@ def test_joint_estimate_is_calibrated_per_generator(coherent):
     assert (out["conditional_pull"] > 2) == coherent
 
 
+def test_quiet_edges_stay_calibrated():
+    """Weights built from the observed histogram missed by up to 20 standard errors here."""
+    q = noise(angles=np.full((4, 4), 0.006), z=np.full((4, 2), 0.0018), frames=1)
+    a, b = t.device(N)
+    truth, rates = pairs(True, a, b), t.pattern(84229, N)
+    est, _ = population(True, q, rates)
+    z = []
+    for i in range(60):
+        hist = study.joint_probe(truth, rates, q, N, 0.0, np.random.default_rng([5, i]))
+        fit = study.with_joint(est, hist, features(est))
+        z.append((fit.fit.log_inverse[-28:] - study.true_logs(q).ravel())
+                 / np.sqrt(fit.joint_variances["probe"]))
+    z = np.reshape(z, (-1, 7))
+    assert np.abs(z).max() < 6
+    assert ((z**2).mean(0) < 1.5).all()
+
+
 def test_four_cycle_sign_constraint_is_the_only_departure_from_independence():
     theta = 0.08
     exact = study.frame_factor(np.full(4, theta))

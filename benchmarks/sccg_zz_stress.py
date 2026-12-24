@@ -340,6 +340,21 @@ def local_response(blocks_used: list, sites: list[int]) -> tuple[np.ndarray, lis
     return np.prod(parts, axis=0), [None if v is None else (v[0], v[1], product[v[2]], v[3]) for v in pieces]
 
 
+def predicted_covariance(contrast: np.ndarray, response: np.ndarray, inverse: np.ndarray,
+                         counts: np.ndarray) -> np.ndarray:
+    """Multinomial covariance of the 15 branch-averaged contrasts at model values `contrast`."""
+    signs = 1.0 - 2.0 * (POP[LOCAL[:, None] & np.arange(16)] % 2)
+    law4 = np.clip(walsh(np.r_[1.0, contrast][None])[0] / 16, 0.0, None)
+    out = np.zeros((15, 15))
+    for branch, count in enumerate(counts):
+        seen = np.clip(response @ (law4[::-1] if branch else law4), 0.0, None)
+        seen /= seen.sum()
+        s = (((-1.0) ** POP[LOCAL])[:, None] ** branch * signs) @ inverse
+        mean = s @ seen
+        out += ((s * seen) @ s.T - np.outer(mean, mean)) / count / 4
+    return out
+
+
 def with_joint(est: Analysis, hist: np.ndarray, factor: np.ndarray) -> Analysis:
     """Append seven generators per edge, carrying all calibration covariance.
 
@@ -394,8 +409,15 @@ def with_joint(est: Analysis, hist: np.ndarray, factor: np.ndarray) -> Analysis:
         scale = np.outer(contrast, contrast)[np.ix_(keep, keep)]
         shared = np.hstack([d_block, dy[:, :2 * n]])[keep] @ factor
         fixed = shared @ shared.T + (dy[keep, 2 * n:] * old.variances[2 * n:]) @ dy[keep, 2 * n:].T
-        # Weights use the smooth multinomial covariance; the frame spread sets the reported variance.
-        inv = np.linalg.inv(shot_cov[np.ix_(keep, keep)] / scale + fixed)
+        # Weights must not follow the fluctuations of the data they weigh: on quiet edges a weight
+        # built from the observed histogram locks onto rare counts and biases the fit. They use the
+        # histogram predicted by a first diagonal fit; the frame spread sets the reported variance.
+        first = x / (np.sqrt(np.diag(frame_cov))[keep] / contrast[keep])[:, None]
+        start = np.linalg.lstsq(first, y[keep] * contrast[keep] / np.sqrt(np.diag(frame_cov))[keep], rcond=None)[0]
+        known = y + np.log(np.where(keep, contrast, 1.0))
+        smooth = np.exp(known - JOINT_DEPTH * DESIGN @ np.maximum(start, 0.0))
+        weight_cov = predicted_covariance(smooth, response, inverse, hist[e].sum((1, 2)))
+        inv = np.linalg.inv(weight_cov[np.ix_(keep, keep)] / np.outer(smooth, smooth)[np.ix_(keep, keep)] + fixed)
         gain = np.linalg.solve(x.T @ inv @ x, x.T @ inv)
         values[e] = gain @ y[keep]
         grad[e, :, :k_old] = gain @ dy[keep]
