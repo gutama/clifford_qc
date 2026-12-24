@@ -41,3 +41,13 @@ def test_loss_slope_matches_the_exact_shift_and_the_penalty_removes_it(tmp_path)
         assert slope == pytest.approx((errors[1] - errors[0]) / rate, rel=.01, abs=2.)
         slopes.append(abs(slope))
     assert slopes[1] < slopes[0] / 10
+
+
+def test_record_matches_its_rows():
+    path = split.library_path("beh2").with_name("loss_aware_planner.json")
+    record = json.loads(path.read_bytes())["systems"]
+    assert {k: len(v["rows"]) for k, v in record.items()} == dict(water=8, h4=32, lih=32, beh2=32)
+    for system in record.values():
+        for arm, values in study.report(system["rows"]).items():
+            for key, value in values.items():
+                assert value == pytest.approx(system["summary"][arm][key])
