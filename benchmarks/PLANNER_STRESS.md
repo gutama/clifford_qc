@@ -14,8 +14,10 @@ Background: [loss-aware planner](LOSS_AWARE_PLANNER.md).
 Values are mean squared error relative to the current planner under the same
 change, with 95% paired bootstrap intervals. Below 1 is better. Each molecule
 uses 24 new families (6401–6424). The planner is told about none of the
-changes. The bar and scenarios were set before any
-stressed family ran.
+changes. The scenarios were coded before
+any stressed run. The bar was not: it was first stated after one trial family
+per molecule (6301) had been seen and the main run had started, before its
+results were read. Those trials already showed the drift problem.
 
 ### H4
 
