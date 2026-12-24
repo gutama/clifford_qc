@@ -52,3 +52,12 @@ def test_run_is_reproducible(case):
     a, b = (pilot.run(p, 400000, 5) for _ in range(2))
     np.testing.assert_array_equal(a[0], b[0])
     assert bank.exact(a[0]) >= bank.root - 1e-12
+
+
+def test_record_matches_its_rows():
+    record = json.loads(study.library_path("beh2").with_name("efficient_pilot.json").read_bytes())["systems"]
+    assert {k: len(v["rows"]) for k, v in record.items()} == dict(water=16, h4=24, lih=24, beh2=24)
+    for system in record.values():
+        for arm, values in study.report(system["rows"]).items():
+            for key, value in values.items():
+                assert value == pytest.approx(system["summary"][arm][key])
