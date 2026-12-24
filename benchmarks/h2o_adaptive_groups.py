@@ -372,6 +372,17 @@ def refit(groups: Groups, sector: Any, fam: dict[str, Any], target: np.ndarray, 
     return weights, counts
 
 
+def converge(groups: Groups, design: Design, sector: Any, fam: dict[str, Any], target: np.ndarray,
+             const: np.ndarray, shots: int) -> tuple[list[np.ndarray], np.ndarray, float]:
+    """Optimal shares for shot noise, then four archived refits."""
+    size = len(groups.groups)
+    design.load(groups.groups)
+    share, _, plan = design.optimize(target[:, 0], np.full(size, 1 / size), 150)
+    counts = 2 + np.floor(share * (shots - 2 * size)).astype(int)
+    counts[np.argmax(counts)] += shots - counts.sum()
+    return *refit(groups, sector, fam, target, const, counts, 4), plan
+
+
 def evaluate(groups: Groups, fam: dict[str, Any], weights: list[np.ndarray], counts: np.ndarray,
              const: np.ndarray, root: float, exact: Iterable[str] = ()) -> tuple[float, float]:
     """Error before endpoint shot noise (mHa) and shot variance (mHa^2) under the simulated truth.
@@ -396,8 +407,11 @@ def evaluate(groups: Groups, fam: dict[str, Any], weights: list[np.ndarray], cou
     return 1000 * float(fam["shift"] + r / d - root), 1e6 * float((np.einsum("i,ijk,j->k", g, cov, g) / counts).sum())
 
 
-def simulate_family(state: tuple, system: str, family: int) -> dict[str, Any]:
-    """Pilot and calibration draws, as in run_mixed_channel.trial, for a new family."""
+def simulate_family(state: tuple, system: str, family: int, readout: int = 1) -> dict[str, Any]:
+    """Pilot and calibration draws, as in run_mixed_channel.trial, for a new family.
+
+    `readout` multiplies the 320,000 readout calibration shots. Larger sets contain the smaller ones.
+    """
     bank, sector, gates, _, masks, prepared, loss = state
     n = bank.n
     alpha, beta = t.device(n)
@@ -411,17 +425,22 @@ def simulate_family(state: tuple, system: str, family: int) -> dict[str, Any]:
     p = noisy(gates, prepared, dict(zip(t.locations(n), rates, strict=True)))
     p = t.apply(t.twirl_zz(p, masks), truth)
     hist = t.register(truth, n, loss, rng)
+    more = np.random.default_rng([20261226, key])
+    for _ in range(readout - 1):
+        hist = hist + t.register(truth, n, loss, more)
     cal = t.assignment(*np.array([[m[1, 0], m[0, 1]] for _, m in t.calibration(hist)[0]]).T)
+    cal.cal.parameter_variance = cal.cal.parameter_variance / readout
     early = t.fit_decay(cal.cal, t.probe(alpha, beta, rates, loss, rng, True))
     (h,), _ = t.pilot_data(bank, p, cal, key, 10, (t.PILOT,))
     v, shift = t.directions(bank, h, cal, sector)[-1]
-    return dict(seed=family if system == "water" else key, truth=truth, rates=rates, drift=drift, hist=hist, cal=cal, early=early, v=v,
-                shift=shift, loss=loss)
+    return dict(seed=family if system == "water" else key, truth=truth, rates=rates, drift=drift,
+                hist=hist, cal=cal, early=early, v=v, shift=shift, loss=loss)
 
 
-def prepare(state: tuple, system: str, family: int) -> tuple[dict[str, Any], Model, Design, list[Group], np.ndarray, np.ndarray]:
+def prepare(state: tuple, system: str, family: int, readout: int = 1) -> tuple[
+        dict[str, Any], Model, Design, list[Group], np.ndarray, np.ndarray]:
     bank, sector = state[:2]
-    fam = simulate_family(state, system, family)
+    fam = simulate_family(state, system, family, readout)
     model = Model(bank, pair_circuits(), fam["cal"], fam["early"])
     target, const = bank.target(fam["v"], fam["shift"])
     return fam, model, Design(model, sector, bank.words), existing_groups(bank, model), target, const
@@ -449,11 +468,7 @@ def run_family(state: tuple, system: str, family: int, library: list[Group] | No
             plan, steps = None, 3 if name == "deployed" else 40
             weights, counts = refit(groups, sector, fam, target, const, uniform(shots, len(pool)), steps)
         else:
-            design.load(pool)
-            share, _, plan = design.optimize(target[:, 0], np.full(len(pool), 1 / len(pool)), 150)
-            counts = 2 + np.floor(share * (shots - 2 * len(pool))).astype(int)
-            counts[np.argmax(counts)] += shots - counts.sum()
-            weights, counts = refit(groups, sector, fam, target, const, counts, 4)
+            weights, counts, plan = converge(groups, design, sector, fam, target, const, shots)
         error, shot = evaluate(groups, fam, weights, counts, const, bank.root)
         assert counts.sum() == shots and len(pool) == size and groups.cz.max() <= model.pairs
         arms[name] = dict(error=error, shot=shot, plan=plan, cz_per_shot=float(groups.cz @ counts / shots),
