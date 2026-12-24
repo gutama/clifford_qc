@@ -35,3 +35,9 @@ def test_geometry_is_half_the_stretched_one():
         assert a[0] == b[0]
         np.testing.assert_allclose(2 * np.array(a[1]), b[1])
     assert here["active_spatial_orbitals"] == stretched["active_spatial_orbitals"]
+
+
+def test_library_has_distinct_valid_groups():
+    groups = json.loads(build.OUTPUT.parents[1].joinpath("equilibrium_water_library.json").read_bytes())["groups"]
+    assert len(groups) == len(set(map(tuple, groups))) == 1299
+    assert all(len(g) == 5 and 0 <= min(g) and max(g) < 15 for g in groups)
