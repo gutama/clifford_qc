@@ -1,5 +1,6 @@
 """The drift-planner declaration is consistent and its runner cannot start early."""
 import copy
+import json
 
 import numpy as np
 import pytest
@@ -61,3 +62,17 @@ def test_every_claim_can_fail_and_secondaries_need_the_primary():
     assert out["primary_passed"] and not out["all_passed"]
     assert out["secondary"]["water/base"]["claimed"]
     assert not out["secondary"]["water/drift_jump"]["claimed"]
+
+
+def test_committed_verdict_follows_from_the_family_rows():
+    tests = {}
+    for name, cohort in conf.cohorts(DECL).items():
+        part = json.loads(conf.part_path(name).read_bytes())
+        assert part["declaration_sha256"] == conf.sha256(conf.DECLARATION)
+        assert [r["family"] for r in part["rows"]] == conf.families(cohort)
+        tests |= conf.evaluate(part["rows"], cohort, DECL)
+    new, old = conf.finalize(DECL, tests), json.loads(conf.OUTPUT.read_bytes())
+    assert new["all_passed"] and old["all_passed"]
+    for name, values in tests.items():
+        assert values["ratio"] == pytest.approx(old["tests"][name]["ratio"])
+        assert values["upper_limits"] == pytest.approx(old["tests"][name]["upper_limits"])

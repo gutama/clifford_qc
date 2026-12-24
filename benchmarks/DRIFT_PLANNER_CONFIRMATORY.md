@@ -1,11 +1,53 @@
 # Confirmatory test: drift-aware planner
 
-**Status: reviewed and frozen. No declared family has run yet.** Simulation
-only. The binding version is
+**Status: complete. The primary and all 14 secondary tests passed.**
+Simulation only. The declaration was reviewed and frozen in commit `41b9ca3`
+before any declared family ran. Each cohort ran once. The binding version is
 [`drift_planner_confirmatory_declaration.json`](drift_planner_confirmatory_declaration.json).
 The runner is [`drift_planner_confirmatory.py`](drift_planner_confirmatory.py).
 It follows the [exploratory test](DRIFT_AWARE_PLANNER.md), which missed its
 bar in one of 35 scenarios.
+
+## Results
+
+Verdict: [`drift_planner_confirmatory.json`](drift_planner_confirmatory.json).
+Family rows are in one `drift_planner_confirmatory_<ID>.json` file per cohort.
+RMSE is in mHa. The error ratio compares mean squared errors. The upper limit
+is the largest of the four, expressed as a ratio to the current planner's mean
+squared error.
+
+| Test | Change | Families | Current RMSE | New RMSE | Error ratio | Upper limit | Required |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **BeH2 (primary)** | Combined | 160 | 0.40 | 0.22 | 0.303 | 0.49 | 1.00 |
+| BeH2 | None | 96 | 0.36 | 0.22 | 0.366 | 0.58 | 0.80 |
+| BeH2 | Common drift 10% | 96 | 2.01 | 0.23 | 0.013 | 0.02 | 0.10 |
+| BeH2 | One qubit doubles | 96 | 2.61 | 0.28 | 0.012 | 0.03 | 0.10 |
+| LiH | None | 48 | 0.66 | 0.17 | 0.064 | 0.26 | 0.50 |
+| LiH | Common drift 10% | 48 | 1.13 | 0.31 | 0.074 | 0.15 | 0.25 |
+| LiH | One qubit doubles | 48 | 1.32 | 0.21 | 0.026 | 0.10 | 0.25 |
+| LiH | Combined | 48 | 0.66 | 0.18 | 0.077 | 0.27 | 0.50 |
+| H4 | None | 32 | 0.84 | 0.59 | 0.503 | 0.54 | 0.70 |
+| H4 | Common drift 10% | 32 | 1.96 | 0.62 | 0.099 | 0.11 | 0.25 |
+| H4 | One qubit doubles | 32 | 2.45 | 0.61 | 0.062 | 0.15 | 0.25 |
+| H4 | Combined | 32 | 0.89 | 0.62 | 0.487 | 0.57 | 0.70 |
+| Water | None | 16 | 1.15 | 0.86 | 0.551 | 0.62 | 0.80 |
+| Water | Common drift 10% | 16 | 2.68 | 0.92 | 0.117 | 0.14 | 0.25 |
+| Water | One qubit doubles | 16 | 2.58 | 0.88 | 0.116 | 0.24 | 0.25 |
+
+**What to keep in mind**
+
+- **The narrowest pass is water with one qubit doubled.** Its Holm-adjusted
+  p-value is 0.021 against 0.025, and its limit is 0.24 against 0.25. All 16
+  families improved, but the current planner's error varies a lot.
+- **The drift penalty costs accuracy on BeH2 when nothing drifts.** RMSE is
+  0.22 mHa, against 0.10 without the penalty. With 10% common drift the order
+  reverses: 0.23 against 2.25.
+- **Averages improve more reliably than single runs.** On BeH2 without change
+  the new planner was better in 55 of 96 families. Its gain comes from
+  avoiding large errors.
+- The result covers simulated noise only. The drift sizes are assumptions.
+
+The rest of this page is the declaration as frozen.
 
 ## Claim
 

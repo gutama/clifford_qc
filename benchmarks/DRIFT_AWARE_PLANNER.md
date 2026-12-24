@@ -6,6 +6,9 @@ in 34 of 35. The miss is BeH2 under the combined change: 0.49, with an
 interval up to 1.10. The drift failures from the
 [previous stress test](PLANNER_STRESS.md) are gone.
 
+A later [confirmatory test](DRIFT_PLANNER_CONFIRMATORY.md) with more families
+passed on all four molecules, including the case missed here.
+
 Runner: [`drift_aware_planner.py`](drift_aware_planner.py).
 Results: [`drift_aware_planner.json`](drift_aware_planner.json).
 
