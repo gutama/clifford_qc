@@ -53,3 +53,13 @@ def test_uneven_loss_mixes_single_electron_losses(state):
     assert view.lossy[0][hf] == pytest.approx(1 - rates[occupied].sum())
     for q in occupied:
         assert view.lossy[0][hf ^ (1 << (7 - q))] == pytest.approx(rates[q])
+
+
+def test_record_matches_its_rows():
+    record = json.loads(study.library_path("beh2").with_name("planner_stress.json").read_bytes())["systems"]
+    assert {k: len(v["rows"]) for k, v in record.items()} == dict(h4=24, lih=24, beh2=24)
+    for system in record.values():
+        for scenario, arms in study.report(system["rows"]).items():
+            for arm, values in arms.items():
+                for key, value in values.items():
+                    assert value == pytest.approx(system["summary"][scenario][arm][key])

@@ -56,13 +56,13 @@ on H4 and below 0.01 on LiH and BeH2. This check was not run for water.
 
 ## Limits
 
+- **Readout drift after calibration breaks this planner on LiH and BeH2.** See
+  the [stress test](PLANNER_STRESS.md).
 - The model assumes each orbital loses electrons at the same rate in
-  calibration and at the endpoint. The simulation has the same property. A
-  device where they differ would keep part of the bias.
+  calibration and at the endpoint. The stress test found this matters little.
 - The simulation loses at most one electron, with equal rates.
 - One geometry per molecule. No thresholds were declared.
-- Coherent ZZ has no effect on these Hartree–Fock references. Readout drift
-  is not modelled.
+- Coherent ZZ has no effect on these Hartree–Fock references.
 
 ```bash
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
