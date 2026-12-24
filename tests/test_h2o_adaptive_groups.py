@@ -26,11 +26,11 @@ def problem():
     # Every word supported on the last two pairs.
     words = sorted((a << 12) | (b << 14) | (c << 16) | (d << 18)
                    for (a, b), (c, d) in itertools.product(letters, repeat=2) if a or b or c or d)
-    bank = SimpleNamespace(words=words, b=dict(record=dict(hf_index=0b1111110000)))
-    alpha, beta = study.t.device(study.N)
+    bank = SimpleNamespace(n=10, words=words, b=dict(record=dict(hf_index=0b1111110000)))
+    alpha, beta = study.t.device(10)
     early = SimpleNamespace(log_inverse=np.array([.0013, .0065]))
     model = study.Model(bank, sets, study.t.assignment(alpha, beta), early)
-    sector = restrictions(words, study.N, [sector_basis()])
+    sector = restrictions(words, 10, [sector_basis()])
     return saved, sets, bank, early, model, study.Design(model, csr_matrix(sector), words)
 
 
@@ -46,12 +46,12 @@ def test_model_covariance_matches_the_full_circuit_distribution(problem):
     view = study.Groups(bank, model, [group], 0.)
     i, cov = model.covariance(group)
     np.testing.assert_array_equal(i, view.idx[0])
-    cal = study.t.assignment(*study.t.device(study.N))
+    cal = study.t.assignment(*study.t.device(10))
     rates = study.planned_rates(early)
-    p = study.noisy(view.gates, view.ideal, {q: rates[len(q) - 1] for q in study.t.locations(study.N)})[0]
+    p = study.noisy(view.gates, view.ideal, {q: rates[len(q) - 1] for q in study.t.locations(10)})[0]
     p = study.assignment_probabilities(p, cal.cal.alpha, cal.cal.beta)
     x = np.random.default_rng(1).normal(size=(len(i), 1))
-    hits = [np.column_stack([view.loc[0][:, :study.N].sum(1), view.loc[0][:, study.N:].sum(1)])]
+    hits = [np.column_stack([view.loc[0][:, :10].sum(1), view.loc[0][:, 10:].sum(1)])]
     score = view.score_tables(rescale([x], hits, early.log_inverse), cal.scores)[0][0]
     assert p @ score**2 - (p @ score)**2 == pytest.approx((x.T @ cov @ x).item(), rel=1e-9)
 
@@ -89,7 +89,24 @@ def test_record_matches_its_rows_and_the_library(problem):
     saved, sets, *_ = problem
     record = json.loads(RECORD.read_bytes())
     groups = [tuple(g) for g in saved["groups"]]
-    assert len(set(groups)) == study.SETTINGS and max(map(max, groups)) < len(sets)
+    assert len(set(groups)) == 1344 and max(map(max, groups)) < len(sets)
     assert saved["family"] not in [r["family"] for r in record["rows"]]
     for arm, values in study.summarize(record["rows"]).items():
         assert values == pytest.approx(record["summary"][arm])
+
+
+@pytest.mark.parametrize("system,size", [("h4", 433), ("lih", 213), ("beh2", 32)])
+def test_other_molecule_records_match_their_rows_and_libraries(system, size):
+    record = json.loads(RECORD.with_name("adaptive_groups_other_molecules.json").read_bytes())["systems"][system]
+    library = json.loads(RECORD.with_name(f"adaptive_groups_library_{system}.json").read_bytes())
+    assert len({tuple(g) for g in library["groups"]}) == size and library["family"] == 6000
+    assert [r["family"] for r in record["rows"]] == list(range(6001, 6017))
+    for arm, values in study.summarize(record["rows"]).items():
+        assert values == pytest.approx(record["summary"][arm])
+
+
+def test_zz_cannot_change_outcomes_of_a_determinant(problem):
+    saved, _, bank, _, model, _ = problem
+    view = study.Groups(bank, model, [tuple(g) for g in saved["groups"][:40]], 1e-4)
+    assert any(any(z) for z in view.zz)
+    np.testing.assert_allclose(study.t.twirl_zz(view.lossy, view.zz), view.lossy, atol=1e-14)

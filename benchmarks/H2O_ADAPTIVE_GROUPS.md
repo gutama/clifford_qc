@@ -46,7 +46,11 @@ family 6000.
 
 ## Limits
 
-- One molecule, geometry and reference state. The target direction hardly
+- The gain is not general. It holds for H4 but not LiH or BeH2, as the
+  [follow-up](ADAPTIVE_GROUPS_OTHER_MOLECULES.md) shows.
+- Coherent ZZ has no effect on this Hartree–Fock reference, so ZZ robustness
+  is untested.
+- One geometry and reference state. The target direction hardly
   changes between runs here, which is probably why one library is enough.
 - New groups use 11% more CZs per shot than the current planner and 32% more
   than the converged one. The simulation includes that gate noise, but
@@ -59,5 +63,5 @@ family 6000.
 ```bash
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m benchmarks.h2o_adaptive_groups --family 6001 --cache CACHE \
-  --library benchmarks/h2o_adaptive_groups_library.json --output 6001.json
+  --library benchmarks/h2o_adaptive_groups_library.json --output OUT
 ```
