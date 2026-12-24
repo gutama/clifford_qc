@@ -1,6 +1,6 @@
-# Confirmatory test: drift-aware planner (draft)
+# Confirmatory test: drift-aware planner
 
-**Status: draft, awaiting review. No declared family has run.** Simulation
+**Status: reviewed and frozen. No declared family has run yet.** Simulation
 only. The binding version is
 [`drift_planner_confirmatory_declaration.json`](drift_planner_confirmatory_declaration.json).
 The runner is [`drift_planner_confirmatory.py`](drift_planner_confirmatory.py).

@@ -1,6 +1,6 @@
 {
  "schema_version": "drift_planner_confirmatory_v1",
- "status": "draft",
+ "status": "frozen",
  "candidate": "drift",
  "comparator": "current/1",
  "drift_prior": 0.1,
