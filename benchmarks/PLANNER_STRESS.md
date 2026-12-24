@@ -78,8 +78,8 @@ stressed family ran.
 The current planner also suffers under 10% common drift, with an RMSE of 1.2
 to 2.0 mHa. No planner here is adequate for that case.
 
-A drift penalty, handled like the loss penalty, is the natural next step. It
-has not been tested.
+A [drift penalty](DRIFT_AWARE_PLANNER.md), handled like the loss penalty, was
+tested next. It removed these failures.
 
 ## Limits
 

@@ -62,3 +62,14 @@ def test_zero_prior_reproduces_the_separate_arm_and_plans_shift_less(state):
             assert scenario["drift_0"][key] == pytest.approx(scenario["separate"][key], rel=1e-6)
     common = arms["drift_common_10"]
     assert abs(common["drift_0.1"]["error"]) < abs(common["separate"]["error"])
+
+
+def test_record_matches_its_rows():
+    record = json.loads(study.library_path("beh2").with_name("drift_aware_planner.json").read_bytes())
+    assert record["prior"] == study.DRIFT
+    assert {k: len(v["rows"]) for k, v in record["systems"].items()} == dict(water=8, h4=24, lih=24, beh2=24)
+    for system in record["systems"].values():
+        for scenario, arms in study.report(system["rows"]).items():
+            for arm, values in arms.items():
+                for key, value in values.items():
+                    assert value == pytest.approx(system["summary"][scenario][arm][key])

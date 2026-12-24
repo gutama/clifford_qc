@@ -57,7 +57,8 @@ on H4 and below 0.01 on LiH and BeH2. This check was not run for water.
 ## Limits
 
 - **Readout drift after calibration breaks this planner on LiH and BeH2.** See
-  the [stress test](PLANNER_STRESS.md).
+  the [stress test](PLANNER_STRESS.md) and the
+  [drift penalty](DRIFT_AWARE_PLANNER.md) that followed.
 - The model assumes each orbital loses electrons at the same rate in
   calibration and at the endpoint. The stress test found this matters little.
 - The simulation loses at most one electron, with equal rates.
