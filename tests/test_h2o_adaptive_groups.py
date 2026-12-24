@@ -15,6 +15,7 @@ from benchmarks.h2o_gate_scores import rescale  # noqa: E402
 from benchmarks.h2o_sector_split import restrictions, sector_basis  # noqa: E402
 
 LIBRARY = Path(study.__file__).with_name("h2o_adaptive_groups_library.json")
+RECORD = Path(study.__file__).with_name("h2o_adaptive_groups.json")
 
 
 @pytest.fixture(scope="module")
@@ -82,3 +83,13 @@ def test_pruning_keeps_every_sector_equation_reachable(problem):
     assert np.linalg.eigvalsh(normal).min() > 1e-6
     with pytest.raises(ArithmeticError, match="sector equation"):
         design.prune(groups[:3], share[:3], 3)
+
+
+def test_record_matches_its_rows_and_the_library(problem):
+    saved, sets, *_ = problem
+    record = json.loads(RECORD.read_bytes())
+    groups = [tuple(g) for g in saved["groups"]]
+    assert len(set(groups)) == study.SETTINGS and max(map(max, groups)) < len(sets)
+    assert saved["family"] not in [r["family"] for r in record["rows"]]
+    for arm, values in study.summarize(record["rows"]).items():
+        assert values == pytest.approx(record["summary"][arm])
