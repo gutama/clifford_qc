@@ -87,13 +87,16 @@ def finish(fam: dict[str, Any], n: int, shots: int, scenario: str) -> dict[str, 
 
 
 def run_family(state: tuple, system: str, family: int, library: list[study.Group],
-               priors: list[float] | None = None) -> dict[str, Any]:
-    """`priors` is for development: unstressed loss only, with one drift arm per prior."""
+               priors: list[float] | None = None, losses: list[str] | None = None) -> dict[str, Any]:
+    """`priors` is for development: unstressed loss only, with one drift arm per prior.
+
+    `losses` limits the loss scenarios that are planned.
+    """
     bank, sector = state[:2]
     n, hf = bank.n, bank.b["record"]["hf_index"]
     pool = study.endpoint_shots(n) + REGISTER
     scenarios: dict[str, dict[str, Any]] = {}
-    for loss in ["base"] if priors else stress.LOSSES:
+    for loss in losses or (["base"] if priors else stress.LOSSES):
         fam = stress.simulate(state, system, family, loss)
         model = study.Model(bank, study.pair_circuits(), fam["cal"], fam["early"])
         design = study.Design(model, sector, bank.words)
