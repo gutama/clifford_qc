@@ -31,8 +31,11 @@ from benchmarks.sccg_core import load_bank_state
 PRIOR = 1e-3
 
 
-def loss_jacobian(groups: study.Groups, before: np.ndarray, hf: int, gain: list[np.ndarray]) -> list[np.ndarray]:
+def loss_jacobian(groups: study.Groups, before: np.ndarray, hf: int, gain: list[np.ndarray],
+                  separate: bool = False) -> list[np.ndarray]:
     """Change of each corrected word mean per unit loss rate of each orbital.
+
+    `separate` returns endpoint columns, then calibration columns, instead of their sum.
 
     `before` holds planned distributions before readout and `gain` the gate correction of each word.
     """
@@ -44,7 +47,7 @@ def loss_jacobian(groups: study.Groups, before: np.ndarray, hf: int, gain: list[
     value = np.where(diagonal, 1. - 2 * (((z == 3) @ occupied) % 2), 0.)
     out = []
     for g, masks in enumerate(groups.masks):
-        columns = []
+        ends, calibrations = [], []
         for q in range(n):
             bit = 1 << (n - 1 - q)
             # Endpoint: removing an electron flips the sign of every Z on that orbital.
@@ -52,23 +55,26 @@ def loss_jacobian(groups: study.Groups, before: np.ndarray, hf: int, gain: list[
             endpoint = -2. * occupied[q] * value[i] * (z[i, q] == 3)
             # Calibration: the fitted channel already contains this decay of the outcome bit.
             shift = np.where(masks & bit, moments[g][masks] - moments[g][masks ^ bit], 0.)
-            columns.append(endpoint + shift * groups.sign[g] * gain[g][:, 0])
-        out.append(np.column_stack(columns))
+            ends.append(endpoint)
+            calibrations.append(shift * groups.sign[g] * gain[g][:, 0])
+        a, b = np.column_stack(ends), np.column_stack(calibrations)
+        out.append(np.hstack([a, b]) if separate else a + b)
     return out
 
 
 class LossPlanner(split.Planner):
     def __init__(self, groups: study.Groups, design: study.Design, sector: Any, fam: dict[str, Any],
-                 target: np.ndarray, pool: int, hf: int, prior: float = PRIOR) -> None:
+                 target: np.ndarray, pool: int, hf: int, prior: float = PRIOR,
+                 separate: bool = False) -> None:
         super().__init__(groups, design, sector, fam, target, pool)
         n, early = groups.n, fam["early"]
         rates = study.planned_rates(early)
         before = study.noisy(groups.gates, groups.ideal, {q: rates[len(q) - 1] for q in t.locations(n)})
         gain = [np.exp(np.column_stack([x[:, :n].sum(1), x[:, n:].sum(1)]) @ early.log_inverse)[:, None]
                 for x in groups.loc]
-        self.loss = np.vstack(loss_jacobian(groups, before, hf, gain))
+        self.loss = np.vstack(loss_jacobian(groups, before, hf, gain, separate))
         self.jacobian = np.hstack([self.jacobian, self.loss])
-        self.gate = np.r_[self.gate, np.full(n, prior**2)]
+        self.gate = np.r_[self.gate, np.full(self.loss.shape[1], prior**2)]
 
     def slope(self, weights: list[np.ndarray]) -> np.ndarray:
         """Energy change per unit loss rate of each orbital."""

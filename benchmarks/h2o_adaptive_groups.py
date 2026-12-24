@@ -321,10 +321,13 @@ class Groups:
     """Bank-like view of a list of product groups, with their circuits and state distributions."""
     score_tables = Bank.score_tables
 
-    def __init__(self, bank: Any, model: Model, groups: Sequence[Group], loss: float) -> None:
+    def __init__(self, bank: Any, model: Model, groups: Sequence[Group], loss: Any) -> None:
+        """`loss` is one rate for every orbital, or one per orbital."""
         self.words, self.groups, self.n = bank.words, groups, bank.n
         hf = bank.b["record"]["hf_index"]
-        occupied = [1 << b for b in range(self.n) if hf >> b & 1]
+        rates = np.broadcast_to(loss, self.n)
+        lost = [(1 << (self.n - 1 - q), rates[q]) for q in range(self.n) if hf >> (self.n - 1 - q) & 1]
+        kept = 1 - sum(rate for _, rate in lost)
         laws = [np.abs(unitary(g))**2 for g in model.sets]
 
         def outcome(group: Group, state: int) -> np.ndarray:
@@ -342,7 +345,7 @@ class Groups:
                      for g, m in zip(groups, self.masks, strict=True)]
         self.sizes = np.array([len(i) for i in self.idx])
         self.ideal = np.array([outcome(g, hf) for g in groups])
-        self.lossy = np.array([(1 - loss * len(occupied)) * p + loss * sum(outcome(g, hf ^ q) for q in occupied)
+        self.lossy = np.array([kept * p + sum(rate * outcome(g, hf ^ q) for q, rate in lost)
                                for g, p in zip(groups, self.ideal, strict=True)])
         self.loc = [location_hits(g, m, self.n) for g, m in zip(self.gates, self.masks, strict=True)]
         self.zz = [t.zz_masks(g, self.n) for g in self.gates]
