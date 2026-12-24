@@ -39,3 +39,12 @@ def test_summary_uses_the_current_planner_as_reference():
     out = study.summarize(rows)
     assert out["current/1"]["ratio"] == 1. and out["current/1"]["better"] == 0
     assert out["library/4"]["ratio"] == pytest.approx(.5) and out["library/4"]["better"] == 2
+
+
+def test_record_matches_its_rows():
+    record = json.loads((study.HERE / "readout_shot_split.json").read_bytes())["systems"]
+    assert {k: len(v["rows"]) for k, v in record.items()} == dict(water=16, h4=32, lih=32, beh2=32)
+    for system in record.values():
+        for arm, values in study.summarize(system["rows"]).items():
+            for key, value in values.items():
+                assert value == pytest.approx(system["summary"][arm][key])
