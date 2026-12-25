@@ -25,7 +25,7 @@
       "architecture_sources_sha256": "cd7fe8187dd0505b356a67c1dafebbed41e5404b7fe479583538562103b4098f",
       "asset_git_blob_sha": "a12698d2aa64901f27076cce6233fc613c38741f",
       "sources": {
-        "paper_architecture/data/source_census.json": "8176f1dfb979d7880e58a5404064d4e3d3629e8871868971615137105ff8991a",
+        "paper_architecture/data/source_census.json": "beba3b23400149535109351e1666c7b9207745fe55603b7b177d151e31758afd",
         "paper_architecture/make_tables.py": "2426b4a2e241f5203440fd83e4d8d346b751fe78c883aee280a0270c24ec3b26"
       }
     }
