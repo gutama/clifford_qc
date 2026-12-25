@@ -1,6 +1,6 @@
 {
  "schema_version": "joint_planner_confirmatory_v1",
- "status": "draft",
+ "status": "frozen",
  "claims": {
   "both": {
    "candidate": "new",

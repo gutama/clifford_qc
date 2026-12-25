@@ -1,6 +1,6 @@
 # Confirmatory test: drift-aware planner with the new pilot
 
-**Status: draft. No declared family has run.** Simulation only.
+**Status: frozen. No declared family had run when this was committed.** Simulation only.
 
 Runner: [`joint_planner_confirmatory.py`](joint_planner_confirmatory.py).
 Declaration: [`joint_planner_confirmatory_declaration.json`](joint_planner_confirmatory_declaration.json).
