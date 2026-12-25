@@ -82,3 +82,17 @@ def test_runner_reproduces_an_exploratory_family(tmp_path):
     for scenario, arms in saved["scenarios"].items():
         for arm, values in arms.items():
             assert row["scenarios"][scenario][arm] == pytest.approx(values, abs=1e-8)
+
+
+def test_committed_verdict_follows_from_the_family_rows():
+    tests = {}
+    for name, cohort in conf.cohorts(DECL).items():
+        part = json.loads(conf.part_path(name).read_bytes())
+        assert part["declaration_sha256"] == conf.sha256(conf.DECLARATION)
+        assert [r["family"] for r in part["rows"]] == conf.families(cohort)
+        tests |= conf.evaluate(part["rows"], cohort, DECL)
+    new, old = conf.finalize(DECL, tests), json.loads(conf.OUTPUT.read_bytes())
+    assert new["all_passed"] and old["all_passed"]
+    for name, values in tests.items():
+        assert values["ratio"] == pytest.approx(old["tests"][name]["ratio"])
+        assert values["upper_limits"] == pytest.approx(old["tests"][name]["upper_limits"])

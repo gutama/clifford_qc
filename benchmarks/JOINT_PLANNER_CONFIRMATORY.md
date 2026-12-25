@@ -1,10 +1,76 @@
 # Confirmatory test: drift-aware planner with the new pilot
 
-**Status: frozen. No declared family had run when this was committed.** Simulation only.
+**Status: complete. The primary and all 27 secondary tests passed.**
+Simulation only. The declaration was frozen in commit `0c6f846` before any
+declared family ran. Each system ran once.
 
 Runner: [`joint_planner_confirmatory.py`](joint_planner_confirmatory.py).
 Declaration: [`joint_planner_confirmatory_declaration.json`](joint_planner_confirmatory_declaration.json).
 Exploratory evidence: [`PILOT_DRIFT.md`](PILOT_DRIFT.md).
+
+## Results
+
+Verdict: [`joint_planner_confirmatory.json`](joint_planner_confirmatory.json).
+Family rows are in one `joint_planner_confirmatory_<ID>.json` file per system.
+RMSE is in mHa. The error ratio compares mean squared errors. The upper limit
+is the largest of the four, expressed as a ratio to the comparator's mean
+squared error.
+
+**Both changes together, against the current method**
+
+| System | Drift | Current RMSE | New RMSE | Error ratio | Upper limit | Required | Families better |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Stretched water | None | 1.08 | 0.66 | 0.378 | 0.428 | 0.60 | 20/20 |
+| Stretched water | Random 10% (primary) | 1.30 | 0.68 | 0.271 | 0.415 | 0.60 | 20/20 |
+| Stretched water | Common 10% | 2.53 | 0.69 | 0.075 | 0.090 | 0.20 | 20/20 |
+| Stretched water | One qubit doubles | 2.64 | 0.67 | 0.064 | 0.152 | 0.20 | 20/20 |
+| Equilibrium water | None | 0.35 | 0.18 | 0.260 | 0.364 | 0.50 | 20/20 |
+| Equilibrium water | Random 10% | 0.59 | 0.18 | 0.096 | 0.262 | 0.50 | 20/20 |
+| Equilibrium water | Common 10% | 1.49 | 0.26 | 0.031 | 0.041 | 0.10 | 20/20 |
+| Equilibrium water | One qubit doubles | 1.24 | 0.19 | 0.023 | 0.054 | 0.10 | 20/20 |
+| BeH2 | None | 0.31 | 0.21 | 0.446 | 0.674 | 0.80 | 62/96 |
+| BeH2 | Random 10% | 0.61 | 0.21 | 0.118 | 0.230 | 0.40 | 73/96 |
+| BeH2 | Common 10% | 1.98 | 0.22 | 0.012 | 0.016 | 0.10 | 96/96 |
+| BeH2 | One qubit doubles | 2.44 | 0.27 | 0.012 | 0.032 | 0.10 | 96/96 |
+| LiH | None | 0.60 | 0.15 | 0.059 | 0.145 | 0.25 | 60/64 |
+| LiH | Random 10% | 0.64 | 0.15 | 0.058 | 0.151 | 0.25 | 57/64 |
+| LiH | Common 10% | 1.29 | 0.26 | 0.042 | 0.093 | 0.25 | 62/64 |
+| LiH | One qubit doubles | 1.54 | 0.19 | 0.015 | 0.042 | 0.10 | 62/64 |
+| H4 | None | 0.84 | 0.50 | 0.353 | 0.396 | 0.50 | 48/48 |
+| H4 | Random 10% | 1.03 | 0.50 | 0.237 | 0.327 | 0.50 | 48/48 |
+| H4 | Common 10% | 1.98 | 0.51 | 0.067 | 0.082 | 0.20 | 48/48 |
+| H4 | One qubit doubles | 2.71 | 0.50 | 0.034 | 0.097 | 0.20 | 48/48 |
+
+**The new pilot alone, against the archived pilot with the same planner**
+
+| System | Drift | Archived RMSE | New RMSE | Error ratio | Upper limit | Required | Families better |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Stretched water | None | 0.80 | 0.66 | 0.687 | 0.762 | 1.00 | 20/20 |
+| Stretched water | Random 10% | 0.80 | 0.68 | 0.711 | 0.801 | 1.00 | 20/20 |
+| Stretched water | Common 10% | 0.84 | 0.69 | 0.689 | 0.788 | 1.00 | 20/20 |
+| Stretched water | One qubit doubles | 0.86 | 0.67 | 0.604 | 0.710 | 1.00 | 20/20 |
+| H4 | None | 0.59 | 0.50 | 0.709 | 0.805 | 1.00 | 47/48 |
+| H4 | Random 10% | 0.65 | 0.50 | 0.591 | 0.841 | 1.00 | 45/48 |
+| H4 | Common 10% | 0.63 | 0.51 | 0.654 | 0.801 | 1.00 | 47/48 |
+| H4 | One qubit doubles | 0.63 | 0.50 | 0.632 | 0.827 | 1.00 | 48/48 |
+
+**What to keep in mind**
+
+- **The least certain passes** have Holm-adjusted p-values of 0.0028 against
+  0.025. They are BeH2 without drift and stretched water with one qubit
+  doubled (both changes), and H4 with random drift (pilot alone).
+- **Some gains were smaller than in the exploratory runs.** Equilibrium water
+  without drift gave a ratio of 0.26, against 0.13 before. H4 without drift
+  gave 0.71 for the pilot alone, against 0.58.
+- **BeH2 improves on average, not in every run.** Without drift the new method
+  was better in 62 of 96 families.
+- **Stretched water still has the largest error**, about 0.67 mHa.
+- **Not tested:** the pilot alone also had lower average error on equilibrium
+  water, LiH and BeH2. For BeH2 the descriptive 95% interval includes no gain
+  in five of seven cases. These are not claims.
+- The result covers simulated noise only. The drift sizes are assumptions.
+
+The rest of this page is the declaration as frozen.
 
 ## Claims
 

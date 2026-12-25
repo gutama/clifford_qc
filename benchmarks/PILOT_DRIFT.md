@@ -4,6 +4,8 @@
 when readout drifts, including when the drift starts before the pilot. With the
 drift-aware planner it beats the current method on all five systems, with and
 without drift, at 16M total shots.
+A later [confirmatory test](JOINT_PLANNER_CONFIRMATORY.md) on new families
+passed.
 
 Runner: [`pilot_drift.py`](pilot_drift.py).
 Results: [`pilot_drift.json`](pilot_drift.json).
