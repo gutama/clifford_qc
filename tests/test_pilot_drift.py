@@ -37,3 +37,22 @@ def test_archived_pilot_sees_the_drift(loaded):
         moved = drift.finish(fam, state[0].n, study.REGISTER, scenario)
         assert moved["cal"] is fam["cal"]
         assert not np.allclose(study.archived_pilot(state, fam | dict(truth=moved["truth"]), key)[0], v)
+
+
+def test_record_matches_its_rows():
+    systems = json.loads(study.library_path("beh2").with_name("pilot_drift.json").read_bytes())["systems"]
+    sizes = dict(beh2=24, lih=24, h4=24, equilibrium=8, water=8)
+    cells = []
+    for name, system in systems.items():
+        assert [r["family"] for r in system["rows"]] == list(range(8401, 8401 + sizes.pop(name)))
+        for scenario, arms in study.report(system["rows"]).items():
+            for arm, values in arms.items():
+                for key, value in values.items():
+                    assert value == pytest.approx(system["summary"][scenario][arm][key])
+            cells.append((name, arms["new"]))
+    assert not sizes and len(cells) == 35
+    # Counts quoted in the write-up.
+    assert max(v["ratio_interval"][1] for _, v in cells) == pytest.approx(.53, abs=.005)
+    open_cells = [name for name, v in cells if v["pilot_interval"][1] >= 1]
+    assert {x: open_cells.count(x) for x in set(open_cells)} == dict(beh2=5, lih=5, equilibrium=2)
+    assert sum(v["pilot_ratio"] > 1 for _, v in cells) == 1
