@@ -1,0 +1,416 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=24mm,right=24mm,top=24mm,bottom=23mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,graphicx,microtype,xcolor,fancyhdr,enumitem}
+\definecolor{ink}{HTML}{172F42}
+\definecolor{accent}{HTML}{006E66}
+\usepackage[colorlinks=true,allcolors=accent]{hyperref}
+\hypersetup{pdftitle={Adaptive, noise-aware measurement design for quantum subspace energies},pdfauthor={Ginanjar Utama and Hermawan Kresno Dipojono}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[R]{\small December 2026}
+\fancyfoot[L]{\small\color{accent}Adaptive measurement design}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+\renewcommand{\arraystretch}{1.13}
+\newcommand{\parthead}[1]{\par\medskip{\large\bfseries\color{accent}#1\par}\nobreak}
+\newcommand{\captext}[2]{\par{\small\textbf{\color{accent}#1.} #2\par}}
+\newcommand{\be}{BeH$_2$}
+\newcommand{\wat}{H$_2$O}
+\newcommand{\ha}{H$_4$}
+\newcommand{\mse}{\operatorname{MSE}}
+\newcommand{\calN}{N_{\rm cal}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\nolinkurl{#1}}}
+\newcommand{\repo}{https://github.com/gutama/clifford_qc/blob/fde2d057424309e8a20e97c13657529449357388}
+\newcommand{\code}[2]{\href{\repo/benchmarks/#1}{#2}}
+\newcommand{\tight}{\setlength{\tabcolsep}{4pt}\small}
+\newcommand{\mean}[1]{\overline{#1}}
+\raggedbottom
+\makeatletter\let\rowfile\@@input\makeatother
+\begin{document}\color{ink}
+{\fontsize{24}{27}\selectfont\bfseries\raggedright Adaptive, noise-aware measurement\\design for quantum subspace energies\par}
+\vspace{5pt}
+{\bfseries Ginanjar Utama and Hermawan Kresno Dipojono\par}
+{\small Department of Engineering Physics, Institut Teknologi Bandung, Bandung, Indonesia\par}
+\vspace{5pt}
+
+\textbf{Abstract.}
+Readout drift can change which direction a quantum subspace experiment selects and how accurately it measures that direction's energy. We study a design that commits calibration shots before drift, directs pilot shots toward uncertain transitions and reduces the final estimator's sensitivity to readout errors. We test it on correlated \be{} and four-site Hubbard states under simultaneous readout drift, coherent spectator couplings and gate faults. We compare adaptive and uniform allocation in 40 paired trials per condition, each with 16 million shots including a joint gate probe. When all assignment error rates rose by 10\%, adaptive allocation reduced the sampled mean squared error of the lowest subspace energy by factors of 59 for \be{} and 193 for Hubbard. The gains were smaller with stable readout. When both error rates on one qubit doubled, nominal 95\% intervals for correlated \be{} covered the selected energy in 39 of 40 trials but the lowest subspace energy in only 31. We derive a one-sided correction conditional on bounds for the pilot matrices. In a separate molecular study, the adaptive design at eight million shots had lower estimated risk than the reference at sixteen million in all twenty comparisons. Pointwise 95\% bootstrap intervals excluded equal risk in nineteen. These retrospective simulations test measurement in fixed, classically verifiable subspaces.
+
+\section{Measuring subspace energies on correlated states}
+An experiment can measure the energy of a trial state precisely and still miss the lowest energy in its subspace. The pilot measurements determine which linear combination of trial states to evaluate. If readout errors change after calibration, the pilot can favor a poor combination. Additional shots along that direction then narrow the interval around the wrong energy.
+
+Quantum subspace expansion and Krylov diagonalization reduce the problem to a generalized eigenvalue calculation~\cite{qse,kqse}. Errors in both matrices can rotate the lowest eigenvector, especially when the overlap is poorly conditioned~\cite{conditioning}. Existing methods adapt to measured uncertainties~\cite{aequo,zhu}, exploit covariance within compatible groups~\cite{split}, or use constraints and operator shifts~\cite{rubin,lee}. Readout correlations and temporal changes complicate these choices~\cite{clusters,drift}. Our earlier study used a fixed calibration budget~\cite{previous}. Here we ask how to allocate that budget before the pilot reveals which direction matters.
+
+The correlated states make this question concrete. For a Hartree--Fock determinant, ideal Pauli means are known from the occupied orbitals. For a superposition, relative amplitudes and phases also matter. We therefore plan calibration from a uniform mixture over the allowed spin sector and learn the measurement covariance from pilot data. We test a two-determinant \be{} state and the ground state of an open Hubbard chain at $U/t=2$ as a reference for $U/t=4$.
+
+Two studies address different decisions. Sections~5--8 compare total budgets on five molecular subspaces. Sections~9--10 hold the budget fixed and test two correlated subspace roots alongside three direct energy controls. The controls remove direction selection from the measurement problem. Section~11 shows when a bound on selection error can extend an interval for the chosen direction to the lowest subspace energy.
+
+\newpage
+\section{Two targets for a single experiment}
+Let $O_1,\ldots,O_M$ be a fixed bank of operators acting on a reference $|\psi\rangle$. The physical Hamiltonian $\mathcal H$ induces a matrix pair
+\[
+ H_{ij}=\langle\psi|O_i^\dagger\mathcal H O_j|\psi\rangle,\qquad
+ S_{ij}=\langle\psi|O_i^\dagger O_j|\psi\rangle .
+\]
+We take $S$ positive definite on the target space. Define the Rayleigh quotient and the bank root by
+\begin{equation}
+ E(v)=\frac{v^\dagger Hv}{v^\dagger Sv},\qquad E_*=\min_{v\ne0} E(v).
+\end{equation}
+The error $E_*-E_{\rm gs}$ from restricting the physical problem to the bank lies outside our measurement objective. For example, the open Hubbard bank in Section~\ref{sec:corr} misses the exact ground energy by about $71.6\times10^{-3}t$. A measurement error of $2\times10^{-3}t$ around that root would leave the larger approximation error in place.
+
+\parthead{Freeze the direction before measuring its energy}
+A pilot produces a direction $v$ and an energy shift $s$. The final measurement, which we call the endpoint, uses fresh shots to estimate $R=v^\dagger(H-sS)v$ and $D=v^\dagger Sv$. Whenever $\widehat D\ne0$,
+\begin{equation}
+ \widehat E=s+\frac{\widehat R}{\widehat D},\qquad
+ \widehat E-E_*=
+ \underbrace{\widehat E-E(v)}_{u\ \text{(endpoint error)}}+
+ \underbrace{E(v)-E_*}_{a\ \text{(selection error)}} .
+ \label{eq:split}
+\end{equation}
+The variational principle gives $a\ge0$. Conditional independence of the last set of counts from the pilot does not imply that $u$ has zero conditional mean. The same stale readout calibration can affect both parts of the experiment. Averaging over entire trials gives the exact identity
+\begin{equation}
+ \mse_*=\mathbb E[u^2]+\mathbb E[a^2]+2\mathbb E[ua].
+ \label{eq:mse}
+\end{equation}
+The last term can be negative. A biased endpoint can then hide an inaccurate direction. We retain this term when comparing designs on correlated states.
+
+\parthead{Which pilot errors matter?}
+Let $v_j$ be $S$-orthonormal exact eigenvectors with energies $E_j$ and $E_1=E_*$. In the expansion of a normalized $v$ in this basis, the exact excess energy is $\sum_{j>1}(E_j-E_1)|v_j^\dagger Sv|^2$. For a simple ground root and small perturbations $\Delta H,\Delta S$, first-order perturbation of its direction therefore gives
+\begin{equation}
+ a \simeq \sum_{j>1}
+ \frac{|v_j^\dagger(\Delta H-E_1\Delta S)v_1|^2}{E_j-E_1}.
+ \label{eq:pilot}
+\end{equation}
+This expression explains why a pilot should learn transition matrix elements. The leading endpoint error instead involves the diagonal element along the selected direction. Near degeneracy, the expansion can break down. We use it to allocate shots and give a separate finite-perturbation bound in Section~\ref{sec:bound}.
+
+\newpage
+\section{Committing calibration before the pilot}
+Write $B=P+G+\calN+\sum_g n_g$ for pilot, probe, readout calibration and endpoint shots. A setting $g$ is a circuit followed by bit-string measurement. A \emph{reader} is a signed parity of those bits, corrected for estimated noise, that contributes to an observable. Several readers can share one circuit shot and several circuits can estimate the same Pauli word.
+
+\parthead{A continuous allocation rule}
+First fix a scalar score in every setting. Let $d_g^2$ be its per-shot variance and $C$ the coefficient of shared readout variance, so that the latter contributes $C/\calN$ after summing all settings. Let $F$ collect sensitivities that do not shrink with either count at fixed weights. For the available pool $T=B-P-G$, consider
+\begin{equation}
+ L=F+\frac{C}{\calN}+\sum_g\frac{d_g^2}{n_g},
+ \qquad \calN+\sum_g n_g=T .
+\end{equation}
+Set $b=(\sqrt C,d_1,\ldots,d_m)$, where $m$ counts settings, and let $p$ list the corresponding fractions of $T$. Write $K=\sum_i b_i>0$ and $q=b/K$. For positive fractions,
+\begin{equation}
+ L-F=\frac{K^2}{T}\left[1+\sum_i\frac{(q_i-p_i)^2}{p_i}\right].
+ \label{eq:regret}
+\end{equation}
+Expanding the square proves the identity. The continuous minimum assigns shares $q_i$, with zero-variance terms understood by continuity. The second term quantifies the cost of allocating too few shots to a sensitive setting. For a shared calibration perturbation with covariance $\Omega/\calN$ and setting gradients $h_g$, we use $C=\|\Omega^{1/2}\sum_g h_g\|^2$. This retains coherent addition or cancellation across settings.
+
+For a fixed calibration fraction $x$, the remaining shares are proportional to $d_g$. Substitution gives the unconstrained calibration fraction and the cost of locking it at $x$,
+\begin{equation}
+ x_*=\frac{\sqrt C}{\sqrt C+\sum_g d_g},\qquad
+ L(x)-L(x_*)=\frac{K^2}{T}\frac{(x-x_*)^2}{x(1-x)} .
+ \label{eq:lock}
+\end{equation}
+Here $0<x<1$. The implemented rule clips $x_*$ to $[R_0/T,1/2]$ for initial calibration size $R_0$. It rounds counts and reserves at least two shots per endpoint setting. Equations~\eqref{eq:regret}--\eqref{eq:lock} apply to fixed continuous scores. Refitting the weights changes $C$ and $d_g$.
+
+\parthead{What can be known in time?}
+In the first stage we acquire $R_0$ mixed-input calibration shots and early gate probes. A provisional direction $e_1=(1,0,\ldots,0)^\top$ represents the reference. We use the Hartree--Fock determinant for the molecular planning model and the uniform mixture over the spin sector for correlated-state planning. We compute a provisional split, acquire all extra calibration shots immediately and lock $\calN$. The second stage may change the measurement weights and the setting counts. It cannot buy additional samples of the earlier channel.
+
+\newpage
+\section{Learning the direction and allocating the endpoint}
+\parthead{A two-round pilot}
+Half the pilot shots are spread uniformly. A constrained generalized least-squares fit combines redundant word estimates using modeled within-setting precision for the determinant banks and regularized empirical covariance for the correlated states. Let $I_g$ denote the information from one shot in the estimable coordinates of setting $g$. The first fit supplies estimated analogues of the real and imaginary transition rows in Eq.~\eqref{eq:pilot}, stacked as $L_p$. Each row is scaled by $1/\sqrt{\max(\widehat E_j-\widehat E_1,0.05)}$ in the Hamiltonian's energy units.
+
+For shares $p_g$ define $I=\sum_g p_g I_g$ on the identifiable space. To reduce $\operatorname{tr}(L_p I^{-1} L_p^\top)$, the second round uses 60 multiplicative updates from uniform shares,
+\[
+ p_g\ \leftarrow\ p_g\sqrt{\operatorname{tr}(L_p I^{-1}I_g I^{-1}L_p^\top)}
+ \quad\text{followed by normalization and small positive floors.}
+\]
+The trace under the radical is the negative partial derivative of the criterion. We allocate the second half according to these shares, pool both histograms and solve for $v,s$. A missing transition target triggers uniform allocation. Direct expectations use the Hamiltonian as a single target. Pooling adaptive observations may introduce statistical bias. The empirical error includes that possibility.
+
+\parthead{Reweighting compatible measurements}
+Let $P_{\rm map}$ convert reader weights into word coefficients and $A$ map those coefficients to independent coordinates of the operator restricted to fixed $(N_\alpha,N_\beta)$. For each target $c$ of $R$ and $D$ we solve a regularized quadratic problem of the form
+\begin{equation}
+ \min_{w:\,AP_{\rm map}w=Ac}
+ \sum_g\frac{w_g^\top(C_g+\lambda_g L_g)w_g}{n_g}
+ +\frac{\|J_r^\top w\|^2}{\calN}
+ +\|J_f^\top w\|^2 .
+ \label{eq:qp}
+\end{equation}
+$C_g$ is a score covariance and $L_g$ is a diagonal range penalty with a positive floor. $J_r$ contains readout sensitivities scaled for unit calibration exposure. $J_f$ contains scaled gate, loss and drift sensitivities. The equality preserves the ideal observable on every state in the sector. Out-of-sector weight can still introduce bias.
+
+For fractional changes of the $2n$ assignment rates let $z_j$ denote the derivative of the combined score with respect to rate change $j$. The drift contribution to the last term is
+\begin{equation}
+ 0.10^2\left[\sum_{j=1}^{2n}z_j^2+\left(\sum_{j=1}^{2n}z_j\right)^2\right].
+ \label{eq:drift}
+\end{equation}
+The two terms penalize sensitivity to independent and common perturbations. Calibration and state loss enter separately with scale $10^{-3}$. We alternate weight fits and allocation for 12 solves, blending 95\% normalized residual standard deviations with 5\% previous shares. The first stage also updates $\calN$. After the pilot only the endpoint shares change. The residual score guides allocation because $s$ approximates $E(v)$, whereas interval calculations use the full ratio gradient.
+
+\newpage
+\section{Simulation design and accounting}
+A family is a seeded realization of a device model, its calibration and its measurement draws. Designs share the family and underlying noise conditions. Setting counts and the resulting histograms can differ. One family contributes one observation to each comparison. We reuse families across scenarios and budgets and resample them in pairs within each comparison.
+
+\parthead{Molecular banks and channels}
+The eight-qubit \be, LiH and stretched \ha{} banks contain four active electrons and have dimensions 5, 7 and 7. The ten-qubit water banks contain six active electrons in five spatial orbitals and each have dimension 7. Both O--H distances double in stretched water. The respective fixed libraries contain 32, 213, 433, 1,299 and 1,344 settings in that order, with equilibrium water before stretched water. Each setting uses commuting measurements on disjoint qubit pairs with at most one controlled-$Z$ gate per pair. The molecular reference is a Hartree--Fock determinant, so all ideal Pauli means are available classically. This permits a controlled measurement test.
+
+We use asymmetric assignment marginals from a \code{configs/guadalupe_marginals.json}{stored IBM Guadalupe profile}. Randomly permuted sites form two triples and the remaining pairs. For each adjacent pair in a block, the response adds probability to equal flip parities and subtracts it from unequal ones, preserving marginals. The increments for inputs $00,01,10,11$ are respectively $0.0004,0.0012,0.0016,0.0020$. The estimator learns blocks of size at most three from mixed computational inputs and inverts each fitted response on the scores.
+
+We model single-electron loss with total probability $0.001$, heterogeneous gate depolarization and sign-randomized spectator $ZZ$ rotations of $0.08$ rad. The endpoint gate rates receive a common multiplier drawn uniformly from $\{0.8,1,1.2\}$. Readout changes once after calibration. The \emph{stable} case leaves readout unchanged. The \emph{independent} case multiplies each directional rate by $\max(0,1+0.1Z)$ for independent standard normal $Z$. The \emph{common} case raises all rates by 10\%. The \emph{jump} doubles both rates at one uniformly sampled qubit. Every later probe, pilot and endpoint sees the changed readout.
+
+\parthead{Three policies at equal total cost}
+At scale $f=B/(16\times10^6)$ we charge $(4+3n)20{,}000f$ shots for early and refreshed gate probes and set $R_0=\max(160{,}000,320{,}000f)$. Thus the smallest budgets still support block detection. One million shots is denoted by M.
+\begin{itemize}[leftmargin=14pt,itemsep=2pt,topsep=1pt]
+\item \textbf{Reference (R).} The original grouping, fixed $\calN=R_0$, three endpoint refits and a $3.92\mathrm{M}f$ pilot. Each of two pilot halves adapts its second round. The pooled sector fit weights word means by counts.
+\item \textbf{Replanned (P).} The same pilot and direction as R, with a precomputed alternative library, shared calibration and drift penalties, and adaptive $\calN$.
+\item \textbf{Adaptive (A).} The same planning rule as P with the covariance-weighted pilot of Section 4 on the new library. Its $1.96\mathrm{M}f$ cost frees the balance for calibration and endpoint counts. This comparison changes the pilot and its funding together.
+\end{itemize}
+
+\newpage
+\section{How much calibration does a bank warrant?}
+At 16M shots the adaptive policy spends an average of 4.38M on readout calibration in LiH and 0.36M in stretched water (Table~1). Both use the same initial register size. LiH spends about twelve times as many shots on calibration even though it has fewer qubits. The relevant quantity in Eq.~\eqref{eq:lock} is the sensitivity of the combined score relative to its counting noise.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Bank & 2M & 4M & 8M & 16M\\\midrule
+\rowfile{results/cal.tex}
+\bottomrule\end{tabular}
+\end{center}
+\captext{Table 1}{Mean readout calibration in millions of shots for A. For a given family and total budget, the calibration count is identical across all four subsequent readout conditions. The initial register is included.}
+
+\parthead{Comparing policies before the last draw}
+For each simulated family $i$, hold the pilot, fitted calibration, refreshed probes and plan fixed. Compute $\bar E_i=s_i+\bar R_i/\bar D_i$ from the noisy endpoint probabilities. With $\gamma_i=(1/\bar D_i,-\bar R_i/\bar D_i^2)^\top$ and $\Sigma_{ig}$ the population covariance of the two single-shot scores in setting $g$, define
+\begin{equation}
+ \widehat{\mathcal R}=\frac1N\sum_{i=1}^N
+ \left[(\bar E_i-E_*)^2+
+ \gamma_i^\top\left(\sum_g\frac{\Sigma_{ig}}{n_{ig}}\right)\gamma_i\right].
+ \label{eq:risk}
+\end{equation}
+The second term integrates out endpoint shot variance to first order. The first already includes variation from actual calibration and pilot draws. Adding their propagated variances again would double count them. This is an approximate risk for a nonlinear ratio. The population probabilities are used only to evaluate the plan.
+
+\begin{center}
+\includegraphics[width=.91\linewidth]{results/risk.pdf}
+\end{center}
+\captext{Figure 1}{Estimated MSE ratios at the same total budget. The dashed line marks equal risk. All four panels share a logarithmic scale. Stable readout still includes preparation loss, gate variation and finite calibration.}
+
+\newpage
+\section{Can eight million shots beat sixteen million?}
+We first compare like budgets. Adaptive risk was lower than reference risk in 80 of 80 cells. In 76, the upper endpoint of the pointwise 95\% paired bootstrap interval was below one. The four exceptions were \be{} with stable readout at 2M, 4M and 8M and independent drift at 2M. A improved on P in 78 cells. The exceptions were \be{} under independent drift at 2M and common drift at 4M.
+
+We then asked, retrospectively, whether A at 8M still outperformed R at 16M. The observed ratios range from 0.024 to 0.774. For stable \be{}, the least favorable point estimate, the data are also compatible with a 36.5\% increase in risk. The handful of water families makes uncertainty about the tails especially important.
+
+\begin{center}\tight
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+& & \multicolumn{4}{c}{Estimated RMSE (mHa)} & \multicolumn{2}{c}{MSE, A8 / R16}\\
+\cmidrule(lr){3-6}\cmidrule(l){7-8}
+Bank & Readout & R16 & P16 & A16 & A8 & Ratio & 95\% interval\\\midrule
+\rowfile{results/half.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+\captext{Table 2}{The number following each policy gives the total shots in millions. The RMSE columns give $\sqrt{\widehat{\mathcal R}}$ from Eq.~\eqref{eq:risk}. Ratios divide mean squared errors, before rounding. Each comparison uses 24 paired families on eight qubits or eight on ten. Intervals are percentile limits from 20,000 resamples of family indices.}
+
+\parthead{What drives the difference?}
+With common drift on \be, the move from R to P reduces estimated RMSE from 1.902 to 0.302 mHa while preserving the pilot direction. The change from P to A then brings it to 0.256 mHa. On stretched water with stable readout, the corresponding sequence is 1.152, 0.821 and 0.658 mHa. The balance between the two changes depends on the bank and noise.
+
+We report the complete grid because these comparisons are dependent. Counting favorable cells is descriptive. The intervals have no multiplicity adjustment, and the 8M comparison cannot establish a universal factor-of-two saving. We have measured shots rather than circuit duration, reset overhead or classical optimization time.
+
+\newpage
+\section{Coverage with sampled endpoints}
+We tested the 16M policies on a disjoint set of families. Each arm receives one fresh multinomial endpoint draw per family and scenario. For all 20 bank--scenario pairs the adaptive design also had smaller \emph{sampled} MSE than the reference at this budget. None of the 2,688 evaluations had a denominator failure. The 8M comparison in Table~2 still relies on the first-order risk estimate.
+
+For the same energy estimate, define two symmetric intervals $\widehat E\pm1.96\sqrt{V}$ with
+\[
+ V_0=V_{\rm count}+V_{\rm register}+V_{\rm gate},\qquad
+ V_1=V_0+V_{\rm drift}.
+\]
+The count term propagates the observed joint numerator and denominator covariance. We sum derivatives with respect to shared calibration data across settings before propagating their uncertainty. $V_{\rm drift}$ evaluates Eq.~\eqref{eq:drift} with the observed endpoint histogram and the fitted response. These are nominal normal intervals. A prior sensitivity term can widen them even when the channel stays fixed.
+
+\begin{center}\tight
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+& & &\multicolumn{2}{c}{Root hits}& \multicolumn{1}{c}{$V_1$ coverage}&\multicolumn{2}{c}{Width (mHa)}\\
+\cmidrule(lr){4-5}\cmidrule(lr){6-6}\cmidrule(l){7-8}
+Bank & Readout & $N$ & $V_0$ & $V_1$ & 95\% limits (\%) & $V_0$ & $V_1$\\\midrule
+\rowfile{results/coverage.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+\captext{Table 3}{Observed coverage of the bank root for A. Widths are mean full widths. The limits are pointwise two-sided exact binomial intervals for the coverage probability under the simulation model.}
+
+Under common drift in LiH, the wider interval gained 19 hits at a cost of 0.90 mHa in mean width. Under a jump in \be{}, it gained only one. The two sensitivities in Eq.~\eqref{eq:drift} describe local perturbations at a fixed direction. A jump can change the direction itself. We next separate these effects on states for which several determinants contribute to the measured means.
+
+\newpage
+\section{Correlated states under joint faults}\label{sec:corr}
+We next use eight-qubit states with multiple occupied determinants. For \be{} we mix the reference with its most strongly coupled double excitation, choosing the relative sign to lower the energy. The 80/20 state uses squared amplitudes 0.8 and 0.2. Its five-dimensional bank has $\kappa(S)=9$ and root $-15.564837$ Ha. For the open four-site Hubbard chain we take the $U/t=2$ ground state as reference and measure the $U/t=4$ Hamiltonian. The seven-dimensional bank has $\kappa(S)=4.29$ and root $-9.881509t$. Three controls measure direct expectations, two for the 50/50 molecular state and one for the $U/t=4$ ground state.
+
+Each controlled-$Z$ edge now carries four coherent spectator couplings with angles uniform on $[0,0.08]$ rad and single-site $Z$ faults with probabilities between 0.0005 and 0.002. Target circuits average 16 randomized frames. A joint probe reads both active sites and their two neighbors in the $X$ basis. Fifteen parity contrasts constrain seven $Z$-type error generators. We charge 160,000 shots for this probe in addition to 80,000 early and 480,000 refresh shots.
+
+\begin{center}\tight
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+& & \multicolumn{3}{c}{Sampled RMSE} & \multicolumn{2}{c}{MSE, AJ / UJ}\\
+\cmidrule(lr){3-5}\cmidrule(l){6-7}
+Target & Readout & UJ & A0 & AJ & Ratio & 95\% interval\\\midrule
+\rowfile{results/combined.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+\captext{Table 4}{Each row uses 40 families at 16M shots. Units are mHa for \be{} and $10^{-3}t$ for Hubbard. G and B distinguish Guadalupe and Boston assignment profiles. The first two targets are subspace roots. The other three are direct energies. Intervals use the paired procedure of Table~2 with sampled squared errors.}
+
+UJ uses a uniform 3.92M pilot, fixed 0.32M calibration, a uniform endpoint and the joint probe. AJ uses adaptive calibration, a 1.96M pilot, optimized endpoint counts and the same probe. A0 returns the probe budget to the adaptive pool. All use expanded diagonal readers and sector constraints. UJ differs from the molecular reference R.
+
+Under common drift, the UJ-to-AJ MSE ratios were $59$ for \be{} 80/20 and $193$ for Hubbard $2\to4$. The $393$-fold result for Hubbard 4 concerns a direct expectation. These factors use unrounded mean squared errors. AJ had lower sampled MSE in all 20 comparisons, with 16 pointwise upper limits below one. For stable \be{} 80/20, the interval includes both benefit and harm.
+
+\newpage
+\section{When the endpoint covers the wrong target}
+The \be{} jump is the clearest example of a discrepancy between precision and selection. With AJ the observed endpoint second moment \emph{fell} from 0.365 to 0.236 mHa$^2$ between common drift and the jump. Yet root MSE more than doubled. The selection second moment rose fivefold and the cross term changed sign (Table~5).
+
+\begin{center}\tight
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+& &\multicolumn{4}{c}{Contributions to sampled root MSE}&\multicolumn{2}{c}{Hits / 40}\\
+\cmidrule(lr){3-6}\cmidrule(l){7-8}
+Target & Readout & $\mean{u^2}$ & $\mean{a^2}$ & $2\mean{ua}$ & Total & $E(v)$ & $E_*$\\\midrule
+\rowfile{results/split.tex}
+\bottomrule\end{tabular}
+\end{center}
+\captext{Table 5}{Paired error decomposition for AJ. Each row uses the same draw and the same interval for both targets. Units are mHa$^2$ for \be{} and $(10^{-3}t)^2$ for Hubbard. Terms are rounded independently.}
+
+\begin{center}
+\includegraphics[width=.98\linewidth]{results/selection.pdf}
+\end{center}
+\captext{Figure 2}{The same interval tested against two energies in \be{} 80/20. Each vertical segment starts at the error relative to the selected direction and ends at the error relative to the root. Its length is $a$ divided by the measured half-width. The shaded region indicates coverage. Each panel is sorted independently.}
+
+Under common drift the interval covered both targets in 37 families and exactly one target in two more. Under the jump eight intervals covered only the selected energy and none covered only the root. The root hit rate was 77.5\% (exact 95\% limits 61.5--89.2\%) at a mean full width of 2.05 mHa. The sample size limits precision, but the eight discordant cases directly locate the missing uncertainty.
+
+The same diagnosis does not apply uniformly. For Hubbard under a jump, endpoint error dominated and one more interval covered the root than the selected energy. Positive selection error can move a negative endpoint error back inside the interval. An interval for $E(v)$ alone provides no general coverage guarantee for $E_*$.
+
+\newpage
+\section{A one-sided allowance for selection}\label{sec:bound}
+The direction of the discrepancy suggests a modification. Suppose $[L,U]$ covers $E(v)$ with failure probability at most $\alpha_e$, and an observable upper bound $A_{\rm sel}$ satisfies $a\le A_{\rm sel}$ with failure probability at most $\alpha_p$. By Eq.~\eqref{eq:split} and the union bound,
+\begin{equation}
+ \Pr\{E_*\in[L-A_{\rm sel},U]\}\ \ge\ 1-\alpha_e-\alpha_p .
+ \label{eq:allow}
+\end{equation}
+There is no independence requirement. Selection moves only the lower endpoint. We give a sufficient condition for obtaining the allowance and clarify what the experiments leave unverified.
+
+\parthead{Proposition. A bound from the pilot matrices}
+Let $(\widehat H,\widehat S)$ be the Hermitian pilot pair in the same fixed space as $(H,S)$, with $\widehat S\succ0$. Let $\hat e_1\le\hat e_2$ be its two lowest eigenvalues and $v$ its first eigenvector. Suppose $S\succeq \ell I$ for known $\ell>0$, and on a simultaneous event, for $j=1,2$,
+\[
+ \|(H-\hat e_j S)-(\widehat H-\hat e_j\widehat S)\|_2\le\ell\,\delta_j .
+\]
+Set $g=\hat e_2-\hat e_1-\delta_1-\delta_2$. An admissible allowance on this event is
+\begin{equation}
+ A_{\rm sel}=
+ \begin{cases}
+ \min\{2\delta_1,\ \delta_1^2/g\}, & g>0,\\
+ 2\delta_1, &g\le0.
+ \end{cases}
+ \label{eq:allowance}
+\end{equation}
+
+\textbf{Proof.}
+On the span of pilot eigenvectors $j$ through $M$, the form $\widehat H-\hat e_j\widehat S$ is nonnegative. Thus $E_j\ge\hat e_j-\delta_j$ by the min--max principle. Along $v$, $|E(v)-\hat e_1|\le\delta_1$, giving $a\le2\delta_1$ and $E_2-E(v)\ge g$.
+
+Write $K=S^{-1/2}HS^{-1/2}$, $y=S^{1/2}v/\|S^{1/2}v\|$ and $\rho=E(v)$. The pilot equation and norm bound give $\|(K-\hat e_1 I)y\|\le\delta_1$. Replacing $\hat e_1$ by the minimizing scalar $\rho$ only decreases this norm. The spectrum of $(K-E_1I)(K-E_2I)$ is nonnegative. Taking its expectation in $y$ gives the Temple residual inequality~\cite{temple},
+\[
+ (\rho-E_1)(E_2-\rho)\le\|(K-\rho I)y\|^2\le\delta_1^2 .
+\]
+For $g>0$, division proves the second bound. \hfill$\square$
+
+\parthead{What the proposition requires}
+For a fixed center $c$, simultaneous operator error bounds $\epsilon_c$ on $H-cS$ and $\epsilon_S$ on $S$ give $\ell=\lambda_{\min}(\widehat S)-\epsilon_S$ and $\delta_j=(\epsilon_c+|\hat e_j-c|\epsilon_S)/\ell$ if $\ell>0$. The event must account for adaptive sampling and calibration bias. If a pilot truncates the space, the bound addresses the retained space and a further truncation bound is needed for the original root. We did not estimate these radii in Tables~3--5. Applying Eq.~\eqref{eq:allow} to these experiments remains an open task.
+
+\textbf{Illustration.} With an observed gap of 50 mHa and both radii $\delta_j=2$ mHa, the allowance is $4/46=0.087$ mHa. With a gap of 4 mHa the same radii imply only the 4 mHa fallback. Even an accurate endpoint can then support a weak statement about the root. These numbers illustrate the bound independently of the benchmark data.
+
+\newpage
+\section{Discussion and reproducibility}
+\parthead{What the budget comparison supports}
+The cost of calibration depends on how the estimator combines settings. A perturbation that enters many settings in the same direction can dominate counting noise even when it is small for every individual reader. This explains why assigning counts in proportion to local standard deviations alone can leave a sensitive estimator. Equation~\eqref{eq:lock} also identifies a price for committing early. When the reference and selected directions have very different sensitivities, the best split for the reference can be expensive for the final target.
+
+The 8M comparison supports testing this allocation policy with fewer shots. Three caveats limit extrapolation. First, the design changes the library, pilot fit and endpoint plan together. Second, all devices are simulated and the drift occurs as a single change. A slowly changing response or a second jump during the endpoint would violate the assumed chronology. Third, the benchmark banks are small and classically tractable. We make no claim about quantum advantage or wall-clock savings.
+
+\parthead{What a follow-up experiment should measure}
+A useful next test would freeze the libraries and the 8M versus 16M comparison before generating new families. It would draw endpoints at both budgets, retain the entire pilot matrix pair and report separate losses for direction selection and conditional estimation. For the correlated \be{} jump, one could reserve a fixed part of the pilot for a fresh check of the selected residual. The primary question would be whether the coverage gained by an allowance such as Eq.~\eqref{eq:allowance} justifies its additional width and shot cost. A validation sample subject to the same unknown drift would still need a bias bound.
+
+\parthead{Evidence and data availability}
+The simulations come from the \href{https://github.com/gutama/clifford_qc/tree/fde2d057424309e8a20e97c13657529449357388}{\texttt{clifford\_qc} archive at \texttt{fde2d05}}. We use corrected reruns of previously inspected seeds. Earlier versions could use later information to size an earlier calibration, or leave refreshed probes on the earlier channel. The correlated study also corrected the chain boundary convention. These records supersede those versions for this analysis. They do not constitute a fresh confirmatory experiment.
+
+\begin{center}\small
+\begin{tabular}{@{}lllr@{}}\toprule
+Record and simulation code & Schema & Family IDs & Families per bank\\\midrule
+\code{multi_budget_validation.json}{Budget grid} \quad\code{multi_budget_validation.py}{code} & v3 & 9800--9823 & 24 or 8\\
+\code{drift_interval_coverage.json}{Coverage} \quad\code{drift_interval_coverage.py}{code} & v3 & 9840--9903 & 64 or 16\\
+\code{correlated_combined.json}{Joint faults} \quad\code{correlated_combined.py}{code} & v2 & 9920--9959 & 40\\
+\bottomrule\end{tabular}
+\end{center}
+Water uses the first 8 or 16 IDs, respectively. The companion script \texttt{analyze.py} verifies record hashes and budgets, reconstructs the tables and figures, and checks the error identity family by family. The half-budget contrast, paired decompositions and interval discordance analysis are retrospective. The companion records include all arms, including those omitted from the printed tables.
+
+\textbf{Conclusion.} Adaptive allocation reduced error for both correlated subspace roots under common drift. A sudden change on one qubit exposed a different limit. In eight of forty \be{} trials, the interval covered the selected energy but missed the root. Reporting both targets reveals when the pilot limits the accuracy of the experiment.
+
+\newpage
+\appendix
+\section{Implementation details and controls}
+\parthead{Subspaces and classical information}
+The \code{run_mixed_channel.py}{\be{} bank} includes the reference and four directly coupled determinants. The \code{sector_pilot.py}{LiH bank} takes the six largest absolute couplings from its reference. The \code{configs/prd_case_finite_shot_bases.json}{stretched \ha{} and water banks} and the \code{configs/h2o_equilibrium_basis.json}{equilibrium bank} use archived determinant packets. For a bank of dimension $M$, one fits the $2M^2$ real coordinates of a pair of Hermitian matrices through their common linear map from Pauli means. The molecular pilot uses an overlap threshold of $10^{-10}$ and a condition limit of $10^{12}$. The provisional shift for the determinant calibration split is the classically available reference energy.
+
+The Hubbard convention is
+\[
+ \mathcal H=-t\sum_{i=1}^3\sum_\sigma
+ (c^\dagger_{i\sigma}c_{i+1,\sigma}+{\rm h.c.})
+ +U\sum_{i=1}^4 n_{i\uparrow}n_{i\downarrow}
+ -\frac U2\sum_{i,\sigma} n_{i\sigma}.
+\]
+The chemical-potential term accounts for a constant $-8t$ at half filling and $U=4t$. The \code{sccg_rp07_rp09.py}{bank constructor} uses the seven largest determinant probabilities of the exact $U=4t$ ground state to choose its operator labels. The bank therefore contains prior information about the solution. Its subsequent use on the $U=2t$ state tests measurement for a supplied bank. Designing that bank without exact diagonalization is a separate problem.
+
+For the three direct controls the simulator centers the Hamiltonian at the exact energy plus a small random offset. Only the constant term depends on this shift. With sector constraints alone, $D=1$ identically, its nonconstant coefficients vanish, and the shift cancels in $s+(\widehat{\langle\mathcal H\rangle}-s)$. The direct pilot targets the nonconstant coefficients. No selection term is assigned to those controls.
+
+\parthead{Calibration, regularization and the joint probe}
+For block discovery, we consider pairwise flip covariances in decreasing order, joining components when the covariance exceeds six estimated standard errors and the merged size is at most three. Component selection uncertainty is absent from the local linearization. Gate error rates start at 0.001 and 0.003 for one- and two-qubit locations, with multipliers 0.7 or 1.3 except at two anchors. The score penalty uses $\lambda_g=\operatorname{clip}(|g|/[4(N_g-1)],0.025,0.35)$ with reader count $|g|$ and planning exposure $N_g$. The diagonal scale is the larger of unity and the squared half-range.
+
+For active sites $a,b$ and ring neighbors $p,c$, the joint probe uses weighted least squares at depth 64 to fit seven generators,
+\[
+  Z_aZ_p,\quad Z_aZ_c,\quad Z_bZ_p,\quad Z_bZ_c,\quad Z_a,\quad Z_b,\quad Z_aZ_b .
+\] The random frames of the probe contribute to its uncertainty. The target circuits have finite frame averages whose variation is absent from the reported intervals. The fitted generator model also omits higher-order coherent interference. These limitations matter when transferring the procedure to hardware.
+
+The archive includes a diagnostic arm given the simulated attenuation parameters without paying for the probe. Its comparison with AJ changes both information and available shots. A small observed difference between them cannot establish equivalence.
+
+\newpage
+\begingroup
+\small
+\setlength{\parskip}{2pt}
+\begin{thebibliography}{12}
+\setlength{\itemsep}{6pt plus 1pt}
+\bibitem{qse} J. R. McClean, M. E. Kimchi-Schwartz, J. Carter and W. A. de Jong.
+Hybrid quantum-classical hierarchy for mitigation of decoherence and determination of excited states.
+\emph{Phys. Rev. A} \textbf{95}, 042308 (2017). \doi{10.1103/PhysRevA.95.042308}.
+\bibitem{kqse} C. L. Cortes and S. K. Gray.
+Quantum Krylov subspace algorithms for ground- and excited-state energy estimation.
+\emph{Phys. Rev. A} \textbf{105}, 022417 (2022). \doi{10.1103/PhysRevA.105.022417}.
+\bibitem{conditioning} E. N. Epperly, L. Lin and Y. Nakatsukasa.
+A theory of quantum subspace diagonalization.
+\emph{SIAM J. Matrix Anal. Appl.} \textbf{43}, 1263--1290 (2022). \doi{10.1137/21M145954X}.
+\bibitem{aequo} A. Shlosberg, A. J. Jena, P. Mukhopadhyay, J. F. Haase, F. Leditzky and L. Dellantonio.
+Adaptive estimation of quantum observables.
+\emph{Quantum} \textbf{7}, 906 (2023). \doi{10.22331/q-2023-01-26-906}.
+\bibitem{zhu} L. Zhu, S. Liang, C. Yang and X. Li.
+Optimizing shot assignment in variational quantum eigensolver measurement.
+\emph{J. Chem. Theory Comput.} \textbf{20}, 2390--2403 (2024). \doi{10.1021/acs.jctc.3c01113}.
+\bibitem{split} T.-C. Yen, A. Ganeshram and A. F. Izmaylov.
+Deterministic improvements of quantum measurements with grouping of compatible operators, non-local transformations, and covariance estimates.
+\emph{npj Quantum Inf.} \textbf{9}, 14 (2023). \doi{10.1038/s41534-023-00683-y}.
+\bibitem{rubin} N. C. Rubin, R. Babbush and J. McClean.
+Application of fermionic marginal constraints to hybrid quantum algorithms.
+\emph{New J. Phys.} \textbf{20}, 053020 (2018). \doi{10.1088/1367-2630/aab919}.
+\bibitem{lee} G. Lee, S. Choi, J. Huh and A. F. Izmaylov.
+Efficient strategies for reducing sampling error in quantum Krylov subspace diagonalization.
+\emph{Digital Discovery} \textbf{4}, 954--969 (2025). \doi{10.1039/D4DD00321G}.
+\bibitem{clusters} F. B. Maciejewski, F. Baccari, Z. Zimbor\'as and M. Oszmaniec.
+Modeling and mitigation of cross-talk effects in readout noise with applications to the Quantum Approximate Optimization Algorithm.
+\emph{Quantum} \textbf{5}, 464 (2021). \doi{10.22331/q-2021-06-01-464}.
+\bibitem{drift} T. Proctor et al.
+Detecting and tracking drift in quantum information processors.
+\emph{Nat. Commun.} \textbf{11}, 5396 (2020). \doi{10.1038/s41467-020-19074-4}.
+\bibitem{previous} G. Utama and H. K. Dipojono.
+\href{\repo/paper_calibrated_subspace/manuscript.tex}{Calibrated finite-shot energy estimation in molecular subspaces}. Repository manuscript (2026).
+\bibitem{temple} P. Zhu, M. E. Argentati and A. V. Knyazev.
+Bounds for the Rayleigh quotient and the spectrum of self-adjoint operators.
+\emph{SIAM J. Matrix Anal. Appl.} \textbf{34}, 244--256 (2013). \doi{10.1137/120884468}.
+\end{thebibliography}
+\endgroup
+\end{document}
