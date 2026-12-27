@@ -1,0 +1,125 @@
+{
+  "schema_version": "sccg_rp08_fresh_v2",
+  "status": "frozen",
+  "plan_omega_mode": "zero",
+  "seed_inclusive_max_added": true,
+  "frozen_from_dev_cohorts": [
+    "benchmarks/sccg_rp06_beh2_guadalupe.json (families 2000-2019)",
+    "benchmarks/sccg_rp06_beh2_boston.json (families 2000-2019)",
+    "benchmarks/sccg_rp08_sensitivity_omega0.json (post-hoc sensitivity on 3000-3079)"
+  ],
+  "used_family_ranges": [
+    [
+      0,
+      9599
+    ]
+  ],
+  "budget_millions": 16,
+  "comparator": {
+    "name": "E_both_full",
+    "description": "Full-pilot (3.92M) calibrated, hard single-loss protected estimator on complete target readers at fixed published endpoint counts."
+  },
+  "candidate": {
+    "name": "G_sccg_pz_hard2l_split_val",
+    "description": "Split-pilot (1.96M fit / 1.96M val) measurement-only SCCG (plan_omega=0.0, strictly blind to exact_v) with safe screening and out-of-span W_C blocks over off-list pure-Z readers with exact hard two-electron-loss constraints, seed-inclusive max_added=120 cap, whole-path selected once by unregularized validation variance.",
+    "pool": "pure_z",
+    "method": "sccg",
+    "hard_two_loss": true,
+    "allow_blocks": true,
+    "split_pilot": true,
+    "max_added": 120,
+    "batch_size": 10,
+    "rel_gain_tol": 1e-06
+  },
+  "primary": {
+    "id": "P_beh2_guadalupe_16M",
+    "bank": "beh2",
+    "profile": "guadalupe",
+    "family_start": 9600,
+    "family_end": 9679,
+    "n_families": 80,
+    "estimand": "paired_sampled_bank_root_mse_mha2",
+    "practical_mse_margin_mha2": 0.015,
+    "ucl_confidence_level": 0.975,
+    "ucl_sidedness": "one_sided_upper_equivalent_to_95pct_two_sided_upper",
+    "ucl_methods_required": [
+      "bca_bootstrap",
+      "studentized_bootstrap",
+      "paired_t",
+      "percentile_bootstrap"
+    ],
+    "bootstrap_resamples": 10000
+  },
+  "safety_gates": {
+    "max_den_failures": 0,
+    "require_narrower_mean_width": true,
+    "min_primary_root_coverage": 0.85,
+    "require_two_loss_rmse_improvement": true,
+    "max_coherent_phase_diff_mha": 0.01
+  },
+  "secondary_claims": [
+    {
+      "id": "S1_beh2_guadalupe_two_loss",
+      "kind": "primary_stress",
+      "stress": "double",
+      "description": "Two-electron-loss stress predicted MSE reduction on fresh BeH2 Guadalupe confirmatory cohort."
+    },
+    {
+      "id": "S2_beh2_boston_16M",
+      "kind": "cohort",
+      "bank": "beh2",
+      "profile": "boston",
+      "family_start": 9680,
+      "family_end": 9759,
+      "n_families": 80,
+      "practical_mse_margin_mha2": 0.005,
+      "run_stresses": true,
+      "also_test_two_loss": true,
+      "description": "Paired sampled bank-root MSE reduction (margin 0.005 mHa^2) and two-loss stress reduction on fresh BeH2 Boston confirmatory cohort."
+    },
+    {
+      "id": "S3_lih_guadalupe_16M",
+      "kind": "cohort",
+      "bank": "lih",
+      "profile": "guadalupe",
+      "family_start": 9760,
+      "family_end": 9799,
+      "n_families": 40,
+      "practical_mse_margin_mha2": 0.01,
+      "run_stresses": false,
+      "also_test_two_loss": false,
+      "description": "Paired sampled bank-root MSE reduction (margin 0.010 mHa^2) on fresh LiH Guadalupe confirmatory cohort."
+    }
+  ],
+  "multiplicity_adjustment": "holm_bonferroni_alpha_0.025_one_sided",
+  "environment": {
+    "python": "3.12",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "source_sha256": {
+    "benchmarks/audit_offlist_readers.py": "2690eab0a630892613aef1f39aaaeed2fb7bb5e82dc456218cb706582323081d",
+    "benchmarks/configs/guadalupe_marginals.json": "704d4809c075b76fe3850a996e2bfd435969a5eedcac26836e4cf211dc9acd0a",
+    "benchmarks/configs/phase19_banks/beh2.json": "e5e1fd5a539e50f342ccbd70dd9fbffdb1c67c29157e869cc2c5103c3011b795",
+    "benchmarks/configs/phase19_banks/lih.json": "ecf9e7b21e7598bd84ca0540cf784ee44f3657d17c735285f95c507c6a8de141",
+    "benchmarks/h2o_pooled_design.py": "f5861508b5618206dc7cf6c1b498a4ab3425506216614f693659cc8404d29d9d",
+    "benchmarks/h2o_spatial_refresh.py": "da6e10612ff7c8b425556e52fafd723c83c47a6d3ec684b8209f019ca6319e9d",
+    "benchmarks/mixed_channel.py": "3c1bbee8846c348ded3b17e25ac84b30a15254a08f27aaa9bfddb82a7953005e",
+    "benchmarks/run_mixed_channel.py": "3e7d9fe90401403e254edfd21b46a3a5261ac26ade356585bebb347762e7d0bc",
+    "benchmarks/run_ordinary_confirmation.py": "703f684caac6a19b6dfc1cb5a41b36cb0231d3d857c47ebbc5665725b5407679",
+    "benchmarks/run_recent_device.py": "0f16c142422448672a98232fc73fd0ea581ba6eee8d71ccabf14d5bf24c968dd",
+    "benchmarks/sccg_core.py": "3346949b05ce41d4a4ea2bba8642983d115345b4ff5a6f926f911aefee352dae",
+    "benchmarks/sccg_fresh_confirmatory.py": "dd2a5eed90df5fff1c9b068400b876d94c607255ec3356aa81bff62c8e146174",
+    "benchmarks/sccg_greedy.py": "5fe2d485f72c7c59e7d246fddc4cd812015b9397a8ae9395ce894b13e48caaf8",
+    "benchmarks/sccg_pricing.py": "f503d48082a5fe08897eb51a26216853248b01081b96cb23ad72a475ce39bb50",
+    "benchmarks/sccg_rp01_rp02.py": "a189c5e0b2b7f7b9c59a320b8fc827d8e17426a220cca052abf6a422e10af120",
+    "benchmarks/sccg_rp06_dev.py": "0a368b7915fd6710f44e550582a2f7cada9c467db3b22609d77b8f7443eae249",
+    "benchmarks/sccg_rp08_confirmatory.py": "7f69c40f39cedf4599a8b73b73c1d9a829b2ca3f486f3a488459ed93137ed09d",
+    "benchmarks/sector_pilot.py": "58dd4fd7f2446610563df110b4e96f5209b1663fe60d6488aa74066f6c90a352",
+    "paper_calibrated_subspace/cancellation.py": "72063b2cf75e73a2dc5a7dac8e80473ffef3d65b333bcb5e2615648b79ecc15e",
+    "paper_calibrated_subspace/covariance.py": "be3c498048a271df14d5a80e9104030bd2d7769e2ad234f716b5d52d4627f5f8",
+    "paper_calibrated_subspace/oracle.py": "d62a439b40a864657c1751d65f930a642f9606ed7fb326481722df8afd5726bf",
+    "paper_calibrated_subspace/replay.py": "6e5ce514a9f0a393aee8ce96953dda749bf0b00f340efc080f18c8d8c5d9bd05",
+    "paper_calibrated_subspace/review_stress.py": "bfd124cfc994729590c89a678b812618c223e9a01adf80b1a0a1e5f9b0227481"
+  }
+}
