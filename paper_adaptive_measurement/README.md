@@ -1,4 +1,4 @@
-# Adaptive, noise-aware measurement design for quantum subspace energies
+# Adaptive estimation of quantum subspace energies under readout drift
 
 The manuscript and its analysis use the corrected simulation records at
 [gutama/clifford_qc, fde2d05](https://github.com/gutama/clifford_qc/tree/fde2d057424309e8a20e97c13657529449357388).
