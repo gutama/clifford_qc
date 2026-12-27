@@ -119,6 +119,12 @@ All tables below are generated directly from [`drift_interval_coverage.json`](dr
 
 ## Reproduce
 
+The runner checks the schema, calibration timing, family IDs and calibration audit
+before reusing individual or aggregate checkpoints. It recomputes missing or
+incompatible rows and rebuilds summaries from validated rows. Use a new
+`--part-dir` for a full replay. With `--families`, only individual checkpoints
+are written and the published record stays unchanged.
+
 CLI defaults match the committed record (`--start 9840 --n-mol 64 --n-water 16`). From a clean repository checkout:
 
 ```bash
@@ -126,7 +132,7 @@ export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m benchmarks.drift_interval_coverage \
   --systems beh2 lih h4 equilibrium water \
   --start 9840 --n-mol 64 --n-water 16 --jobs 4 \
-  --part-dir /tmp/clifford_qc_coverage_parts_fresh \
+  --part-dir /tmp/clifford_qc_coverage_parts_v2_fresh \
   --output benchmarks/drift_interval_coverage.json
 python -m pytest tests/test_drift_interval_coverage.py
 ```

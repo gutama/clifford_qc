@@ -143,6 +143,12 @@ All tables below are generated directly from [`multi_budget_validation.json`](mu
 
 ## Reproduce
 
+The runner checks the schema, calibration timing, family IDs and calibration audit
+before reusing individual or aggregate checkpoints. It recomputes missing or
+incompatible rows and rebuilds summaries from validated rows. Use a new
+`--part-dir` for a full replay. With `--families`, only individual checkpoints
+are written and the published record stays unchanged.
+
 CLI defaults match the committed record (`--start 9800 --n-mol 24 --n-water 8`). From a clean repository checkout:
 
 ```bash
@@ -151,7 +157,7 @@ python -m benchmarks.multi_budget_validation \
   --systems beh2 lih h4 equilibrium water \
   --budgets 2000000 4000000 8000000 16000000 \
   --start 9800 --n-mol 24 --n-water 8 --jobs 4 \
-  --part-dir /tmp/clifford_qc_multibudget_parts_fresh \
+  --part-dir /tmp/clifford_qc_multibudget_parts_v2_fresh \
   --output benchmarks/multi_budget_validation.json
 python -m pytest tests/test_multi_budget_validation.py
 ```

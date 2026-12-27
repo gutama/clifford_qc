@@ -95,3 +95,88 @@ def test_committed_record_matches_its_rows() -> None:
                 for arm, vals in arms.items():
                     for k, v in vals.items():
                         assert v == pytest.approx(b_data["summary"][sc][arm][k]), (sys_name, b_tag, sc, arm, k)
+
+
+@pytest.mark.parametrize("study", ["multi_budget_validation", "drift_interval_coverage"])
+def test_legacy_checkpoints_are_recomputed_and_valid_ones_reused(study, tmp_path, monkeypatch):
+    """A matching family list alone cannot upgrade the old calibration schedule."""
+    import sys
+
+    from benchmarks import drift_interval_coverage as cov
+
+    multi = study == "multi_budget_validation"
+    runner = mb if multi else cov
+    data = json.loads(RECORD.with_name(study + ".json").read_bytes())["systems"]["beh2"]
+    rows = (data["budgets"]["16M"] if multi else data)["rows"][:2]
+    row = rows[0]
+    family = row["family"]
+    tag = "_16M" if multi else ""
+    single = tmp_path / f"fam_beh2{tag}_{family}.json"
+    aggregate = tmp_path / f"beh2{tag}.json"
+    output = tmp_path / "result.json"
+    legacy = dict(row)
+    del legacy["pre_drift_calibration"]
+    single.write_text(json.dumps(legacy))
+    aggregate.write_text(json.dumps(dict(rows=[legacy, rows[1]], families=[family, family + 1], budget=16_000_000)))
+    # The second family already has a valid checkpoint and should survive a partial restart.
+    mb.write_cached_rows(tmp_path / f"fam_beh2{tag}_{family + 1}.json", runner.SCHEMA_VERSION, rows[1:])
+    calls = []
+
+    def simulate(*args, **kwargs):
+        calls.append(args[2])
+        return row
+
+    monkeypatch.setattr(runner, "_CACHE", {})
+    monkeypatch.setattr(pd, "load", lambda *args: (None, None))
+    monkeypatch.setattr(runner, "run_family_budget" if multi else "run_family", simulate)
+    args = [study, "--systems", "beh2", "--start", str(family), "--n-mol", "2", "--jobs", "1",
+            "--part-dir", str(tmp_path), "--cache", str(tmp_path), "--output", str(output)]
+    if multi:
+        args.extend(["--budgets", "16000000"])
+    monkeypatch.setattr(sys, "argv", args)
+    runner.main()
+    assert calls == [family]
+    result = json.loads(output.read_bytes())["systems"]["beh2"]
+    assert (result["budgets"]["16M"] if multi else result)["rows"] == rows
+
+    # A valid aggregate hit needs no family checkpoint. A broken aggregate
+    # must fall back to the audited family without rerunning the simulation.
+    original = single.read_bytes()
+    single.unlink()
+    runner.main()
+    assert calls == [family]
+    single.write_bytes(original)
+    broken = json.loads(aggregate.read_bytes())
+    broken["rows"][0]["scenarios"]["base"]["new"]["calibration"] += 1
+    aggregate.write_text(json.dumps(broken))
+    runner.main()
+    assert calls == [family]
+    assert json.loads(aggregate.read_bytes())["rows"] == rows
+
+    # Precomputing families must not replace the final output.
+    before = output.read_bytes()
+    single.write_bytes(b'{"truncated":')
+    monkeypatch.setattr(sys, "argv", args + ["--families", str(family)])
+    runner.main()
+    assert calls == [family, family]
+    assert output.read_bytes() == before
+
+
+def test_cache_rejects_wrong_identity_or_incomplete_audit(tmp_path):
+    row = json.loads(RECORD.read_bytes())["systems"]["beh2"]["budgets"]["16M"]["rows"][0]
+    path = tmp_path / "part.json"
+    mb.write_cached_rows(path, mb.SCHEMA_VERSION, [row])
+    key = (path, mb.SCHEMA_VERSION, "beh2", [row["family"]], row["budget"])
+    assert mb.read_cached_rows(*key) == [row]
+    for field, value in (("system", "lih"), ("family", -1), ("budget", 2_000_000)):
+        mb.write_cached_rows(path, mb.SCHEMA_VERSION, [dict(row, **{field: value})])
+        assert mb.read_cached_rows(*key) is None
+    for field in ("schema_version", "calibration_timing"):
+        mb.write_cached_rows(path, mb.SCHEMA_VERSION, [row])
+        part = json.loads(path.read_bytes())
+        part[field] = "legacy"
+        path.write_text(json.dumps(part))
+        assert mb.read_cached_rows(*key) is None
+    row["pre_drift_calibration"]["new"]["hist_sha256"] = "bad"
+    mb.write_cached_rows(path, mb.SCHEMA_VERSION, [row])
+    assert mb.read_cached_rows(*key) is None

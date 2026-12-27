@@ -54,6 +54,7 @@ from paper_calibrated_subspace.covariance import (
     spatial_fit,
 )
 
+SCHEMA_VERSION = "drift_interval_coverage_v2"
 SCENARIOS = ("base", "before/drift_random_10", "before/drift_common_10", "before/drift_jump")
 ARMS = ("current/1", "current", "new")
 INTERVALS = ("standard", "drift_aware", "full_prior")
@@ -421,14 +422,15 @@ def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def _one(task: tuple[str, int, str, str]) -> dict[str, Any]:
     system, family, cache, part_dir = task
     f_file = Path(part_dir) / f"fam_{system}_{family}.json"
-    if f_file.exists():
-        return json.loads(f_file.read_bytes())
+    cached = mb.read_cached_rows(f_file, SCHEMA_VERSION, system, [family])
+    if cached is not None:
+        return cached[0]
     key = (system, cache)
     if key not in _CACHE:
         _CACHE[key] = pd.load(system, Path(cache))
     state, library = _CACHE[key]
     row = run_family(state, system, family, library, cache_dir=Path(cache))
-    f_file.write_text(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+    mb.write_cached_rows(f_file, SCHEMA_VERSION, [row])
     return row
 
 
@@ -440,7 +442,7 @@ def main() -> None:
     ap.add_argument("--n-water", type=int, default=16)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
-    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_coverage_parts"))
+    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_coverage_parts_v2"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--output", type=Path, default=Path("benchmarks/drift_interval_coverage.json"))
     args = ap.parse_args()
@@ -448,8 +450,8 @@ def main() -> None:
     args.part_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="drift_interval_coverage_v2",
-        calibration_timing="pre_drift_locked",
+        schema_version=SCHEMA_VERSION,
+        calibration_timing=mb.CALIBRATION_TIMING,
         total_shots=16_000_000,
         drift_prior=drift.DRIFT,
         loss_prior=LOSS_PRIOR,
@@ -460,27 +462,24 @@ def main() -> None:
         count = args.n_water if system in ("water", pd.EQUILIBRIUM) else args.n_mol
         fams = list(args.families) if args.families else list(range(args.start, args.start + count))
         pfile = args.part_dir / f"{system}.json"
-        if pfile.exists() and not args.families:
-            s_rec = json.loads(pfile.read_bytes())
-            if s_rec["families"] == fams:
-                result["systems"][system] = s_rec
-                print(f"=== {system} (cached) ===", flush=True)
-                continue
         ts = time.monotonic()
-        sys_cache = args.cache / system
-        pd.load(system, sys_cache)
-        tasks = [(system, f, str(sys_cache), str(args.part_dir)) for f in fams]
-        if args.jobs > 1:
-            with ProcessPoolExecutor(args.jobs) as pool:
-                rows = list(pool.map(_one, tasks))
-        else:
-            rows = [_one(task) for task in tasks]
+        rows = None if args.families else mb.read_cached_rows(pfile, SCHEMA_VERSION, system, fams)
+        if rows is None:
+            sys_cache = args.cache / system
+            pd.load(system, sys_cache)
+            tasks = [(system, f, str(sys_cache), str(args.part_dir)) for f in fams]
+            if args.jobs > 1:
+                with ProcessPoolExecutor(args.jobs) as pool:
+                    rows = list(pool.map(_one, tasks))
+            else:
+                rows = [_one(task) for task in tasks]
+            if not args.families:
+                mb.write_cached_rows(pfile, SCHEMA_VERSION, rows)
         if args.families:
             print(f"=== {system} families {fams} cached ({round(time.monotonic()-ts,1)}s) ===", flush=True)
             continue
         summary = summarize_rows(rows)
         s_rec = dict(families=fams, elapsed_s=round(time.monotonic() - ts, 1), summary=summary, rows=rows)
-        pfile.write_text(json.dumps(s_rec, sort_keys=True, separators=(",", ":")) + "\n")
         result["systems"][system] = s_rec
         print(f"=== {system} (N={count}, {round(time.monotonic()-ts,1)}s) ===", flush=True)
         for sc in SCENARIOS:
@@ -492,6 +491,8 @@ def main() -> None:
                 f"| new driftCI={100*nw['drift_aware']['cov_root']:4.1f}% (cond {100*nw['drift_aware']['mc_cov_root']:4.1f}%, W={nw['drift_aware']['mean_width']:.2f})",
                 flush=True,
             )
+    if args.families:
+        return  # Precomputation must leave the published record intact.
     result["elapsed_s"] = round(time.monotonic() - t0, 1)
     args.output.write_text(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
     print(f"wrote {args.output} ({result['elapsed_s']}s)")

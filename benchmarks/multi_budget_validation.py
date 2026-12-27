@@ -38,6 +38,7 @@ from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import time
 from typing import Any
 
@@ -70,6 +71,8 @@ from paper_calibrated_subspace.covariance import spatial_fit as spatial_fit_shot
 
 BUDGETS = (2_000_000, 4_000_000, 8_000_000, 16_000_000)
 REG_FLOOR = 160_000
+SCHEMA_VERSION = "multi_budget_validation_v2"
+CALIBRATION_TIMING = "pre_drift_locked"
 SCENARIOS = ("base", "before/drift_random_10", "before/drift_common_10", "before/drift_jump")
 SYSTEMS = pd.SYSTEMS
 _CACHE: dict[tuple[str, str], tuple[tuple, list[study.Group]]] = {}
@@ -762,18 +765,60 @@ def report(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def read_cached_rows(
+    path: Path, schema: str, system: str, families: list[int], budget: int | None = None,
+) -> list[dict[str, Any]] | None:
+    """Only reuse matching family rows with a complete, invariant calibration audit."""
+    try:
+        part = json.loads(path.read_bytes())
+        if part["schema_version"] != schema or part["calibration_timing"] != CALIBRATION_TIMING:
+            return None
+        rows = part["rows"]
+        if not isinstance(rows, list) or len(rows) != len(families):
+            return None
+        for family, row in zip(families, rows, strict=True):
+            if row["system"] != system or row["family"] != family or row.get("budget") != budget:
+                return None
+            audit = row["pre_drift_calibration"]
+            scenarios = row["scenarios"]
+            if not isinstance(scenarios, dict) or set(scenarios) != set(SCENARIOS):
+                return None
+            for arm in ("current/1", "current", "new"):
+                digest = audit[arm]["hist_sha256"]
+                shots = audit[arm]["shots"]
+                if not isinstance(digest, str) or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+                    return None
+                if type(shots) is not int or shots <= 0:
+                    return None
+                if any(arms[arm]["calibration"] != shots for arms in scenarios.values()):
+                    return None
+        return rows
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        # Old, incomplete or interrupted writes are cache misses.
+        return None
+
+
+def write_cached_rows(path: Path, schema: str, rows: list[dict[str, Any]]) -> None:
+    """Use the same versioned format for individual and aggregate checkpoints."""
+    part = dict(schema_version=schema, calibration_timing=CALIBRATION_TIMING, rows=rows)
+    with NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+        json.dump(part, tmp, sort_keys=True, separators=(",", ":"))
+    Path(tmp.name).replace(path)
+
+
 def _one(task: tuple[str, int, int, str, str]) -> dict[str, Any]:
     system, family, budget, cache, part_dir = task
     tag = f"{budget // 1_000_000}M"
     f_file = Path(part_dir) / f"fam_{system}_{tag}_{family}.json"
-    if f_file.exists():
-        return json.loads(f_file.read_bytes())
+    cached = read_cached_rows(f_file, SCHEMA_VERSION, system, [family], budget)
+    if cached is not None:
+        return cached[0]
     key = (system, cache)
     if key not in _CACHE:
         _CACHE[key] = pd.load(system, Path(cache))
     state, library = _CACHE[key]
     row = run_family_budget(state, system, family, library, budget, cache_dir=Path(cache))
-    f_file.write_text(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+    write_cached_rows(f_file, SCHEMA_VERSION, [row])
     return row
 
 
@@ -786,7 +831,7 @@ def main() -> None:
     ap.add_argument("--n-water", type=int, default=8)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
-    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_multibudget_parts"))
+    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_multibudget_parts_v2"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--output", type=Path, default=Path("benchmarks/multi_budget_validation.json"))
     args = ap.parse_args()
@@ -794,8 +839,8 @@ def main() -> None:
     args.part_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="multi_budget_validation_v2",
-        calibration_timing="pre_drift_locked",
+        schema_version=SCHEMA_VERSION,
+        calibration_timing=CALIBRATION_TIMING,
         budgets=list(args.budgets),
         reg_floor=REG_FLOOR,
         drift_prior=drift.DRIFT,
@@ -811,25 +856,22 @@ def main() -> None:
         for budget in args.budgets:
             tag = f"{budget // 1_000_000}M"
             pfile = args.part_dir / f"{system}_{tag}.json"
-            if pfile.exists() and not args.families:
-                b_rec = json.loads(pfile.read_bytes())
-                if [r["family"] for r in b_rec["rows"]] == fams:
-                    sys_out["budgets"][tag] = b_rec
-                    print(f"{system:12s} {tag:4s} (cached)", flush=True)
-                    continue
             tb = time.monotonic()
-            tasks = [(system, f, budget, str(sys_cache), str(args.part_dir)) for f in fams]
-            if args.jobs > 1:
-                with ProcessPoolExecutor(args.jobs) as pool:
-                    rows = list(pool.map(_one, tasks))
-            else:
-                rows = [_one(task) for task in tasks]
+            rows = None if args.families else read_cached_rows(pfile, SCHEMA_VERSION, system, fams, budget)
+            if rows is None:
+                tasks = [(system, f, budget, str(sys_cache), str(args.part_dir)) for f in fams]
+                if args.jobs > 1:
+                    with ProcessPoolExecutor(args.jobs) as pool:
+                        rows = list(pool.map(_one, tasks))
+                else:
+                    rows = [_one(task) for task in tasks]
+                if not args.families:
+                    write_cached_rows(pfile, SCHEMA_VERSION, rows)
             if args.families:
                 print(f"{system:12s} {tag:4s} families {fams} cached ({round(time.monotonic()-tb,1):.1f}s)", flush=True)
                 continue
             summary = report(rows)
             b_rec = dict(budget=budget, elapsed_s=round(time.monotonic() - tb, 1), summary=summary, rows=rows)
-            pfile.write_text(json.dumps(b_rec, sort_keys=True, separators=(",", ":")) + "\n")
             sys_out["budgets"][tag] = b_rec
             s_base = summary["base"]["new"]
             s_rand = summary["before/drift_random_10"]["new"]
@@ -843,6 +885,8 @@ def main() -> None:
                 flush=True,
             )
         result["systems"][system] = sys_out
+    if args.families:
+        return  # Precomputation must leave the published record intact.
     result["elapsed_s"] = round(time.monotonic() - t0, 1)
     args.output.write_text(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
     print(f"wrote {args.output} ({result['elapsed_s']}s)")
