@@ -87,7 +87,28 @@ hard-2-loss seed).
 
 ## Reproduce
 
+### Verify committed results at HEAD (read-only)
+
+At this commit, the frozen declaration and all committed cohort/verdict JSON
+files are already present. The runner intentionally refuses to overwrite an
+existing cohort or verdict file (`run-once` guard), so verification at HEAD is
+read-only:
+
 ```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m benchmarks.sccg_fresh_confirmatory --check
+python -m pytest tests/test_sccg_fresh_confirmatory.py
+```
+
+### Clean replay from scratch at the frozen declaration commit
+
+To replay the entire confirmatory run from scratch without weakening the
+existing-output guard, check out the frozen declaration commit (`dbebf4e`,
+before any cohort JSON existed) into a clean worktree and run each stage once:
+
+```bash
+git worktree add /tmp/sccg_fresh_replay dbebf4e
+cd /tmp/sccg_fresh_replay
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m benchmarks.sccg_fresh_confirmatory --check
 python -m benchmarks.sccg_fresh_confirmatory --cohort primary --jobs 4
@@ -95,3 +116,7 @@ python -m benchmarks.sccg_fresh_confirmatory --cohort S2_beh2_boston_16M --jobs 
 python -m benchmarks.sccg_fresh_confirmatory --cohort S3_lih_guadalupe_16M --jobs 4
 python -m benchmarks.sccg_fresh_confirmatory --finalize
 ```
+
+When finished, remove the temporary worktree with
+`git worktree remove --force /tmp/sccg_fresh_replay`.
+

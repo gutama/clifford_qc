@@ -273,9 +273,15 @@ def evaluate_with_coverage(
 
 
 def run_family(
-    state: tuple, system: str, family: int, library: list[study.Group], cache_dir: Path | None = None
+    state: tuple,
+    system: str,
+    family: int,
+    library: list[study.Group],
+    cache_dir: Path | None = None,
+    *,
+    post_drift_seed_offset: int = 0,
 ) -> dict[str, Any]:
-    """Run all three arms across base and before-pilot drift scenarios with full interval evaluation."""
+    """Run all three arms with strictly causal Epoch-1 pre-drift calibration and full interval evaluation."""
     name = "water" if system == pd.EQUILIBRIUM else system
     bank, sector = state[:2]
     n, hf = bank.n, bank.b["record"]["hf_index"]
@@ -300,37 +306,66 @@ def run_family(
     size = study.endpoint_shots(n)
     start = study.uniform(size, len(old.groups))
     saved = t.PILOT - int(pd.SCALE * t.PILOT)
-    scenarios: dict[str, dict[str, Any]] = {}
+    pool_current = size + REGISTER
+    pool_new = size + REGISTER + saved
 
+    # --- EPOCH 1 (STRICTLY PRE-DRIFT ON truth_cal) ---
+    pre_cal_shots = mb.choose_pre_drift_calibration(
+        bank, drift_planner, {"current": pool_current, "new": pool_new}
+    )
+    pre_fam = {
+        "current/1": fam,
+        "current": mb.collect_pre_drift_register(fam, n, pre_cal_shots["current"], REGISTER),
+        "new": mb.collect_pre_drift_register(fam, n, pre_cal_shots["new"], REGISTER),
+    }
+    pre_drift_audit = {
+        arm: dict(shots=int(pre_fam[arm]["hist"].sum()), hist_sha256=mb._hist_sha256(pre_fam[arm]["hist"]))
+        for arm in ARMS
+    }
+
+    # --- EPOCH 2 (POST-DRIFT ON truth_end; pre-drift calibration is locked!) ---
+    scenarios: dict[str, dict[str, Any]] = {}
     for s_idx, seen in enumerate((None, *pd.DRIFTS)):
         label = "base" if seen is None else f"before/{seen}"
         scenario = "base" if seen is None else seen
-        shown_truth = fam["truth"] if seen is None else drift.finish(fam, n, REGISTER, seen)["truth"]
-        if seen is None:
+        shown_truth = fam["truth"] if seen is None else mb.apply_post_drift_channel(fam, n, seen)["truth"]
+        if seen is None and post_drift_seed_offset == 0:
             v, shift = fam["v"], fam["shift"]
         else:
-            (h_arch,), _ = t.pilot_data(bank, t.apply(p_pilot_arch_pre, shown_truth), fam["cal"], key, 10, (t.PILOT,))
+            arch_key = key + 997 * post_drift_seed_offset
+            (h_arch,), _ = t.pilot_data(bank, t.apply(p_pilot_arch_pre, shown_truth), fam["cal"], arch_key, 10, (t.PILOT,))
             v, shift = t.directions(bank, h_arch, fam["cal"], sector)[-1]
-        better = pilot_obj.run(t.apply(p_pilot_new_pre, shown_truth), int(pd.SCALE * t.PILOT), fam["seed"])
+        better = pilot_obj.run(
+            t.apply(p_pilot_new_pre, shown_truth), int(pd.SCALE * t.PILOT), fam["seed"] + 997 * post_drift_seed_offset
+        )
         plans: dict[str, tuple] = {}
-        for arm, (a, b), extra in (("current", (v, shift), 0), ("new", better, saved)):
-            this, pool = fam | dict(v=a, shift=b), size + REGISTER + extra
+        for arm, (a, b), pool in (("current", (v, shift), pool_current), ("new", better, pool_new)):
             target, const = bank.target(a, b)
             if arm == "current":
-                plans["current/1"] = (old, p_end_old_pre, this, const, *refitter.refit(target, const, start, 3), REGISTER)
-            plans[arm] = (new, p_end_new_pre, this, const, *drift_planner.plan(target, pool, None))
-            assert int(plans[arm][5].sum()) + int(plans[arm][6]) == pool
+                this_c1 = pre_fam["current/1"] | dict(v=a, shift=b)
+                plans["current/1"] = (old, p_end_old_pre, this_c1, const, *refitter.refit(target, const, start, 3), REGISTER)
+            locked_cal = pre_cal_shots[arm]
+            this_arm = pre_fam[arm] | dict(v=a, shift=b)
+            w_p, c_p, s_p = drift_planner.plan(target, pool, locked_cal)
+            assert int(s_p) == locked_cal
+            assert int(c_p.sum()) + int(s_p) == pool
+            plans[arm] = (new, p_end_new_pre, this_arm, const, w_p, c_p, int(s_p))
 
         arms_out: dict[str, Any] = {}
         for a_idx, arm in enumerate(ARMS):
             groups, p_pre, this, const, weights, counts, shots = plans[arm]
-            final = drift.finish(this, n, int(shots), scenario)
-            rng_end = np.random.default_rng([20261231, fam["seed"], s_idx, a_idx])
+            final = mb.apply_post_drift_channel(this, n, scenario)
+            rng_end = np.random.default_rng([20261231, fam["seed"], s_idx, a_idx, post_drift_seed_offset])
             arms_out[arm] = evaluate_with_coverage(
                 groups, p_pre, final, weights, counts, const, bank.root, float(bank.exact(this["v"])), hf, rng_end
             )
         scenarios[label] = arms_out
-    return dict(system=system, family=family, scenarios=scenarios)
+    return dict(
+        system=system,
+        family=family,
+        pre_drift_calibration=pre_drift_audit,
+        scenarios=scenarios,
+    )
 
 
 def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -402,7 +437,7 @@ def main() -> None:
     ap.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
     ap.add_argument("--start", type=int, default=9840)
     ap.add_argument("--n-mol", type=int, default=64)
-    ap.add_argument("--n-water", type=int, default=20)
+    ap.add_argument("--n-water", type=int, default=16)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
     ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_coverage_parts"))
@@ -413,7 +448,8 @@ def main() -> None:
     args.part_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="drift_interval_coverage_v1",
+        schema_version="drift_interval_coverage_v2",
+        calibration_timing="pre_drift_locked",
         total_shots=16_000_000,
         drift_prior=drift.DRIFT,
         loss_prior=LOSS_PRIOR,

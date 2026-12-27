@@ -85,14 +85,58 @@ def test_correlated_drift_jacobian_matches_finite_difference() -> None:
             np.testing.assert_allclose(pred[g][:, col], exact, atol=1e-6)
 
 
+def test_pre_drift_calibration_invariant_to_post_drift_data() -> None:
+    """Changing only post-drift channels, probes, or pilot draws must leave pre-drift spending fixed."""
+    for case_name in ("beh2_corr_q20_subspace", "beh2_corr_q50"):
+        out0 = cc.run_family(case_name, "guadalupe", 9920, post_drift_seed_offset=0)
+        out1 = cc.run_family(case_name, "guadalupe", 9920, post_drift_seed_offset=13)
+        assert out0["pre_drift_calibration"] == out1["pre_drift_calibration"]
+        assert out0["pre_drift_calibration"]["joint"]["shots"] > cc.REGISTER
+        assert (
+            out0["scenarios"]["before/drift_common_10"]["arms"]["drift/joint"]["draw"]
+            != out1["scenarios"]["before/drift_common_10"]["arms"]["drift/joint"]["draw"]
+        )
+        for out in (out0, out1):
+            for sc in cc.SCENARIOS:
+                assert out["scenarios"][sc]["arms"]["drift/none"]["calibration"] == out["pre_drift_calibration"]["none"]["shots"]
+                assert out["scenarios"][sc]["arms"]["drift/joint"]["calibration"] == out["pre_drift_calibration"]["joint"]["shots"]
+                assert out["scenarios"][sc]["arms"]["drift/oracle"]["calibration"] == out["pre_drift_calibration"]["none"]["shots"]
+
+
+def test_case_metadata_matches_hamiltonians() -> None:
+    """Verify exact reference energies and consistent open-chain boundary conditions on Hubbard."""
+    sp_q50 = cc.build_case_spec("beh2_corr_q50")
+    assert sp_q50["metadata"]["exact_root"] == pytest.approx(-15.204861, abs=1e-5)
+    sp_h4 = cc.build_case_spec("hubbard4")
+    assert sp_h4["metadata"]["exact_root"] == pytest.approx(-9.953145, abs=1e-5)
+    assert sp_h4["metadata"]["boundary_conditions"] == "open"
+    sp_hu2 = cc.build_case_spec("hubbard4_u2_subspace")
+    assert sp_hu2["metadata"]["boundary_conditions"] == "open"
+    assert sp_hu2["metadata"]["n_determinants"] == 36
+    assert sp_hu2["metadata"]["exact_psi"] == pytest.approx(-9.659281, abs=1e-5)
+    assert sp_hu2["metadata"]["exact_root"] == pytest.approx(-9.881509, abs=1e-5)
+
+
 def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("correlated_combined.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
+    assert rec["calibration_timing"] == "pre_drift_locked"
     assert rec["total_shots"] == cc.TOTAL_SHOTS
     expected_keys = {f"{c}__{p}" for c, p in cc.ALL_CASES}
     assert set(rec["cases"]) == expected_keys
     for key_name, c_data in rec["cases"].items():
+        spec_meta = cc.build_case_spec(c_data["case"])["metadata"]
+        for k, v in spec_meta.items():
+            if isinstance(v, float):
+                assert c_data["metadata"][k] == pytest.approx(v, abs=1e-9), (key_name, k)
+            else:
+                assert c_data["metadata"][k] == v, (key_name, k)
+        for row in c_data["rows"]:
+            for sc in cc.SCENARIOS:
+                assert row["scenarios"][sc]["arms"]["drift/none"]["calibration"] == row["pre_drift_calibration"]["none"]["shots"]
+                assert row["scenarios"][sc]["arms"]["drift/joint"]["calibration"] == row["pre_drift_calibration"]["joint"]["shots"]
+                assert row["scenarios"][sc]["arms"]["drift/oracle"]["calibration"] == row["pre_drift_calibration"]["none"]["shots"]
         recomputed = cc.summarize_case(c_data["rows"])
         for sc in cc.SCENARIOS:
             for arm in cc.ARMS:

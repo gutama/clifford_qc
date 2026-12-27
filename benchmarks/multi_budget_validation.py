@@ -10,15 +10,24 @@ under the 6-SE scaled_calibration rule across all budgets:
   probe_shots    = int(round(20_000 * s))           -> 2.5k, 5k,   10k,   20k per branch
   reg_0          = max(160_000, int(round(320_000 * s))) -> 160k, 160k, 160k, 320k
 
-At B = 16M, every stage budget, seed, calibration fit, and planner setting matches pilot_drift.py
-exactly (verified by test). All three arms pay exactly B total shots at every budget:
+At B = 16M, stage budgets and the archived `current/1` arm match pilot_drift.py exactly.
+Calibration timing is strictly causal across all budgets:
+
+  Epoch 1 (pre-drift): collect initial register reg_0 and early gate probe on truth_cal, size
+    total pre-drift calibration shots N_cal >= reg_0 using ONLY Epoch-1 data and the classical
+    Hartree-Fock reference direction e_0, and collect all (N_cal - reg_0) extra register shots
+    immediately on truth_cal before any drift occurs.
+  Epoch 2 (post-drift): readout drifts to truth_end; run pilot on truth_end and optimize
+    endpoint weights/counts on the remaining (pool - N_cal) shots with N_cal locked.
+
+All three arms pay exactly B total shots at every budget:
 
   current/1  archived pilot, archived planner and existing groups, fixed reg_0 readout calibration
-  current    archived pilot, drift-aware planner (10% prior), fixed group library, auto cal split
-  new        half-size efficient pilot, drift-aware planner (10% prior), fixed library, auto cal split
+  current    archived pilot, causal drift-aware planner (10% prior), fixed group library
+  new        half-size efficient pilot, causal drift-aware planner (10% prior), fixed library
 
 Scenarios: base (no drift), before/drift_random_10, before/drift_common_10, before/drift_jump
-(all calibration before drift; drift starts before the pilot, the unfavorable case).
+(all calibration strictly before drift; drift starts before the pilot, the unfavorable case).
 Simulation only. Archived code and records are not changed.
 """
 from __future__ import annotations
@@ -26,6 +35,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+import hashlib
 import json
 from pathlib import Path
 import time
@@ -243,14 +253,24 @@ def run_efficient_pilot(pilot_obj: ep.Pilot, probs: np.ndarray, shots: int, seed
     return v, shift, fallback
 
 
-def finish_budget(fam: dict[str, Any], n: int, shots: int, reg_0: int, scenario: str) -> dict[str, Any]:
-    """Add extra calibration shots above reg_0, then apply the readout drift scenario."""
-    _, random, common = drift.DRIFTS[scenario]
+def _hist_sha256(hist: np.ndarray) -> str:
+    return hashlib.sha256(np.ascontiguousarray(hist, dtype=np.int64).tobytes()).hexdigest()
+
+
+def collect_pre_drift_register(fam: dict[str, Any], n: int, shots: int, reg_0: int) -> dict[str, Any]:
+    """Epoch 1: collect (shots - reg_0) additional pre-drift register shots from truth_cal before drift."""
     out = dict(fam)
     if shots > reg_0:
         rng = np.random.default_rng([20261227, fam["seed"]])
         out["hist"] = fam["hist"] + stress.register(fam["truth"], n, fam["calibration_loss"], rng, shots - reg_0)
         out["cal"] = single_qubit_fit_shots(out["hist"])
+    return out
+
+
+def apply_post_drift_channel(fam: dict[str, Any], n: int, scenario: str) -> dict[str, Any]:
+    """Epoch 2: apply readout drift to truth channel without touching pre-drift calibration histograms."""
+    _, random, common = drift.DRIFTS[scenario]
+    out = dict(fam)
     if random or common:
         z = np.random.default_rng([20261229, fam["seed"]]).normal(size=(2, n))
         alpha, beta = np.array(t.device(n)) * (1 + common) * np.maximum(1 + random * z, 0.0)
@@ -261,6 +281,24 @@ def finish_budget(fam: dict[str, Any], n: int, shots: int, reg_0: int, scenario:
         alpha, beta = np.array(t.device(n)) * factor
         out["truth"] = [(g, t.channel(alpha[g], beta[g], True)) for g, _ in fam["truth"]]
     return out
+
+
+def finish_budget(fam: dict[str, Any], n: int, shots: int, reg_0: int, scenario: str) -> dict[str, Any]:
+    """Add pre-drift calibration shots above reg_0, then apply the readout drift scenario."""
+    return apply_post_drift_channel(collect_pre_drift_register(fam, n, shots, reg_0), n, scenario)
+
+
+def choose_pre_drift_calibration(
+    bank: Any,
+    drift_planner: ReusableDriftPlanner,
+    pools: dict[str, int],
+) -> dict[str, int]:
+    """Epoch 1: size pre-drift calibration shots using ONLY Epoch-1 data and the classical HF reference e_0."""
+    m_dim = len(bank.b["record"]["labels"])
+    e0 = np.zeros(m_dim)
+    e0[0] = 1.0
+    target_pre, _ = bank.target(e0, float(bank.exact(e0)))
+    return {arm: int(drift_planner.plan(target_pre, pool, None)[2]) for arm, pool in pools.items()}
 
 
 class ExactFlipWoodburySolver:
@@ -574,10 +612,13 @@ def evaluate_pre(
     const: np.ndarray,
     root: float,
     probe_shots: int,
+    *,
+    refresh_seed_offset: int = 0,
 ) -> tuple[float, float]:
     """Budget-parameterized evaluate using precomputed pre-readout endpoint distribution p_pre."""
     n = groups.n
-    rng = np.random.default_rng([20261225, fam["seed"]])
+    seed_seq = [20261225, fam["seed"]] if refresh_seed_offset == 0 else [20261225, fam["seed"], refresh_seed_offset]
+    rng = np.random.default_rng(seed_seq)
     alpha, beta = t.device(n)
     rates = fam["rates"] * fam["drift"]
     refresh = probe_with_shots(alpha, beta, rates, fam["loss"], rng, probe_shots)
@@ -598,8 +639,10 @@ def run_family_budget(
     total_shots: int,
     drifts: tuple[str, ...] = pd.DRIFTS,
     cache_dir: Path | None = None,
+    *,
+    post_drift_seed_offset: int = 0,
 ) -> dict[str, Any]:
-    """Run all three arms across base and before-pilot drift scenarios at total_shots."""
+    """Run all three arms across base and before-pilot drift with strictly causal Epoch-1 calibration."""
     name = "water" if system == pd.EQUILIBRIUM else system
     bank, sector = state[:2]
     n, hf = bank.n, bank.b["record"]["hf_index"]
@@ -626,37 +669,62 @@ def run_family_budget(
     pilot_obj = ep.Pilot(bank, new, design, fam)
     start = study.uniform(cfg["endpoint_current"], len(old.groups))
 
+    # --- EPOCH 1 (STRICTLY PRE-DRIFT ON truth_cal) ---
+    # Size and immediately collect all extra pre-drift calibration shots using ONLY Epoch-1 data!
+    pre_cal_shots = choose_pre_drift_calibration(
+        bank, drift_planner, {"current": cfg["pool_current"], "new": cfg["pool_new"]}
+    )
+    pre_fam = {
+        "current/1": fam,
+        "current": collect_pre_drift_register(fam, n, pre_cal_shots["current"], cfg["reg_0"]),
+        "new": collect_pre_drift_register(fam, n, pre_cal_shots["new"], cfg["reg_0"]),
+    }
+    pre_drift_audit = {
+        arm: dict(shots=int(pre_fam[arm]["hist"].sum()), hist_sha256=_hist_sha256(pre_fam[arm]["hist"]))
+        for arm in ("current/1", "current", "new")
+    }
+
+    # --- EPOCH 2 (POST-DRIFT ON truth_end; pre-drift calibration is locked!) ---
     scenarios: dict[str, dict[str, Any]] = {}
     for seen in (None, *drifts):
         label = "base" if seen is None else f"before/{seen}"
         scenario = "base" if seen is None else seen
-        shown_truth = fam["truth"] if seen is None else finish_budget(fam, n, cfg["reg_0"], cfg["reg_0"], seen)["truth"]
-        if seen is None:
+        shown_truth = fam["truth"] if seen is None else apply_post_drift_channel(fam, n, seen)["truth"]
+        if seen is None and post_drift_seed_offset == 0:
             v_arch, shift_arch = fam["v"], fam["shift"]
         else:
-            (h_arch,), _ = t.pilot_data(bank, t.apply(p_pilot_arch_pre, shown_truth), fam["cal"], key, 10, (cfg["pilot_archived"],))
+            arch_key = key + 997 * post_drift_seed_offset
+            (h_arch,), _ = t.pilot_data(
+                bank, t.apply(p_pilot_arch_pre, shown_truth), fam["cal"], arch_key, 10, (cfg["pilot_archived"],)
+            )
             v_arch, shift_arch = t.directions(bank, h_arch, fam["cal"], sector)[-1]
         v_new, shift_new, fallback = run_efficient_pilot(
-            pilot_obj, t.apply(p_pilot_new_pre, shown_truth), cfg["pilot_new"], fam["seed"]
+            pilot_obj, t.apply(p_pilot_new_pre, shown_truth), cfg["pilot_new"], fam["seed"] + 997 * post_drift_seed_offset
         )
         plans: dict[str, tuple] = {}
         for arm, (a, b), pool, p_shots in (
             ("current", (v_arch, shift_arch), cfg["pool_current"], cfg["pilot_archived"]),
             ("new", (v_new, shift_new), cfg["pool_new"], cfg["pilot_new"]),
         ):
-            this = fam | dict(v=a, shift=b)
             target, const = bank.target(a, b)
             if arm == "current":
+                this_c1 = pre_fam["current/1"] | dict(v=a, shift=b)
                 w_old, c_old = refitter.refit(target, const, start, 3)
                 assert int(c_old.sum()) + cfg["reg_0"] + cfg["pilot_archived"] + cfg["gate_probes"] == total_shots
-                plans["current/1"] = (old, p_end_old_pre, this, const, w_old, c_old, cfg["reg_0"], False)
-            w_p, c_p, s_p = drift_planner.plan(target, pool, None)
+                plans["current/1"] = (old, p_end_old_pre, this_c1, const, w_old, c_old, cfg["reg_0"], False)
+            locked_cal = pre_cal_shots[arm]
+            this_arm = pre_fam[arm] | dict(v=a, shift=b)
+            w_p, c_p, s_p = drift_planner.plan(target, pool, locked_cal)
+            assert int(s_p) == locked_cal
             assert int(c_p.sum()) + int(s_p) + p_shots + cfg["gate_probes"] == total_shots
-            plans[arm] = (new, p_end_new_pre, this, const, w_p, c_p, int(s_p), fallback if arm == "new" else False)
+            plans[arm] = (new, p_end_new_pre, this_arm, const, w_p, c_p, int(s_p), fallback if arm == "new" else False)
         arms: dict[str, Any] = {}
         for arm, (groups, p_pre, this, const, weights, counts, shots, fb) in plans.items():
-            final = finish_budget(this, n, shots, cfg["reg_0"], scenario)
-            error, shot = evaluate_pre(groups, p_pre, final, weights, counts, const, bank.root, cfg["probe_shots"])
+            final = apply_post_drift_channel(this, n, scenario)
+            error, shot = evaluate_pre(
+                groups, p_pre, final, weights, counts, const, bank.root, cfg["probe_shots"],
+                refresh_seed_offset=post_drift_seed_offset,
+            )
             arms[arm] = dict(
                 error=error,
                 shot=shot,
@@ -666,7 +734,14 @@ def run_family_budget(
                 pilot_fallback=bool(fb),
             )
         scenarios[label] = arms
-    return dict(system=system, family=family, budget=total_shots, stages=cfg, scenarios=scenarios)
+    return dict(
+        system=system,
+        family=family,
+        budget=total_shots,
+        stages=cfg,
+        pre_drift_calibration=pre_drift_audit,
+        scenarios=scenarios,
+    )
 
 
 def report(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -708,7 +783,7 @@ def main() -> None:
     ap.add_argument("--budgets", type=int, nargs="+", choices=BUDGETS, default=list(BUDGETS))
     ap.add_argument("--start", type=int, default=9800)
     ap.add_argument("--n-mol", type=int, default=24)
-    ap.add_argument("--n-water", type=int, default=12)
+    ap.add_argument("--n-water", type=int, default=8)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
     ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_multibudget_parts"))
@@ -719,7 +794,8 @@ def main() -> None:
     args.part_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="multi_budget_validation_v1",
+        schema_version="multi_budget_validation_v2",
+        calibration_timing="pre_drift_locked",
         budgets=list(args.budgets),
         reg_floor=REG_FLOOR,
         drift_prior=drift.DRIFT,

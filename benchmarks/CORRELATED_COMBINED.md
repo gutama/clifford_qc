@@ -1,102 +1,127 @@
 # Unified Drift-Aware Planner, Correlated Efficient Pilot, and Joint ZZ Probe on Correlated States
 
-- **Runner**: [`benchmarks/correlated_combined.py`](file:///home/antigravity/gutama/clifford_qc/benchmarks/correlated_combined.py)
-- **Record**: [`benchmarks/correlated_combined.json`](file:///home/antigravity/gutama/clifford_qc/benchmarks/correlated_combined.json)
-- **Tests**: [`tests/test_correlated_combined.py`](file:///home/antigravity/gutama/clifford_qc/tests/test_correlated_combined.py) (`4 passed`)
+- **Runner**: [`correlated_combined.py`](correlated_combined.py)
+- **Record**: [`correlated_combined.json`](correlated_combined.json) (`schema_version = "correlated_combined_v2"`, `calibration_timing = "pre_drift_locked"`)
+- **Tests**: [`../tests/test_correlated_combined.py`](../tests/test_correlated_combined.py) (`6 passed`, including post-drift invariance causality test and exact metadata check)
 - **Families**: Fresh disjoint seeds `9920–9959` ($N = 40$ per cohort, `4,000` total arm-scenario evaluations). Zero denominator failures (`0/4000`), zero pilot fallbacks (`0/2400`). Simulation only. Archived code and declarations are untouched.
 
 ## Architecture & Testbed
 
-This study unifies all three methodological upgrades on genuinely multi-determinant correlated reference states (zero Hartree–Fock assumptions) under simultaneous **combined coherent ZZ + Z-biased gate faults** (from [`sccg_zz_stress.py`](file:///home/antigravity/gutama/clifford_qc/benchmarks/sccg_zz_stress.py)) and **before-pilot readout drift** (`base`, `before/drift_random_10`, `before/drift_common_10`, `before/drift_jump`, with all calibration collected before drift):
+This study unifies all three methodological upgrades on genuinely multi-determinant correlated reference states (zero Hartree–Fock assumptions) under simultaneous **combined coherent ZZ + Z-biased gate faults** (from [`sccg_zz_stress.py`](sccg_zz_stress.py)) and **before-pilot readout drift** (`base`, `before/drift_random_10`, `before/drift_common_10`, `before/drift_jump`), enforcing **strictly causal Epoch-1 pre-drift calibration**:
 
-1. **Full-covariance correlated efficient pilot** (`CorrelatedPilot`, half-size `1.96M` vs archived `3.92M`): Unlike Hartree–Fock determinants, correlated states have non-zero cross-flip-mask covariances within a setting. `CorrelatedPilot` solves the exact full-covariance constrained generalized least-squares normal equations on $\mu = A_{\text{sec}}^\top \theta$ without assuming flip-mask block diagonalization, and in `drift/joint` uses the epoch-2 joint ZZ probe attenuation factors to clean pilot expectations before subspace selection (exact noiseless recovery verified to $< 10^{-7}$ in tests).
-2. **Correlated drift- and loss-aware planner** (`CorrelatedDriftPlanner`): Extends the measurement-only readout-drift Jacobian (`2n + 1` columns, prior $\sigma_{\text{drift}} = 0.10$) and dephased orbital-loss Jacobian ($\sigma_{\text{loss}} = 10^{-3}$) to correlated states using `jump_probabilities` and observed pilot distributions (verified against exact finite differences and `jump_probabilities` to $10^{-6}$–$10^{-10}$ in tests), and jointly optimizes endpoint setting counts and pre-drift calibration shot count (`>= 320k`) inside the exact $16\text{M}$ total budget.
-3. **Epoch-2 joint ZZ probe** (`160k` shots on $n = 8$, exact budget parity): Both epoch-2 `z_probe` and `joint_probe` are physically sampled through the **drifted** readout channel `truth_end` while inverting with pre-drift calibration (zero oracle leakage).
+1. **Strictly causal Epoch-1 pre-drift calibration lock (`pre_drift_locked`)**: Before any readout drift occurs, Epoch 1 collects the initial `320k` readout register and an `80k` early gate probe on the pre-drift channel `truth_cal`. `choose_pre_drift_calibration` sizes the pre-drift calibration budget ($N_{\text{cal}} \ge 320{,}000$) using **only** Epoch-1 data, a state-agnostic uniform spin-sector centroid, and a classical reference target (zero post-drift information and zero knowledge of the unknown state $\psi$), and immediately draws all $N_{\text{cal}}$ calibration shots from `truth_cal` before drift starts. In Epoch 2 (post-drift), $N_{\text{cal}}$ is locked so the planner never goes back in time; invariance of pre-drift spending and pre-drift register histograms to post-drift changes is verified by `test_pre_drift_calibration_invariant_to_post_drift_data`.
+2. **Full-covariance correlated efficient pilot (`CorrelatedPilot`, half-size `1.96M` vs archived `3.92M`)**: Unlike Hartree–Fock determinants, correlated states have non-zero cross-flip-mask covariances within a setting. `CorrelatedPilot` solves the exact full-covariance constrained generalized least-squares normal equations on $\mu = A_{\text{sec}}^\top \theta$ without assuming flip-mask block diagonalization, and in `drift/joint` uses the Epoch-2 joint ZZ probe attenuation factors to clean pilot expectations before subspace selection (exact noiseless recovery verified to $< 10^{-7}$ in tests).
+3. **Correlated drift- and loss-aware endpoint planner (`CorrelatedDriftPlanner`)**: Extends the measurement-only readout-drift Jacobian (`2n + 1` columns, prior $\sigma_{\text{drift}} = 0.10$) and dephased orbital-loss Jacobian ($\sigma_{\text{loss}} = 10^{-3}$) to correlated states using `jump_probabilities` and observed pilot distributions (verified against exact finite differences and `jump_probabilities` to $10^{-6}$–$10^{-10}$ in tests), and optimizes endpoint reader weights and Neyman counts over the remaining `pool - N_cal` shots inside the exact `16,000,000`-shot total budget.
+4. **Epoch-2 joint ZZ probe (`160k` shots on $n = 8$, exact budget parity)**: Both Epoch-2 `z_probe` (`480k`) and `joint_probe` (`160k`) are physically sampled through the **drifted** readout channel `truth_end` while inverting with the locked Epoch-1 pre-drift calibration (zero oracle leakage).
 
 ### Correlated Cohorts ($n = 8$, $B = 16\text{M}$ total shots)
 
-| Cohort | Profile | Reference State | Estimator Mode | Exact Energy |
-|---|---|---|---|---|
-| `beh2_corr_q20_subspace` | Guadalupe | BeH₂ 80/20 correlated ($\sqrt{0.8}|{\text{HF}}\rangle + \sqrt{0.2}|D\rangle$) | $M = 5$ subspace ($\kappa_S = 9.0$) | `-15.564837 Ha` (1.37 mHa above FCI) |
-| `hubbard4_u2_subspace` | Guadalupe | 4-site Hubbard $U = 2$ ground state (36 determinants) | $U = 4$, $M = 7$ subspace ($\kappa_S = 4.41$) | `-9.216503 t` (units: m$t$) |
-| `beh2_corr_q50` | Guadalupe | BeH₂ 50/50 correlated ($\frac{1}{\sqrt{2}}(|{\text{HF}}\rangle + |D\rangle)$) | Direct energy | `-15.400001 Ha` |
-| `beh2_corr_q50` | Boston | BeH₂ 50/50 correlated | Direct energy | `-15.400001 Ha` |
-| `hubbard4` | Guadalupe | 4-site Hubbard $U = 4$ Mott ground state | Direct energy | `-9.206370 t` (units: m$t$) |
+All cohort metadata below is generated directly from `benchmarks/correlated_combined.json` (verified against the Hamiltonian definitions by `test_case_metadata_matches_hamiltonians`). Both Hubbard cohorts (`hubbard4_u2_subspace` and `hubbard4`) use consistent **open-chain** boundary conditions (`periodic=False`) for both the $U=2$ reference state and the $U=4$ target Hamiltonian.
+
+| Cohort | Profile | Reference State (# dets) | Boundary Conditions | Estimator Mode | Reference $\langle\psi|H|\psi\rangle$ | Exact Target Energy |
+|---|---|---|---|---|---:|---:|
+| `beh2_corr_q20_subspace` | Guadalupe | BeH₂ 80/20 ($\sqrt{0.8}|{\text{HF}}\rangle + \sqrt{0.2}|D\rangle$) (2) | `molecular` | $M = 5$ subspace ($\kappa_S = 9.00$) | `-15.437924` Ha | `-15.564837` Ha |
+| `hubbard4_u2_subspace` | Guadalupe | 4-site open-chain Hubbard $U = 2$ ground state (36) | `open` | $M = 7$ subspace ($\kappa_S = 4.29$) | `-9.659281` $t$ | `-9.881509` $t$ |
+| `beh2_corr_q50` | Guadalupe | BeH₂ 50/50 ($\frac{1}{\sqrt{2}}(|{\text{HF}}\rangle + |D\rangle)$) (2) | `molecular` | Direct energy | `-15.204861` Ha | `-15.204861` Ha |
+| `beh2_corr_q50` | Boston | BeH₂ 50/50 ($\frac{1}{\sqrt{2}}(|{\text{HF}}\rangle + |D\rangle)$) (2) | `molecular` | Direct energy | `-15.204861` Ha | `-15.204861` Ha |
+| `hubbard4` | Guadalupe | 4-site open-chain Hubbard $U = 4$ Mott ground state (36) | `open` | Direct energy | `-9.953145` $t$ | `-9.953145` $t$ |
 
 ### Five-Arm Ablation Ladder (All Exactly `16,000,000` Shots)
 
-- **`archived/none`**: `3.92M` uniform pilot, fixed `320k` calibration, uniform endpoint, no ZZ probe.
-- **`archived/joint`**: `3.92M` uniform pilot, fixed `320k` calibration, uniform endpoint, `160k` joint ZZ probe.
-- **`drift/none`**: `1.96M` correlated efficient pilot, drift-aware planner + auto calibration split, no ZZ probe.
-- **`drift/joint`**: `1.96M` correlated efficient pilot, drift-aware planner + auto calibration split, `160k` joint ZZ probe (**proposed unified pipeline**).
-- **`drift/oracle`**: `1.96M` correlated efficient pilot, drift-aware planner + auto calibration split, exact oracle ZZ log-attenuation (ceiling reference).
+- **`archived/none`**: `3.92M` uniform pilot, fixed `320k` pre-drift calibration, uniform endpoint, no ZZ probe.
+- **`archived/joint`**: `3.92M` uniform pilot, fixed `320k` pre-drift calibration, uniform endpoint, `160k` Epoch-2 joint ZZ probe.
+- **`drift/none`**: `1.96M` correlated efficient pilot, strictly causal Epoch-1 pre-drift calibration + drift-aware endpoint planner, no ZZ probe.
+- **`drift/joint`**: `1.96M` correlated efficient pilot, strictly causal Epoch-1 pre-drift calibration + drift-aware endpoint planner, `160k` Epoch-2 joint ZZ probe (**proposed unified pipeline**).
+- **`drift/oracle`**: `1.96M` correlated efficient pilot, strictly causal Epoch-1 pre-drift calibration + drift-aware endpoint planner, exact oracle ZZ log-attenuation (simulation diagnostic).
 
 ## Summary Results ($N = 40$, Families `9920–9959`)
 
-Errors and interval widths are in **mHa** for BeH₂ cohorts and **m$t$** for 4-site Hubbard cohorts. Paired ratios show sampled MSE ratio with 95% bootstrap CI and family win count out of 40.
+Errors and interval widths are in **mHa** for BeH₂ cohorts and **m$t$** for open-chain 4-site Hubbard cohorts. Paired ratios show sampled MSE ratio with 95% bootstrap CI and family win count out of 40. Notice that mean pre-drift calibration `Cal` is identical across all four drift scenarios within each cohort, confirming the strictly causal Epoch-1 calibration lock.
 
-### 1. `beh2_corr_q20_subspace` (Guadalupe, M=5 Correlated Subspace, mHa)
-
-| Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal / Sel |
-|---|---:|---:|---:|---:|---:|---|---|---|---|---|
-| `base` | 4.145 | 0.823 | 3.149 | **0.525** | 0.494 | `0.407` [0.222, 0.705] (25/40) | `0.028` [0.017, 0.042] (40/40) | `1.128` [0.613, 1.973] | 95.0% / 95.0% (93.6%) | 2.10 / 1.53M / 0.053 |
-| `before/drift_random_10` | 3.972 | 1.492 | 3.313 | **0.673** | 0.575 | `0.204` [0.087, 0.421] (33/40) | `0.041` [0.019, 0.070] (40/40) | `1.372` [0.555, 2.978] | 92.5% / 92.5% (92.3%) | 2.09 / 1.54M / 0.092 |
-| `before/drift_common_10` | 7.422 | 4.145 | 3.423 | **0.529** | 0.554 | `0.016` [0.010, 0.025] (40/40) | `0.024` [0.014, 0.037] (40/40) | `0.912` [0.578, 1.551] | 97.5% / 97.5% (92.0%) | 2.04 / 1.48M / 0.264 |
-| `before/drift_jump` | 9.991 | 7.531 | 3.739 | **0.841** | 0.813 | `0.012` [0.008, 0.018] (39/40) | `0.051` [0.030, 0.074] (40/40) | `1.070` [0.592, 1.923] | 77.5% / 77.5% (77.2%) | 2.02 / 1.47M / 0.595 |
-
-*(Archived selection RMSE `sel`: `0.430`, `0.566`, `1.616`, `2.115 mHa` across the four scenarios — reduced **3.6×–8.1×** by the ZZ-cleaned half-size correlated pilot!)*
-
-### 2. `hubbard4_u2_subspace` (Guadalupe, $U=2 \to U=4$ M=7 Correlated Subspace, m$t$)
+### 1. `beh2_corr_q20_subspace` (Guadalupe, $M=5$ Correlated Subspace, mHa)
 
 | Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal / Sel |
 |---|---:|---:|---:|---:|---:|---|---|---|---|---|
-| `base` | 11.972 | 3.001 | 7.243 | **2.495** | 2.104 | `0.692` [0.362, 1.250] (22/40) | `0.119` [0.066, 0.192] (38/40) | `1.406` [0.847, 2.341] | 85.0% / 85.0% (94.0%) | 7.83 / 1.29M / 0.156 |
-| `before/drift_random_10` | 13.723 | 9.029 | 7.417 | **2.123** | 2.014 | `0.055` [0.031, 0.099] (35/40) | `0.082` [0.049, 0.123] (40/40) | `1.112` [0.594, 2.166] | 92.5% / 95.0% (93.9%) | 7.84 / 1.30M / 0.185 |
-| `before/drift_common_10` | 42.490 | 32.030 | 7.796 | **2.203** | 2.365 | `0.005` [0.003, 0.007] (40/40) | `0.080` [0.046, 0.125] (38/40) | `0.868` [0.491, 1.505] | 90.0% / 90.0% (92.5%) | 8.01 / 1.21M / 0.221 |
-| `before/drift_jump` | 57.587 | 46.649 | 8.795 | **2.701** | 2.810 | `0.003` [0.002, 0.005] (40/40) | `0.094` [0.057, 0.140] (39/40) | `0.924` [0.552, 1.460] | 80.0% / 80.0% (92.1%) | 8.03 / 1.21M / 0.439 |
+| `base` | 3.815 | 0.777 | 3.178 | **0.642** | 0.594 | `0.681` [0.358, 1.273] (22/40) | `0.041` [0.025, 0.063] (39/40) | `1.167` [0.761, 1.811] | 87.5% / 87.5% (94.0%) | 2.14 / 1.12M / 0.052 |
+| `before/drift_random_10` | 4.082 | 1.476 | 2.979 | **0.523** | 0.673 | `0.125` [0.071, 0.227] (33/40) | `0.031` [0.018, 0.049] (39/40) | `0.603` [0.341, 1.076] | 97.5% / 97.5% (93.4%) | 2.13 / 1.12M / 0.099 |
+| `before/drift_common_10` | 7.343 | 4.325 | 3.321 | **0.563** | 0.547 | `0.017` [0.012, 0.023] (40/40) | `0.029` [0.019, 0.041] (40/40) | `1.061` [0.594, 2.045] | 95.0% / 95.0% (92.9%) | 2.08 / 1.12M / 0.254 |
+| `before/drift_jump` | 10.024 | 7.690 | 3.755 | **0.821** | 0.936 | `0.011` [0.007, 0.018] (40/40) | `0.048` [0.028, 0.071] (40/40) | `0.769` [0.474, 1.153] | 77.5% / 77.5% (80.4%) | 2.05 / 1.12M / 0.584 |
+
+*(Archived selection RMSE `sel`: `0.430`, `0.566`, `1.616`, `2.115 mHa` across the four scenarios — reduced **3.6×–8.3×** by the ZZ-cleaned half-size correlated pilot.)*
+
+### 2. `hubbard4_u2_subspace` (Guadalupe, Open-Chain $U=2 \to U=4$ $M=7$ Correlated Subspace, m$t$)
+
+| Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal / Sel |
+|---|---:|---:|---:|---:|---:|---|---|---|---|---|
+| `base` | 14.710 | 3.893 | 9.158 | **1.992** | 2.107 | `0.262` [0.161, 0.424] (30/40) | `0.047` [0.028, 0.078] (39/40) | `0.893` [0.507, 1.546] | 97.5% / 97.5% (93.9%) | 8.68 / 0.57M / 0.179 |
+| `before/drift_random_10` | 16.882 | 9.038 | 9.488 | **2.580** | 2.135 | `0.081` [0.044, 0.153] (30/40) | `0.074` [0.046, 0.113] (38/40) | `1.461` [0.915, 2.436] | 92.5% / 92.5% (92.5%) | 8.62 / 0.57M / 0.193 |
+| `before/drift_common_10` | 50.154 | 36.875 | 8.836 | **2.655** | 2.259 | `0.005` [0.003, 0.008] (40/40) | `0.090` [0.045, 0.164] (35/40) | `1.382` [0.724, 2.445] | 95.0% / 95.0% (92.6%) | 8.82 / 0.57M / 0.199 |
+| `before/drift_jump` | 67.009 | 51.722 | 10.562 | **2.752** | 2.661 | `0.003` [0.002, 0.004] (40/40) | `0.068` [0.046, 0.093] (39/40) | `1.070` [0.703, 1.698] | 90.0% / 92.5% (89.9%) | 8.82 / 0.57M / 0.577 |
+
+*(Archived selection RMSE `sel`: `0.197`, `0.252`, `0.150`, `0.368` m$t$ across the four scenarios.)*
 
 ### 3. `beh2_corr_q50` (Guadalupe, Direct Correlated Energy, mHa)
 
 | Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal |
 |---|---:|---:|---:|---:|---:|---|---|---|---|---|
-| `base` | 0.508 | 0.231 | 0.342 | **0.161** | 0.145 | `0.486` [0.253, 0.847] (30/40) | `0.221` [0.111, 0.418] (33/40) | `1.239` [0.565, 2.530] | 92.5% / 92.5% (95.0%) | 0.60 / 0.70M |
-| `before/drift_random_10` | 0.534 | 0.263 | 0.354 | **0.154** | 0.136 | `0.343` [0.209, 0.594] (28/40) | `0.189` [0.107, 0.361] (29/40) | `1.277` [0.753, 2.242] | 97.5% / 97.5% (94.8%) | 0.60 / 0.71M |
-| `before/drift_common_10` | 0.763 | 0.389 | 0.353 | **0.166** | 0.178 | `0.182` [0.101, 0.310] (33/40) | `0.221` [0.115, 0.413] (34/40) | `0.869` [0.448, 1.623] | 92.5% / 92.5% (94.0%) | 0.61 / 0.71M |
-| `before/drift_jump` | 1.100 | 0.735 | 0.372 | **0.201** | 0.136 | `0.075` [0.039, 0.138] (33/40) | `0.292` [0.150, 0.537] (28/40) | `2.179` [1.180, 3.787] | 85.0% / 85.0% (93.9%) | 0.61 / 0.71M |
+| `base` | 0.527 | 0.180 | 0.342 | **0.147** | 0.193 | `0.667` [0.361, 1.176] (23/40) | `0.185` [0.110, 0.290] (34/40) | `0.579` [0.314, 1.051] | 97.5% / 97.5% (94.8%) | 0.61 / 1.12M |
+| `before/drift_random_10` | 0.542 | 0.215 | 0.352 | **0.166** | 0.167 | `0.595` [0.366, 0.974] (28/40) | `0.223` [0.135, 0.365] (29/40) | `0.991` [0.563, 1.855] | 95.0% / 95.0% (94.3%) | 0.61 / 1.12M |
+| `before/drift_common_10` | 0.716 | 0.392 | 0.317 | **0.159** | 0.140 | `0.164` [0.099, 0.250] (37/40) | `0.250` [0.136, 0.472] (27/40) | `1.289` [0.697, 2.447] | 95.0% / 95.0% (94.0%) | 0.61 / 1.12M |
+| `before/drift_jump` | 1.038 | 0.675 | 0.401 | **0.136** | 0.204 | `0.041` [0.025, 0.067] (36/40) | `0.116` [0.064, 0.204] (30/40) | `0.448` [0.249, 0.786] | 97.5% / 97.5% (93.2%) | 0.61 / 1.12M |
 
 ### 4. `beh2_corr_q50` (Boston, Direct Correlated Energy, mHa)
 
 | Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal |
 |---|---:|---:|---:|---:|---:|---|---|---|---|---|
-| `base` | 0.519 | 0.162 | 0.332 | **0.135** | 0.153 | `0.693` [0.350, 1.252] (23/40) | `0.165` [0.085, 0.308] (31/40) | `0.777` [0.361, 1.610] | 95.0% / 95.0% (94.5%) | 0.54 / 0.44M |
-| `before/drift_random_10` | 0.536 | 0.214 | 0.298 | **0.143** | 0.157 | `0.444` [0.234, 0.864] (24/40) | `0.230` [0.120, 0.436] (29/40) | `0.829` [0.468, 1.442] | 95.0% / 95.0% (94.0%) | 0.54 / 0.44M |
-| `before/drift_common_10` | 0.648 | 0.223 | 0.299 | **0.120** | 0.139 | `0.290` [0.143, 0.530] (28/40) | `0.161` [0.076, 0.316] (31/40) | `0.745` [0.341, 1.490] | 97.5% / 97.5% (94.2%) | 0.55 / 0.44M |
-| `before/drift_jump` | 0.683 | 0.260 | 0.338 | **0.116** | 0.116 | `0.199` [0.114, 0.338] (29/40) | `0.118` [0.067, 0.203] (34/40) | `0.996` [0.657, 1.473] | 97.5% / 97.5% (94.0%) | 0.55 / 0.44M |
+| `base` | 0.518 | 0.184 | 0.308 | **0.153** | 0.144 | `0.693` [0.373, 1.335] (19/40) | `0.249` [0.160, 0.372] (33/40) | `1.134` [0.684, 1.982] | 87.5% / 87.5% (94.6%) | 0.55 / 0.69M |
+| `before/drift_random_10` | 0.514 | 0.196 | 0.314 | **0.158** | 0.134 | `0.647` [0.363, 1.261] (17/40) | `0.252` [0.138, 0.449] (30/40) | `1.391` [0.689, 2.974] | 92.5% / 92.5% (94.1%) | 0.55 / 0.69M |
+| `before/drift_common_10` | 0.612 | 0.207 | 0.323 | **0.140** | 0.138 | `0.459` [0.282, 0.711] (29/40) | `0.189` [0.109, 0.327] (31/40) | `1.030` [0.576, 1.784] | 92.5% / 92.5% (94.2%) | 0.55 / 0.69M |
+| `before/drift_jump` | 0.625 | 0.281 | 0.308 | **0.160** | 0.163 | `0.325` [0.183, 0.568] (32/40) | `0.270` [0.144, 0.501] (27/40) | `0.959` [0.551, 1.596] | 85.0% / 85.0% (94.0%) | 0.55 / 0.69M |
 
-### 5. `hubbard4` (Guadalupe, $U=4$ Mott Ground State Direct Energy, m$t$)
+### 5. `hubbard4` (Guadalupe, Open-Chain $U=4$ Mott Ground State Direct Energy, m$t$)
 
 | Scenario | `arch/none` | `arch/joint` | `drift/none` | **`drift/joint`** | `drift/oracle` | `d/j ÷ arch/j` [95% CI] | `d/j ÷ drift/n` [95% CI] | `d/j ÷ oracle` [95% CI] | `d/j` Cov (`std`/`dr`, Cond) | `d/j` W / Cal |
 |---|---:|---:|---:|---:|---:|---|---|---|---|---|
-| `base` | 10.829 | 3.065 | 4.513 | **2.202** | 2.345 | `0.516` [0.258, 1.027] (25/40) | `0.238` [0.131, 0.431] (30/40) | `0.882` [0.466, 1.657] | 92.5% / 92.5% (93.7%) | 8.18 / 1.53M |
-| `before/drift_random_10` | 14.188 | 9.447 | 4.898 | **2.061** | 2.351 | `0.048` [0.028, 0.082] (34/40) | `0.177` [0.106, 0.296] (30/40) | `0.768` [0.449, 1.369] | 95.0% / 95.0% (94.1%) | 8.14 / 1.54M |
-| `before/drift_common_10` | 45.223 | 34.486 | 5.388 | **2.077** | 2.192 | `0.004` [0.003, 0.005] (40/40) | `0.149` [0.095, 0.235] (33/40) | `0.898` [0.454, 1.940] | 100.0% / 100.0% (93.8%) | 8.22 / 1.48M |
-| `before/drift_jump` | 62.475 | 54.068 | 3.824 | **2.511** | 2.837 | `0.002` [0.001, 0.003] (40/40) | `0.431` [0.236, 0.733] (29/40) | `0.783` [0.467, 1.217] | 90.0% / 92.5% (84.5%) | 8.21 / 1.47M |
+| `base` | 11.945 | 3.779 | 4.337 | **1.987** | 2.163 | `0.277` [0.171, 0.448] (28/40) | `0.210` [0.132, 0.332] (30/40) | `0.844` [0.490, 1.512] | 100.0% / 100.0% (94.0%) | 8.44 / 0.57M |
+| `before/drift_random_10` | 14.189 | 8.713 | 4.117 | **2.844** | 2.184 | `0.107` [0.057, 0.199] (31/40) | `0.477` [0.255, 0.865] (28/40) | `1.696` [0.951, 3.028] | 87.5% / 87.5% (92.9%) | 8.46 / 0.57M |
+| `before/drift_common_10` | 44.695 | 35.916 | 3.991 | **1.811** | 2.442 | `0.003` [0.001, 0.004] (40/40) | `0.206` [0.110, 0.360] (26/40) | `0.550` [0.317, 0.999] | 95.0% / 95.0% (93.5%) | 8.50 / 0.57M |
+| `before/drift_jump` | 62.332 | 53.221 | 3.778 | **2.197** | 2.363 | `0.002` [0.001, 0.003] (40/40) | `0.338` [0.177, 0.631] (28/40) | `0.864` [0.497, 1.530] | 95.0% / 97.5% (85.8%) | 8.52 / 0.57M |
 
 ## Joint ZZ Probe Diagnostics Under Readout Drift
 
-Because depth-64/128 probe cycles divide readout inversion shifts by circuit depth, epoch-2 joint ZZ probes remain accurate under readout drift:
+Because depth-64/128 probe cycles divide readout inversion shifts by circuit depth, Epoch-2 joint ZZ probes remain accurate under modeled 10% readout drift, with elevated pull under the unmodeled 10σ single-qubit `drift_jump` on Guadalupe:
 
-| Profile | Scenario | Probe RMS Error | Mean Squared Pull |
+| Profile (Representative Cohort) | Scenario | Probe RMS Error | Mean Squared Pull |
 |---|---|---:|---:|
-| Guadalupe | `base` | `0.00014` | `1.01` |
-| Guadalupe | `before/drift_random_10` | `0.00015` | `1.16` |
-| Guadalupe | `before/drift_common_10` | `0.00015` | `1.20` |
-| Guadalupe | `before/drift_jump` | `0.00023` | `3.39` |
-| Boston | `base` / `rand10` / `common10` / `jump` | `0.00014` (all) | `1.06` / `1.04` / `1.16` / `1.22` |
+| Guadalupe (`beh2_corr_q20_subspace`) | `base` | `0.00014` | `1.01` |
+| Guadalupe (`beh2_corr_q20_subspace`) | `before/drift_random_10` | `0.00015` | `1.18` |
+| Guadalupe (`beh2_corr_q20_subspace`) | `before/drift_common_10` | `0.00015` | `1.22` |
+| Guadalupe (`beh2_corr_q20_subspace`) | `before/drift_jump` | `0.00024` | `3.62` |
+| Guadalupe (`hubbard4`) | `base` | `0.00014` | `1.00` |
+| Guadalupe (`hubbard4`) | `before/drift_random_10` | `0.00015` | `1.17` |
+| Guadalupe (`hubbard4`) | `before/drift_common_10` | `0.00015` | `1.21` |
+| Guadalupe (`hubbard4`) | `before/drift_jump` | `0.00023` | `3.48` |
+| Boston (`beh2_corr_q50`) | `base` | `0.00014` | `1.06` |
+| Boston (`beh2_corr_q50`) | `before/drift_random_10` | `0.00014` | `1.04` |
+| Boston (`beh2_corr_q50`) | `before/drift_common_10` | `0.00014` | `1.16` |
+| Boston (`beh2_corr_q50`) | `before/drift_jump` | `0.00014` | `1.22` |
 
 ## Key Findings & Honest Limits
 
-1. **Both upgrades are strictly necessary under combined ZZ + drift**: Neither component alone survives combined faults. Under `before/drift_common_10`, `archived/joint` still suffers `4.15 mHa` (`0.0%` std cov) on `beh2_corr_q20_subspace` and `32.0–34.5 m`t (`0.0%` std cov) on the two Hubbard cohorts, while `drift/none` suffers `3.42 mHa` (`0.0%` cov) on `beh2_corr_q20_subspace` and `5.39–7.80 m`t (`7.5%–35.0%` cov) on Hubbard. Unifying all three (`drift/joint`) cuts MSE by **61×–278×** vs `archived/joint`, **6.7×–42×** vs `drift/none`, and **196×–476×** vs `archived/none` across those cohorts while restoring `90.0%–100.0%` coverage with narrower intervals (`2.04 mHa` vs `2.35/11.90 mHa`; `8.0–8.2 m`t vs `11.8–12.7 / 133–144 m`t).
-2. **Matches the oracle ZZ ceiling in 19 of 20 cells**: The 95% bootstrap CI for `drift/joint / drift/oracle` contains `1.0` in 19/20 cells. The sole separation occurs on `beh2_corr_q50` Guadalupe `before/drift_jump` (`ratio = 2.18`, `[1.18, 3.79]`, `RMSE 0.201 vs 0.136 mHa`), where the 10σ single-qubit jump raises Guadalupe `probe_pull` to `3.39` (though `drift/joint` still cuts MSE `13.4×` vs `archived/joint` and `30×` vs `archived/none`).
-3. **Subspace selection under 10σ `drift_jump` (honest limit)**: On `beh2_corr_q20_subspace` and `hubbard4_u2_subspace` under `before/drift_jump`, root coverage of `drift/joint` drops to `77.5%` and `80.0%` (identical to `drift/oracle`'s `77.5%` and `80.0%`) because the 10σ jump creates uncalibrated pilot direction error (`sel = 0.595 mHa` on a `2.02 mHa` width) not captured by the endpoint-only drift variance. Under the modeled 10% drift regimes (`base`, `drift_random_10`, `drift_common_10`), `drift/joint` holds `92.5%–97.5%` coverage on all BeH₂ cohorts and `85.0%–100.0%` (`cond 92.5%–94.1%`) on Hubbard.
-4. **Full-covariance correlated pilot works out of the box**: `CorrelatedPilot` incurred `0/2400` fallbacks and cut subspace selection error `sel` by **3.6×–8.1×** on `beh2_corr_q20_subspace` and **1.3×–1.7×** on `hubbard4_u2_subspace` at half the archived pilot shots (`1.96M` vs `3.92M`).
+1. **Both upgrades are strictly necessary under combined ZZ + drift**: Neither component alone survives combined faults. Under `before/drift_common_10`, `archived/joint` suffers `4.33` mHa (`0.0%` std cov) on `beh2_corr_q20_subspace` and `35.92–36.87` m$t$ (`0.0%` std cov) on the two open-chain Hubbard cohorts, while `drift/none` suffers `3.32` mHa (`0.0%` cov) on `beh2_corr_q20_subspace` and `3.99–8.84` m$t$ (`12.5%–57.5%` cov) on Hubbard. Unifying all three (`drift/joint`) cuts sampled MSE by **59×–393×** vs `archived/joint`, **4.9×–35×** vs `drift/none`, and **170×–609×** vs `archived/none` across those three cohorts while restoring `95.0%` empirical coverage with narrower intervals (`2.08` mHa vs `2.34/11.88` mHa; `8.50–8.82` m$t$ vs `12.18–12.72 / 144–154` m$t$).
+2. **Oracle ZZ comparison is statistically unresolved at $N = 40$**: Across the 20 `(cohort, scenario)` cells, the 95% bootstrap CIs for the sampled MSE ratio `drift/joint / drift/oracle` are wide (e.g., `[0.951, 3.028]` on `hubbard4` `before/drift_random_10`, `[0.689, 2.974]` on `beh2_corr_q50` Boston `before/drift_random_10`, `[0.594, 2.045]` on `beh2_corr_q20_subspace` `before/drift_common_10`) and straddle `1.0` in 18 of 20 cells, with two cells (`beh2_corr_q50` Guadalupe `before/drift_jump`: `[0.249, 0.786]`; `hubbard4` `before/drift_common_10`: `[0.317, 0.999]`) dipping below `1.0` from finite-sample independent endpoint draws (their lower-variance predicted-MSE ratios are `0.964 [0.873, 1.061]` and `0.992 [0.818, 1.174]`). On `hubbard4` `before/drift_jump`, where the unmodeled 10σ jump raises Guadalupe `probe_pull` to `3.48`, the predicted-MSE ratio shows a clear oracle gap (`1.247 [1.038, 1.481]`) even though the sampled ratio is noisy (`0.864 [0.497, 1.530]`). **Intervals containing `1.0` do not establish equivalence**: the difference between `drift/joint` and `drift/oracle` should be read as unresolved at $N = 40$; proving equivalence or noninferiority would require a prespecified noninferiority margin in a fresh confirmatory study.
+3. **Subspace selection under 10σ `drift_jump` (honest limit)**: On `beh2_corr_q20_subspace` under `before/drift_jump`, root coverage of `drift/joint` drops to `77.5%` (conditional `80.4%`, comparable to `drift/oracle`'s `70.0%`) because the 10σ single-qubit jump introduces unmodeled pilot direction error (`sel = 0.584` mHa on a `2.05` mHa width) not captured by the endpoint-only drift variance. On open-chain `hubbard4_u2_subspace` under `before/drift_jump`, `drift/joint` holds `92.5%` (`cond 89.9%`, `sel = 0.577` m$t$ on an `8.82` m$t$ width). Under the modeled 10% drift regimes (`base`, `drift_random_10`, `drift_common_10`), `drift/joint` attains conditional coverage `92.5%–94.8%` across all five cohorts.
+4. **Full-covariance correlated pilot stability**: `CorrelatedPilot` incurred `0/2400` fallbacks at half the archived pilot shots (`1.96M` vs `3.92M`), reducing subspace selection error `sel` by **3.6×–8.3×** on `beh2_corr_q20_subspace`. On open-chain `hubbard4_u2_subspace`, `drift/joint` selection error stays small (`0.179–0.199` m$t$ under modeled regimes vs `0.150–0.252` m$t$ for the double-size archived pilot) while freeing `1.96M` shots for pre-drift calibration and endpoint estimation.
+
+## Reproduce
+
+From a clean repository checkout:
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m benchmarks.correlated_combined \
+  --start 9920 --count 40 --jobs 4 \
+  --part-dir /tmp/clifford_qc_correlated_parts_fresh \
+  --output benchmarks/correlated_combined.json
+python -m pytest tests/test_correlated_combined.py
+```

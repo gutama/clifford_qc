@@ -18,32 +18,32 @@ after calibration:
        (using 6-SE scaled_calibration) and full shared register/probe covariance.
      - Under readout drift, the epoch-2 Z-probe and joint ZZ probe physically see the drifted
        readout while inverting with the pre-drift calibration (no oracle leakage).
-     - When the drift-aware planner adds extra pre-drift register shots, with_joint is refit on the
-       same probe histograms with the enlarged register calibration at zero extra probe cost.
 
-  3. Correlated drift-aware planner (CorrelatedDriftPlanner):
-     - Operates over the expanded pure-Z off-list reader pool with spin-sector constraints (no HF1
-       loss rows, which harm correlated states).
-     - Jointly optimizes reader weights, Neyman endpoint counts, and automatic readout calibration
-       shots (N_cal >= 320,000) via 12 alternating QP + allocation steps.
-     - Penalizes measurement-only readout-drift sensitivity (prior 0.10) and state-following
-       separate calibration/endpoint electron-loss sensitivity (prior 1e-3, using pilot-fitted
-       determinant populations), both computed strictly from pilot measurements without truth.
+  3. Strictly causal correlated drift-aware planner (CorrelatedDriftPlanner):
+     - Epoch 1 (pre-drift): using ONLY the initial 320k register, 80k early gate probe,
+       state-agnostic uniform spin-sector centroid, and classical reference target (zero
+       post-drift data and zero knowledge of the unknown state psi), sizes the pre-drift
+       calibration budget (N_cal >= 320,000) and collects all N_cal shots on truth_cal
+       immediately before drift occurs.
+     - Epoch 2 (post-drift): with N_cal locked, runs the half-size pilot and joint ZZ probe
+       on the drifted channel, then optimizes endpoint reader weights and Neyman counts on
+       the remaining (pool - N_cal) shots over the pure-Z off-list reader pool with spin-sector
+       constraints, penalizing readout-drift (prior 0.10) and state-following loss (prior 1e-3).
 
 Correlated benchmarks (all 16M total shots, `combined` coherent ZZ + Z-biased gate noise):
   beh2_corr_q20_subspace   BeH2 80/20 correlated reference, M=5 subspace ground energy (Guadalupe)
-  hubbard4_u2_subspace     4-site Hubbard U=2 correlated reference on U=4 M=7 subspace (Guadalupe)
+  hubbard4_u2_subspace     Open 4-site Hubbard U=2 reference on open U=4 M=7 subspace (Guadalupe)
   beh2_corr_q50            BeH2 50/50 direct Hamiltonian energy (Guadalupe and Boston)
-  hubbard4                 4-site Hubbard U=4 Mott ground state direct energy (Guadalupe)
+  hubbard4                 Open 4-site Hubbard U=4 Mott ground state direct energy (Guadalupe)
 
 Arms (all strictly 16M total shots):
   archived/none    3.92M uniform pilot, 320k cal, uniform endpoint, no ZZ probe, no drift penalty
   archived/joint   3.92M uniform pilot, 320k cal, uniform endpoint, joint ZZ probe (sccg_zz_confirmatory arm)
-  drift/none       1.96M efficient pilot + correlated drift-aware planner, no ZZ probe
-  drift/joint      ALL THREE COMBINED: 1.96M efficient pilot + drift-aware planner + joint ZZ probe
+  drift/none       1.96M efficient pilot + causal drift-aware planner, no ZZ probe
+  drift/joint      ALL THREE COMBINED: 1.96M efficient pilot + causal drift-aware planner + joint ZZ probe
   drift/oracle     same as drift/joint with exact Z-type rates (simulation diagnostic)
 
-Scenarios (all calibration before drift; drift starts before pilot):
+Scenarios (all calibration strictly before drift; drift starts before epoch-2 probes and pilot):
   base, before/drift_random_10, before/drift_common_10, before/drift_jump.
 
 Simulation only. Archived code and records are not changed.
@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import copy
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -75,6 +76,7 @@ from benchmarks.h2o_contrast_trials import proportional
 from benchmarks.h2o_gate_transfer import solve_words
 from benchmarks.h2o_pooled_design import draw, estimate, ridge, walsh
 from benchmarks.loss_aware_planner import PRIOR as LOSS_PRIOR
+from benchmarks.noisy_readout_product import ProductReadoutSimulator
 from benchmarks.readout_shot_split import REGISTER
 from benchmarks.sccg_core import (
     ambient_rhs,
@@ -154,9 +156,12 @@ def build_case_spec(case_name: str) -> dict[str, Any]:
     if case_name == "beh2_corr_q20_subspace":
         bank, terms, psi, exact_psi = CASES["beh2_corr_q20"]()
         mode = "subspace"
+        boundary_conditions = "molecular"
+        units = "mHa"
     elif case_name == "hubbard4_u2_subspace":
         bank, terms, _, _ = CASES["hubbard4"]()
-        m2 = hubbard(4, t=1.0, U=2.0, periodic=True)
+        # Match the open-chain boundary conditions of CASES["hubbard4"] (U=4, periodic=False).
+        m2 = hubbard(4, t=1.0, U=2.0, periodic=False)
         terms2 = [(int(w), float(np.real(c))) for w, c in m2.hamiltonian.terms.items() if abs(c) > 1e-12]
         h2 = pauli_operator(8, terms2)
         basis8 = blocks(8)[0]
@@ -166,9 +171,13 @@ def build_case_spec(case_name: str) -> dict[str, Any]:
         h4 = pauli_operator(8, terms)
         exact_psi = float(np.real(psi.conj() @ (h4 @ psi)))
         mode = "subspace"
+        boundary_conditions = "open"
+        units = "mt"
     elif case_name in ("beh2_corr_q50", "hubbard4"):
         bank, terms, psi, exact_psi = CASES[case_name]()
         mode = "direct"
+        boundary_conditions = "open" if case_name == "hubbard4" else "molecular"
+        units = "mt" if case_name == "hubbard4" else "mHa"
     else:
         raise ValueError(f"unknown correlated case: {case_name}")
 
@@ -184,10 +193,49 @@ def build_case_spec(case_name: str) -> dict[str, Any]:
     s_psi = bank.layout.matrix(entries[:m_ent])
     h_psi = bank.layout.matrix(entries[m_ent:])
     if mode == "subspace":
+        s_eigs = np.linalg.eigvalsh(s_psi)
+        kappa_s: float | None = float(s_eigs[-1] / s_eigs[0])
+        subspace_dim: int | None = int(len(s_psi))
         evals, _ = eigh(h_psi, s_psi)
         exact_root = float(evals[0])
     else:
+        kappa_s = None
+        subspace_dim = None
         exact_root = float(exact_psi)
+
+    # Classical state-agnostic uniform spin-sector centroid (zero knowledge of psi, used only for Epoch-1 cal sizing)
+    zero = np.zeros(n)
+    p_sec_sum = np.zeros((len(gates), 1 << n))
+    for x in eb.basis:
+        e_vec = np.zeros(1 << n, dtype=complex)
+        e_vec[int(x)] = 1.0
+        sim = ProductReadoutSimulator(e_vec, n, zero, zero, p1=0.0, p2=0.0, routing=2.0)
+        p_sec_sum += np.array([sim.probabilities(s) for s in bank.b["settings"]])
+    p_sec_raw = p_sec_sum / len(eb.basis)
+    entries_sec = bank.entries(p_sec_raw)
+    s_sec = bank.layout.matrix(entries_sec[:m_ent])
+    h_sec = bank.layout.matrix(entries_sec[m_ent:])
+    e0_vec = np.zeros(len(s_sec))
+    e0_vec[0] = 1.0
+    sh0_sec = float(np.real(h_sec[0, 0]) / max(float(np.real(s_sec[0, 0])), 1e-12))
+    if mode == "subspace":
+        pre_target, pre_const = bank.target(e0_vec, sh0_sec)
+    else:
+        pre_target, pre_const = rp09._hamiltonian_target(bank.words, terms, 0.0)
+
+    n_determinants = int(np.sum(np.abs(psi[eb.basis]) ** 2 > 1e-12))
+    metadata = dict(
+        case=case_name,
+        mode=mode,
+        n_qubits=n,
+        n_determinants=n_determinants,
+        subspace_dim=subspace_dim,
+        kappa_s=kappa_s,
+        exact_psi=float(exact_psi),
+        exact_root=float(exact_root),
+        boundary_conditions=boundary_conditions,
+        units=units,
+    )
 
     lost = np.concatenate([blocks(n)[1], blocks(n)[3]])
     transfer = loss_transfer(n, eb.basis, lost)
@@ -216,6 +264,7 @@ def build_case_spec(case_name: str) -> dict[str, Any]:
     spec = dict(
         name=case_name,
         mode=mode,
+        metadata=metadata,
         bank=bank,
         eb=eb,
         terms=terms,
@@ -224,6 +273,9 @@ def build_case_spec(case_name: str) -> dict[str, Any]:
         exact_root=exact_root,
         s_psi=s_psi,
         h_psi=h_psi,
+        p_sec_raw=p_sec_raw,
+        pre_target=pre_target,
+        pre_const=pre_const,
         n=n,
         words=words,
         gates=gates,
@@ -683,8 +735,92 @@ def evaluate_correlated_arm(
     )
 
 
-def run_family(case_name: str, profile: str, family: int, condition: str = "combined") -> dict[str, Any]:
-    """Run all five arms across base and before-pilot readout drift under combined ZZ noise."""
+def choose_pre_drift_calibration(
+    spec: dict[str, Any],
+    reg_hist0: np.ndarray,
+    early_raw: np.ndarray,
+    pools: dict[str, int],
+) -> dict[str, int]:
+    """Size pre-drift readout calibration budgets using ONLY Epoch-1 pre-drift data.
+
+    Uses only the initial 320k register reg_hist0, the 80k pre-drift early gate probe early_raw,
+    the classical state-agnostic uniform spin-sector centroid spec["p_sec_raw"], and the classical
+    reference target spec["pre_target"]. Never sees any post-drift channel, pilot draw, or probe.
+    """
+    n = spec["n"]
+    gates = spec["gates"]
+    sites0, learned0, _, _, _ = scaled_calibration(reg_hist0)
+    alpha_hat, beta_hat = np.array([[b[1, 0], b[0, 1]] for _, b in sites0]).T
+    cal0 = t.assignment(alpha_hat, beta_hat)
+    early_fit = t.fit_decay(cal0.cal, early_raw)
+    p1_est = float(0.75 * (1.0 - np.exp(-max(float(early_fit.log_inverse[0]), 0.0))))
+    p2_est = float(15.0 / 16.0 * (1.0 - np.exp(-max(float(early_fit.log_inverse[1]), 0.0) / 2.0)))
+    rates_pre = np.r_[np.full(n, p1_est), np.full(n // 2, p2_est)]
+
+    # Deterministic expected refresh counts at calibrated (alpha_hat, beta_hat) and early rates_pre
+    depth = np.r_[np.full(n, 64), np.full(n // 2, 128)]
+    decay = np.r_[
+        np.exp(-depth[:n] * (4.0 / 3.0) * rates_pre[:n]),
+        np.exp(-depth[n:] * (8.0 / 15.0) * rates_pre[n:]),
+    ]
+    flip = 0.5 * (1.0 - decay)
+    sites_idx = np.r_[np.arange(n), 2 * np.arange(n // 2)]
+    det = 1.0 - alpha_hat[sites_idx] - beta_hat[sites_idx]
+    ref_pre = np.rint(
+        20_000 * np.column_stack((alpha_hat[sites_idx] + flip * det, beta_hat[sites_idx] + flip * det))
+    ).astype(np.int64)
+
+    est_pre = make_scaled_analysis(reg_hist0, ref_pre, spec["eb"], spec["pre_const"], 0.0)
+    factor_pre = features(est_pre)
+    p_plan_pre = mc.apply(law(spec["p_sec_raw"], gates, rates_pre, n, 1.0), learned0)
+    c_plan = np.full(len(gates), PILOT_EFFICIENT // len(gates), dtype=np.int64)
+
+    cal_by_pool: dict[str, int] = {}
+    for label, pool_use in pools.items():
+        planner = CorrelatedDriftPlanner(
+            spec, est_pre, factor_pre, p_plan_pre, c_plan,
+            spec["where"]["none"], spec["pre_target"], spec["pre_const"], pool_use,
+            reg_0=REGISTER,
+        )
+        cal_by_pool[label] = int(planner.plan(None)[2])
+    return cal_by_pool
+
+
+def draw_pre_drift_register(
+    reg_hist0: np.ndarray,
+    truth_cal: list[tuple[list[int], np.ndarray]],
+    n: int,
+    cal_shots: int,
+    reg_rng: np.random.Generator,
+) -> np.ndarray:
+    """Collect (cal_shots - REGISTER) additional pre-drift register shots from truth_cal in Epoch 1."""
+    if cal_shots <= REGISTER:
+        return reg_hist0.copy()
+    x_bits = mc.bits(n)
+    states_cal = np.diag(1.0 - (EPS / 4.0) * x_bits.sum(1))
+    ii, qq = np.nonzero(x_bits)
+    states_cal[ii, ii ^ (1 << (n - 1 - qq))] = EPS / 4.0
+    law_cal = mc.apply(states_cal, truth_cal)
+    each, rem = divmod(cal_shots - REGISTER, len(x_bits))
+    reg_extra = np.array([reg_rng.multinomial(each + int(k < rem), row) for k, row in enumerate(law_cal)])
+    reg_final = reg_hist0 + reg_extra
+    assert int(reg_final.sum()) == cal_shots
+    return reg_final
+
+
+def _hist_sha256(hist: np.ndarray) -> str:
+    return hashlib.sha256(np.ascontiguousarray(hist, dtype=np.int64).tobytes()).hexdigest()
+
+
+def run_family(
+    case_name: str,
+    profile: str,
+    family: int,
+    condition: str = "combined",
+    *,
+    post_drift_seed_offset: int = 0,
+) -> dict[str, Any]:
+    """Run all five arms with strictly causal Epoch-1 pre-drift calibration and Epoch-2 drift/probes/pilot."""
     spec = build_case_spec(case_name)
     n = spec["n"]
     bank = spec["bank"]
@@ -696,9 +832,7 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
 
     z_probe_total = 60_000 * n  # 20k * 2 * (n + n/2) = 480,000 for n=8
     zz_probe_total = n * ZZ_SHOTS  # 20k * 2 * (n/2) * 2 = 160,000 for n=8
-    # Note: early Z probe is 80k in the HF studies; here z_probe (480k) is shared, matching sccg_zz_stress
-    # where total_non_pilot_non_cal = 400k + 60k*n - 320k = 80k + 60k*n. Keep exact sccg_zz_stress accounting!
-    overhead_probes = 80_000 + z_probe_total  # 560,000 for n=8
+    overhead_probes = 80_000 + z_probe_total  # 80k pre-drift early probe + 480k epoch-2 z_probe
     pool_arch_none = TOTAL_SHOTS - PILOT_ARCHIVED - overhead_probes  # includes reg_0=320k -> end = 11,200,000
     pool_arch_joint = pool_arch_none - zz_probe_total  # end = 11,040,000
     pool_drift_none = TOTAL_SHOTS - PILOT_EFFICIENT - overhead_probes  # 13,480,000
@@ -731,11 +865,33 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
         dirty_pre = zzs.flip_channel(law(prep_src, gates, rates, n, drift_gate), events)
         clean_pre = zzs.flip_channel(law(clean_src, gates, rates, n, drift_gate), events)
 
-        # Pre-drift initial register (320k shots)
+        # --- EPOCH 1 (STRICTLY PRE-DRIFT ON truth_cal) ---
+        # 1a. Initial 320k readout register and 80k early gate probe on pre-drift device.
         reg_hist0 = mc.register(truth_cal, n, EPS / 4, rng)
         direct_shift = float(spec["exact_root"] + rng.normal(0.0, 1e-4))
         direct_target, direct_const = rp09._hamiltonian_target(bank.words, spec["terms"], direct_shift)
+        early_rng = np.random.default_rng([20261228, key])
+        early_raw = t.probe(a0, b0, rates, np.full(2, EPS / 4), early_rng, early=True)
 
+        # 1b. Size pre-drift calibration budgets using ONLY Epoch-1 data (zero post-drift information).
+        pre_cal_shots = choose_pre_drift_calibration(
+            spec, reg_hist0, early_raw, {"none": pool_drift_none, "joint": pool_drift_joint}
+        )
+        # 1c. Immediately collect all extra pre-drift calibration shots from truth_cal BEFORE drift!
+        pre_reg_hist = {
+            "none": draw_pre_drift_register(
+                reg_hist0, truth_cal, n, pre_cal_shots["none"], np.random.default_rng([20261227, key, 0])
+            ),
+            "joint": draw_pre_drift_register(
+                reg_hist0, truth_cal, n, pre_cal_shots["joint"], np.random.default_rng([20261227, key, 1])
+            ),
+        }
+        pre_drift_audit = {
+            k: dict(shots=int(pre_cal_shots[k]), hist_sha256=_hist_sha256(pre_reg_hist[k]))
+            for k in ("none", "joint")
+        }
+
+        # --- EPOCH 2 (POST-DRIFT ON truth_end; pre-drift calibration is locked!) ---
         scenarios_out: dict[str, Any] = {}
         for s_idx, sc_label in enumerate(SCENARIOS):
             sc_name = "base" if sc_label == "base" else sc_label.split("/", 1)[1]
@@ -745,18 +901,27 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
             clean_law = mc.apply(clean_pre, truth_end)
 
             # Epoch-2 probes see drifted readout truth_end (faithful physics, zero oracle leakage!)
-            sc_rng = np.random.default_rng([20270201, key, s_idx])
+            sc_rng = np.random.default_rng([20270201, key, s_idx, post_drift_seed_offset])
             refresh = zzs.z_probe(a_end, b_end, rates * drift_gate, noise, EPS / 4, sc_rng)
             shots4 = zzs.joint_probe(truth_end, rates * drift_gate, noise, n, EPS / 4, sc_rng)
 
+            # Archived 320k-register Epoch-2 analyses
             est0 = make_scaled_analysis(reg_hist0, refresh, spec["eb"], direct_const, direct_shift)
             factor0 = features(est0)
             est0_joint = zzs.with_joint(est0, shots4, factor0)
-            est0_oracle = zzs.with_oracle(est0, logs)
 
-            # Probe calibration diagnostics
-            parts_p = est0_joint.joint_variances
-            probe_err = est0_joint.fit.log_inverse[-logs.size :] - logs.ravel()
+            # Causal Epoch-1 enlarged-register Epoch-2 analyses (already collected before drift!)
+            est_pre_none = make_scaled_analysis(pre_reg_hist["none"], refresh, spec["eb"], direct_const, direct_shift)
+            factor_pre_none = features(est_pre_none)
+            est_pre_oracle = zzs.with_oracle(est_pre_none, logs)
+
+            est_pre_joint_base = make_scaled_analysis(pre_reg_hist["joint"], refresh, spec["eb"], direct_const, direct_shift)
+            factor_pre_joint = features(est_pre_joint_base)
+            est_pre_joint = zzs.with_joint(est_pre_joint_base, shots4, factor_pre_joint)
+
+            # Probe calibration diagnostics (on drift/joint's actual Epoch-1 register + Epoch-2 probe)
+            parts_p = est_pre_joint.joint_variances
+            probe_err = est_pre_joint.fit.log_inverse[-logs.size :] - logs.ravel()
             probe_tot = parts_p["register"] + parts_p["z_probe"] + parts_p["probe"]
             probe_diag = dict(
                 rms_error=float(np.sqrt(np.mean(probe_err**2))),
@@ -776,15 +941,20 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
                 target_arch, const_arch = direct_target, direct_const
                 exact_v_arch = spec["exact_root"]
 
-            # 2. Efficient correlated pilot (1.96M) — separate runs for none, joint, oracle
-            # In drift/joint, the joint ZZ probe attenuation is already available to clean the pilot words!
+            # 2. Efficient correlated pilot (1.96M) using ALREADY-COLLECTED Epoch-1 register calibration
             eff_pilots: dict[str, dict[str, Any]] = {}
+            target_loc_joint = [
+                np.hstack([a, zzs.generator_hits(g, m, n)])
+                for a, g, m in zip(spec["eb"].target_loc, gates, bank.masks, strict=True)
+            ]
             for fix, e_p, loc_p in (
-                ("none", est0, spec["eb"].target_loc),
-                ("joint", est0_joint, [np.hstack([a, zzs.generator_hits(g, m, n)]) for a, g, m in zip(spec["eb"].target_loc, gates, bank.masks, strict=True)]),
-                ("oracle", est0_oracle, [np.hstack([a, zzs.generator_hits(g, m, n)]) for a, g, m in zip(spec["eb"].target_loc, gates, bank.masks, strict=True)]),
+                ("none", est_pre_none, spec["eb"].target_loc),
+                ("joint", est_pre_joint, target_loc_joint),
+                ("oracle", est_pre_oracle, target_loc_joint),
             ):
-                p_rng = np.random.default_rng([20270202, key, s_idx, ("none", "joint", "oracle").index(fix)])
+                p_rng = np.random.default_rng(
+                    [20270202, key, s_idx, ("none", "joint", "oracle").index(fix), post_drift_seed_offset]
+                )
                 cp = CorrelatedPilot(spec, e_p, loc_p)
                 if spec["mode"] == "subspace":
                     res_p = cp.run(pilot_law, PILOT_EFFICIENT, p_rng)
@@ -829,7 +999,7 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
                 if spec["q_b_cache"] is None:
                     spec["q_b_cache"] = st_u.q_b
                 w_g = list(np.split(st_u.w0, st_u.cuts))
-                end_rng = np.random.default_rng([20270203, key, s_idx, ARMS.index(arm_name)])
+                end_rng = np.random.default_rng([20270203, key, s_idx, ARMS.index(arm_name), post_drift_seed_offset])
                 h_end = draw(dirty_law, c_end, end_rng).astype(np.int64)
                 ev = evaluate_correlated_arm(
                     spec, e_use, w_g, spec["where"][fix], const_arch,
@@ -840,46 +1010,25 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
                 ev["pilot_shots"] = PILOT_ARCHIVED
                 arms_out[arm_name] = ev
 
-            # --- Drift-aware + efficient-pilot arms ---
-            for arm_name, fix, e_init, pool_use in (
-                ("drift/none", "none", est0, pool_drift_none),
-                ("drift/joint", "joint", est0_joint, pool_drift_joint),
-                ("drift/oracle", "oracle", est0_oracle, pool_drift_none),
+            # --- Causal drift-aware + efficient-pilot arms (pre-drift cal_shots LOCKED!) ---
+            for arm_name, fix, pool_key, e_final, fac_final, pool_use in (
+                ("drift/none", "none", "none", est_pre_none, factor_pre_none, pool_drift_none),
+                ("drift/joint", "joint", "joint", est_pre_joint, factor_pre_joint, pool_drift_joint),
+                ("drift/oracle", "oracle", "none", est_pre_oracle, factor_pre_none, pool_drift_none),
             ):
                 ep_info = eff_pilots[fix]
+                locked_cal = pre_cal_shots[pool_key]
                 planner = CorrelatedDriftPlanner(
-                    spec, e_init, factor0, ep_info["prob"], ep_info["counts"],
+                    spec, e_final, fac_final, ep_info["prob"], ep_info["counts"],
                     spec["where"][fix], ep_info["target"], ep_info["const"], pool_use,
+                    reg_0=locked_cal,
                 )
-                w_g, c_end, cal_shots = planner.plan(None)
+                w_g, c_end, cal_shots = planner.plan(calibration=locked_cal)
+                assert cal_shots == locked_cal
                 extra_zz = zz_probe_total if fix == "joint" else 0
                 assert int(c_end.sum()) + cal_shots + PILOT_EFFICIENT + overhead_probes + extra_zz == TOTAL_SHOTS
 
-                # Add extra pre-drift calibration shots if planner allocated > 320k!
-                if cal_shots > REGISTER:
-                    reg_rng = np.random.default_rng([20261227, key, ARMS.index(arm_name)])
-                    x_bits = mc.bits(n)
-                    states_cal = np.diag(1.0 - (EPS / 4.0) * x_bits.sum(1))
-                    ii, qq = np.nonzero(x_bits)
-                    states_cal[ii, ii ^ (1 << (n - 1 - qq))] = EPS / 4.0
-                    law_cal = mc.apply(states_cal, truth_cal)
-                    each, rem = divmod(cal_shots - REGISTER, len(x_bits))
-                    reg_extra = np.array([reg_rng.multinomial(each + int(k < rem), row) for k, row in enumerate(law_cal)])
-                    reg_final = reg_hist0 + reg_extra
-                    assert int(reg_final.sum()) == cal_shots
-                    e_base_final = make_scaled_analysis(
-                        reg_final, refresh, spec["eb"], ep_info["const"], ep_info["shift"]
-                    )
-                    if fix == "none":
-                        e_final = e_base_final
-                    elif fix == "joint":
-                        e_final = zzs.with_joint(e_base_final, shots4, features(e_base_final))
-                    else:
-                        e_final = zzs.with_oracle(e_base_final, logs)
-                else:
-                    e_final = e_init
-
-                end_rng = np.random.default_rng([20270203, key, s_idx, ARMS.index(arm_name)])
+                end_rng = np.random.default_rng([20270203, key, s_idx, ARMS.index(arm_name), post_drift_seed_offset])
                 h_end = draw(dirty_law, c_end, end_rng).astype(np.int64)
                 ev = evaluate_correlated_arm(
                     spec, e_final, w_g, spec["where"][fix], ep_info["const"],
@@ -893,7 +1042,14 @@ def run_family(case_name: str, profile: str, family: int, condition: str = "comb
 
             scenarios_out[sc_label] = dict(probe=probe_diag, arms=arms_out)
 
-    return dict(case=case_name, profile=profile, condition=condition, family=family, scenarios=scenarios_out)
+    return dict(
+        case=case_name,
+        profile=profile,
+        condition=condition,
+        family=family,
+        pre_drift_calibration=pre_drift_audit,
+        scenarios=scenarios_out,
+    )
 
 
 def summarize_case(rows: list[dict[str, Any]], resamples: int = 10000) -> dict[str, Any]:
@@ -998,7 +1154,8 @@ def main() -> None:
     fams = list(range(args.start, args.start + args.count))
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="correlated_combined_v1",
+        schema_version="correlated_combined_v2",
+        calibration_timing="pre_drift_locked",
         total_shots=TOTAL_SHOTS,
         pilot_archived=PILOT_ARCHIVED,
         pilot_efficient=PILOT_EFFICIENT,
@@ -1013,11 +1170,12 @@ def main() -> None:
         pfile = args.part_dir / f"{key_name}.json"
         if pfile.exists():
             c_rec = json.loads(pfile.read_bytes())
-            if [r["family"] for r in c_rec["rows"]] == fams:
+            if [r["family"] for r in c_rec["rows"]] == fams and "metadata" in c_rec:
                 result["cases"][key_name] = c_rec
                 print(f"=== {key_name} (cached) ===", flush=True)
                 continue
         tc = time.monotonic()
+        meta = build_case_spec(case_name)["metadata"]
         tasks = [(case_name, profile, f) for f in fams]
         if args.jobs > 1:
             with ProcessPoolExecutor(args.jobs) as pool:
@@ -1028,6 +1186,7 @@ def main() -> None:
         c_rec = dict(
             case=case_name,
             profile=profile,
+            metadata=meta,
             elapsed_s=round(time.monotonic() - tc, 1),
             summary=summary,
             rows=rows,

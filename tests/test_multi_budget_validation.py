@@ -32,15 +32,30 @@ def test_stage_budgets_conserve_total_shots_at_every_budget() -> None:
         assert c16["endpoint_current"] == 16_000_000 - t.PILOT - 400_000 - 60_000 * n
 
 
-def test_16m_matches_pilot_drift_record_exactly(tmp_path) -> None:
+def test_16m_archived_arm_matches_pilot_drift_record_exactly(tmp_path) -> None:
     saved = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "pilot_drift.json").read_bytes())
     row0 = saved["systems"]["beh2"]["rows"][0]
     state, library = pd.load("beh2", tmp_path)
     out = mb.run_family_budget(state, "beh2", row0["family"], library, 16_000_000)
     for sc in mb.SCENARIOS:
-        for arm in ("current/1", "current", "new"):
-            for key in ("error", "shot", "calibration", "direction"):
-                assert out["scenarios"][sc][arm][key] == pytest.approx(row0["scenarios"][sc][arm][key], abs=1e-8)
+        for key in ("error", "shot", "calibration", "direction"):
+            assert out["scenarios"][sc]["current/1"][key] == pytest.approx(row0["scenarios"][sc]["current/1"][key], abs=1e-8)
+
+
+def test_pre_drift_calibration_invariant_to_post_drift_data(tmp_path) -> None:
+    """Changing only post-drift scenarios or post-drift pilot/refresh draws must not alter pre-drift spending."""
+    state, library = pd.load("beh2", tmp_path)
+    out0 = mb.run_family_budget(state, "beh2", 9800, library, 4_000_000, post_drift_seed_offset=0)
+    out1 = mb.run_family_budget(state, "beh2", 9800, library, 4_000_000, post_drift_seed_offset=7)
+    # Pre-drift audit (shots + register histogram digest) is identical despite perturbed post-drift draws.
+    assert out0["pre_drift_calibration"] == out1["pre_drift_calibration"]
+    # Post-drift pilot/endpoint outputs actually changed (confirms perturbation took effect).
+    assert out0["scenarios"]["before/drift_common_10"]["new"]["error"] != out1["scenarios"]["before/drift_common_10"]["new"]["error"]
+    # Across all drift scenarios and post-drift perturbations, every arm's calibration spend equals its Epoch-1 lock.
+    for out in (out0, out1):
+        for sc in mb.SCENARIOS:
+            for arm in ("current/1", "current", "new"):
+                assert out["scenarios"][sc][arm]["calibration"] == out["pre_drift_calibration"][arm]["shots"]
 
 
 def test_count_aware_helpers_match_archived_at_20k() -> None:
@@ -66,10 +81,15 @@ def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("multi_budget_validation.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
+    assert rec["calibration_timing"] == "pre_drift_locked"
     assert rec["budgets"] == list(mb.BUDGETS)
     assert set(rec["systems"]) == set(mb.SYSTEMS)
     for sys_name, sys_data in rec["systems"].items():
         for b_tag, b_data in sys_data["budgets"].items():
+            for row in b_data["rows"]:
+                for sc in mb.SCENARIOS:
+                    for arm in ("current/1", "current", "new"):
+                        assert row["scenarios"][sc][arm]["calibration"] == row["pre_drift_calibration"][arm]["shots"]
             recomputed = mb.report(b_data["rows"])
             for sc, arms in recomputed.items():
                 for arm, vals in arms.items():

@@ -110,12 +110,30 @@ def test_observed_drift_variance_matches_finite_difference(beh2_loaded) -> None:
     assert pred_var == pytest.approx(fd_var, rel=1e-4, abs=1e-8)
 
 
+def test_pre_drift_calibration_invariant_to_post_drift_data(beh2_loaded) -> None:
+    """Changing only post-drift scenarios or post-drift pilot/endpoint draws must not alter pre-drift spending."""
+    state, library = beh2_loaded
+    out0 = cov.run_family(state, "beh2", 9840, library, post_drift_seed_offset=0)
+    out1 = cov.run_family(state, "beh2", 9840, library, post_drift_seed_offset=11)
+    assert out0["pre_drift_calibration"] == out1["pre_drift_calibration"]
+    assert out0["scenarios"]["before/drift_common_10"]["new"]["draw_root"] != out1["scenarios"]["before/drift_common_10"]["new"]["draw_root"]
+    for out in (out0, out1):
+        for sc in cov.SCENARIOS:
+            for arm in cov.ARMS:
+                assert out["scenarios"][sc][arm]["calibration"] == out["pre_drift_calibration"][arm]["shots"]
+
+
 def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("drift_interval_coverage.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
+    assert rec["calibration_timing"] == "pre_drift_locked"
     assert set(rec["systems"]) == set(cov.SYSTEMS)
     for sys_name, sys_data in rec["systems"].items():
+        for row in sys_data["rows"]:
+            for sc in cov.SCENARIOS:
+                for arm in cov.ARMS:
+                    assert row["scenarios"][sc][arm]["calibration"] == row["pre_drift_calibration"][arm]["shots"]
         recomputed = cov.summarize_rows(sys_data["rows"])
         for sc, arms in recomputed.items():
             for arm, vals in arms.items():
