@@ -57,6 +57,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import time
 from typing import Any
 
@@ -107,6 +108,8 @@ TOTAL_SHOTS = 16_000_000
 PILOT_ARCHIVED = t.PILOT
 PILOT_EFFICIENT = t.PILOT // 2
 PLANNER_STEPS = 12
+SCHEMA_VERSION = "correlated_combined_v2"
+CALIBRATION_TIMING = "pre_drift_locked"
 Z95 = 1.96
 SCENARIOS = ("base", "before/drift_random_10", "before/drift_common_10", "before/drift_jump")
 ARMS = ("archived/none", "archived/joint", "drift/none", "drift/joint", "drift/oracle")
@@ -1130,6 +1133,83 @@ def summarize_case(rows: list[dict[str, Any]], resamples: int = 10000) -> dict[s
     return out
 
 
+def read_cached_case(
+    path: Path,
+    case_name: str,
+    profile: str,
+    families: list[int],
+    expected_meta: dict[str, Any],
+) -> list[dict[str, Any]] | None:
+    """Only reuse matching case checkpoints with verified schema, timing, metadata, and calibration audit."""
+    try:
+        part = json.loads(path.read_bytes())
+        if part["schema_version"] != SCHEMA_VERSION or part["calibration_timing"] != CALIBRATION_TIMING:
+            return None
+        if part["case"] != case_name or part["profile"] != profile:
+            return None
+        meta = part["metadata"]
+        if not isinstance(meta, dict) or set(meta) != set(expected_meta):
+            return None
+        for k, v in expected_meta.items():
+            mv = meta[k]
+            if isinstance(v, float):
+                if not isinstance(mv, (int, float)) or not math.isclose(float(mv), v, rel_tol=0.0, abs_tol=1e-9):
+                    return None
+            elif mv != v:
+                return None
+        rows = part["rows"]
+        if not isinstance(rows, list) or len(rows) != len(families):
+            return None
+        for family, row in zip(families, rows, strict=True):
+            if row["case"] != case_name or row["profile"] != profile or row["family"] != family:
+                return None
+            scenarios = row["scenarios"]
+            if not isinstance(scenarios, dict) or set(scenarios) != set(SCENARIOS):
+                return None
+            audit = row["pre_drift_calibration"]
+            for key in ("none", "joint"):
+                digest = audit[key]["hist_sha256"]
+                shots = audit[key]["shots"]
+                if not isinstance(digest, str) or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+                    return None
+                if type(shots) is not int or shots < REGISTER:
+                    return None
+            for sc_data in scenarios.values():
+                arms = sc_data["arms"]
+                if arms["archived/none"]["calibration"] != REGISTER or arms["archived/joint"]["calibration"] != REGISTER:
+                    return None
+                if (
+                    arms["drift/none"]["calibration"] != audit["none"]["shots"]
+                    or arms["drift/joint"]["calibration"] != audit["joint"]["shots"]
+                    or arms["drift/oracle"]["calibration"] != audit["none"]["shots"]
+                ):
+                    return None
+        return rows
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        return None
+
+
+def write_cached_case(
+    path: Path,
+    case_name: str,
+    profile: str,
+    metadata: dict[str, Any],
+    rows: list[dict[str, Any]],
+) -> None:
+    """Atomically persist a versioned, audited case checkpoint."""
+    part = dict(
+        schema_version=SCHEMA_VERSION,
+        calibration_timing=CALIBRATION_TIMING,
+        case=case_name,
+        profile=profile,
+        metadata=metadata,
+        rows=rows,
+    )
+    with NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+        json.dump(part, tmp, sort_keys=True, separators=(",", ":"))
+    Path(tmp.name).replace(path)
+
+
 def _one(task: tuple[str, str, int]) -> dict[str, Any]:
     case_name, profile, fam = task
     return run_family(case_name, profile, fam)
@@ -1141,7 +1221,7 @@ def main() -> None:
     ap.add_argument("--count", type=int, default=40)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--cases", nargs="+", help="subset of case:profile pairs (default: all 5)")
-    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_correlated_parts"))
+    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_correlated_parts_v2"))
     ap.add_argument("--output", type=Path, default=Path("benchmarks/correlated_combined.json"))
     args = ap.parse_args()
 
@@ -1154,8 +1234,8 @@ def main() -> None:
     fams = list(range(args.start, args.start + args.count))
     t0 = time.monotonic()
     result: dict[str, Any] = dict(
-        schema_version="correlated_combined_v2",
-        calibration_timing="pre_drift_locked",
+        schema_version=SCHEMA_VERSION,
+        calibration_timing=CALIBRATION_TIMING,
         total_shots=TOTAL_SHOTS,
         pilot_archived=PILOT_ARCHIVED,
         pilot_efficient=PILOT_EFFICIENT,
@@ -1168,20 +1248,18 @@ def main() -> None:
     for case_name, profile in selected:
         key_name = f"{case_name}__{profile}"
         pfile = args.part_dir / f"{key_name}.json"
-        if pfile.exists():
-            c_rec = json.loads(pfile.read_bytes())
-            if [r["family"] for r in c_rec["rows"]] == fams and "metadata" in c_rec:
-                result["cases"][key_name] = c_rec
-                print(f"=== {key_name} (cached) ===", flush=True)
-                continue
-        tc = time.monotonic()
         meta = build_case_spec(case_name)["metadata"]
-        tasks = [(case_name, profile, f) for f in fams]
-        if args.jobs > 1:
-            with ProcessPoolExecutor(args.jobs) as pool:
-                rows = list(pool.map(_one, tasks))
-        else:
-            rows = [_one(task) for task in tasks]
+        tc = time.monotonic()
+        rows = read_cached_case(pfile, case_name, profile, fams, meta)
+        cached = rows is not None
+        if rows is None:
+            tasks = [(case_name, profile, f) for f in fams]
+            if args.jobs > 1:
+                with ProcessPoolExecutor(args.jobs) as pool:
+                    rows = list(pool.map(_one, tasks))
+            else:
+                rows = [_one(task) for task in tasks]
+            write_cached_case(pfile, case_name, profile, meta, rows)
         summary = summarize_case(rows)
         c_rec = dict(
             case=case_name,
@@ -1191,9 +1269,11 @@ def main() -> None:
             summary=summary,
             rows=rows,
         )
-        pfile.write_text(json.dumps(c_rec, sort_keys=True, separators=(",", ":")) + "\n")
         result["cases"][key_name] = c_rec
-        print(f"=== {key_name} (N={len(fams)}, {round(time.monotonic()-tc, 1)}s) ===", flush=True)
+        tag = "cached" if cached else f"N={len(fams)}, {round(time.monotonic()-tc, 1)}s"
+        print(f"=== {key_name} ({tag}) ===", flush=True)
+        if cached:
+            continue
         for sc in SCENARIOS:
             a = summary[sc]["arms"]
             p = summary[sc]["paired"]

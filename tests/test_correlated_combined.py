@@ -121,7 +121,8 @@ def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("correlated_combined.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
-    assert rec["calibration_timing"] == "pre_drift_locked"
+    assert rec["schema_version"] == cc.SCHEMA_VERSION
+    assert rec["calibration_timing"] == cc.CALIBRATION_TIMING
     assert rec["total_shots"] == cc.TOTAL_SHOTS
     expected_keys = {f"{c}__{p}" for c, p in cc.ALL_CASES}
     assert set(rec["cases"]) == expected_keys
@@ -150,3 +151,90 @@ def test_committed_record_matches_its_rows() -> None:
                 assert vals["sampled_ratio"] == pytest.approx(
                     c_data["summary"][sc]["paired"][pair]["sampled_ratio"]
                 )
+
+
+def test_correlated_case_checkpoints_enforce_schema_timing_metadata_and_audit(tmp_path, monkeypatch) -> None:
+    """Aggregate checkpoints must verify schema, calibration timing, metadata, identity, and audit invariants."""
+    import copy
+    import sys
+
+    rec = json.loads(RECORD.read_bytes())
+    c_data = rec["cases"]["beh2_corr_q50__guadalupe"]
+    rows = c_data["rows"][:2]
+    meta = c_data["metadata"]
+    fams = [r["family"] for r in rows]
+    pfile = tmp_path / "beh2_corr_q50__guadalupe.json"
+
+    # Valid checkpoint round-trips cleanly.
+    cc.write_cached_case(pfile, "beh2_corr_q50", "guadalupe", meta, rows)
+    assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) == rows
+
+    # Legacy checkpoint (no schema_version / calibration_timing) is rejected.
+    legacy = json.loads(pfile.read_bytes())
+    del legacy["schema_version"]
+    pfile.write_text(json.dumps(legacy))
+    assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) is None
+
+    # Wrong schema_version, calibration_timing, case, profile, or metadata are rejected.
+    for field, bad_val in (
+        ("schema_version", "correlated_combined_v1"),
+        ("calibration_timing", "post_drift"),
+        ("case", "hubbard4"),
+        ("profile", "boston"),
+    ):
+        cc.write_cached_case(pfile, "beh2_corr_q50", "guadalupe", meta, rows)
+        bad = json.loads(pfile.read_bytes())
+        bad[field] = bad_val
+        pfile.write_text(json.dumps(bad))
+        assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) is None
+
+    bad_meta = dict(meta, boundary_conditions="periodic")
+    cc.write_cached_case(pfile, "beh2_corr_q50", "guadalupe", bad_meta, rows)
+    assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) is None
+
+    # Bad pre-drift digest or scenario calibration mismatch is rejected.
+    bad_rows = copy.deepcopy(rows)
+    bad_rows[0]["pre_drift_calibration"]["joint"]["hist_sha256"] = "bad"
+    cc.write_cached_case(pfile, "beh2_corr_q50", "guadalupe", meta, bad_rows)
+    assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) is None
+
+    bad_rows = copy.deepcopy(rows)
+    bad_rows[0]["scenarios"]["base"]["arms"]["drift/joint"]["calibration"] += 1
+    cc.write_cached_case(pfile, "beh2_corr_q50", "guadalupe", meta, bad_rows)
+    assert cc.read_cached_case(pfile, "beh2_corr_q50", "guadalupe", fams, meta) is None
+
+    # End-to-end main(): legacy checkpoint forces recomputation, then valid checkpoint is reused.
+    legacy = dict(case="beh2_corr_q50", profile="guadalupe", metadata=meta, rows=rows)
+    pfile.write_text(json.dumps(legacy))
+    calls: list[int] = []
+
+    def fake_one(task: tuple[str, str, int]) -> dict:
+        calls.append(task[2])
+        return rows[fams.index(task[2])]
+
+    out_path = tmp_path / "out.json"
+    monkeypatch.setattr(cc, "_one", fake_one)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "correlated_combined",
+            "--cases",
+            "beh2_corr_q50:guadalupe",
+            "--start",
+            str(fams[0]),
+            "--count",
+            "2",
+            "--jobs",
+            "1",
+            "--part-dir",
+            str(tmp_path),
+            "--output",
+            str(out_path),
+        ],
+    )
+    cc.main()
+    assert calls == fams
+    # Second run reuses the freshly written valid checkpoint without calling _one again.
+    cc.main()
+    assert calls == fams

@@ -123,10 +123,40 @@ def test_pre_drift_calibration_invariant_to_post_drift_data(beh2_loaded) -> None
                 assert out["scenarios"][sc][arm]["calibration"] == out["pre_drift_calibration"][arm]["shots"]
 
 
+def test_post_drift_gate_probe_sees_drifted_readout(beh2_loaded) -> None:
+    """End-of-run gate refresh probe in evaluate_with_coverage must use drifted final['alpha'], final['beta']."""
+    from benchmarks import multi_budget_validation as mb
+
+    state, library = beh2_loaded
+    bank, sector = state[:2]
+    n, hf = bank.n, bank.b["record"]["hf_index"]
+    fam, _ = mb.simulate_base(state, "beh2", 9840, REGISTER, 20_000, t.PILOT)
+    drifted = mb.apply_post_drift_channel(fam, n, "drift_jump")
+    model = study.Model(bank, study.pair_circuits(), fam["cal"], fam["early"])
+    groups = study.Groups(bank, model, library, fam["endpoint_loss"])
+    rates_end = dict(zip(t.locations(n), fam["rates"] * fam["drift"], strict=True))
+    p_pre = t.twirl_zz(study.noisy(groups.gates, groups.lossy, rates_end), groups.zz)
+    target, const = bank.target(fam["v"], fam["shift"])
+    design = study.Design(model, sector, bank.words)
+    pool = study.endpoint_shots(n) + REGISTER
+    weights, counts, _ = drift.DriftPlanner(groups, design, sector, fam, target, pool, hf).plan(REGISTER)[:3]
+    res_drifted = cov.evaluate_with_coverage(
+        groups, p_pre, drifted, weights, counts, const, bank.root, bank.exact(fam["v"]), hf, np.random.default_rng(7)
+    )
+    a0, b0 = t.device(n)
+    undrifted_probe_final = dict(drifted, alpha=a0.copy(), beta=b0.copy())
+    res_undrifted = cov.evaluate_with_coverage(
+        groups, p_pre, undrifted_probe_final, weights, counts, const, bank.root, bank.exact(fam["v"]), hf, np.random.default_rng(7)
+    )
+    assert res_drifted["pop_error"] != pytest.approx(res_undrifted["pop_error"], abs=1e-6)
+    assert res_drifted["draw_root"] != pytest.approx(res_undrifted["draw_root"], abs=1e-6)
+
+
 def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("drift_interval_coverage.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
+    assert rec["schema_version"] == cov.SCHEMA_VERSION
     assert rec["calibration_timing"] == "pre_drift_locked"
     assert set(rec["systems"]) == set(cov.SYSTEMS)
     for sys_name, sys_data in rec["systems"].items():

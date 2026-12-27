@@ -54,7 +54,7 @@ from paper_calibrated_subspace.covariance import (
     spatial_fit,
 )
 
-SCHEMA_VERSION = "drift_interval_coverage_v2"
+SCHEMA_VERSION = "drift_interval_coverage_v3"
 SCENARIOS = ("base", "before/drift_random_10", "before/drift_common_10", "before/drift_jump")
 ARMS = ("current/1", "current", "new")
 INTERVALS = ("standard", "drift_aware", "full_prior")
@@ -188,11 +188,10 @@ def evaluate_with_coverage(
     rng_end: np.random.Generator,
 ) -> dict[str, Any]:
     """Population error, single fresh draw with full intervals, and analytical conditional coverage."""
-    n = groups.n
     rng_ref = np.random.default_rng([20261225, final["seed"]])
-    alpha0, beta0 = t.device(n)
+    alpha_end, beta_end = final["alpha"], final["beta"]
     rates = final["rates"] * final["drift"]
-    refresh = t.probe(alpha0, beta0, rates, final["loss"], rng_ref)
+    refresh = t.probe(alpha_end, beta_end, rates, final["loss"], rng_ref)
     p_true = t.apply(p_pre, final["truth"])
 
     h_obs = draw(p_true, counts, rng_end).astype(np.int64)
@@ -442,7 +441,7 @@ def main() -> None:
     ap.add_argument("--n-water", type=int, default=16)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
-    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_coverage_parts_v2"))
+    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_coverage_parts_v3"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--output", type=Path, default=Path("benchmarks/drift_interval_coverage.json"))
     args = ap.parse_args()

@@ -2,8 +2,8 @@
 
 - **Runner**: [`correlated_combined.py`](correlated_combined.py)
 - **Record**: [`correlated_combined.json`](correlated_combined.json) (`schema_version = "correlated_combined_v2"`, `calibration_timing = "pre_drift_locked"`)
-- **Tests**: [`../tests/test_correlated_combined.py`](../tests/test_correlated_combined.py) (`6 passed`, including post-drift invariance causality test and exact metadata check)
-- **Families**: Fresh disjoint seeds `9920–9959` ($N = 40$ per cohort, `4,000` total arm-scenario evaluations). Zero denominator failures (`0/4000`), zero pilot fallbacks (`0/2400`). Simulation only. Archived code and declarations are untouched.
+- **Tests**: [`../tests/test_correlated_combined.py`](../tests/test_correlated_combined.py) (`7 passed`, including post-drift invariance causality test, exact metadata check, and versioned checkpoint validation)
+- **Families**: Corrected rerun on families `9920–9959` ($N = 40$ per cohort, `4,000` total arm-scenario evaluations; disjoint from earlier studies `[0, 9919]`, rerun on the same families after fixing pre-drift calibration timing and open-chain Hubbard boundary conditions from `3b085eb`, so these results are a corrected rerun rather than fresh confirmatory draws). Zero denominator failures (`0/4000`), zero pilot fallbacks (`0/2400`). Simulation only. Archived code and declarations are untouched.
 
 ## Architecture & Testbed
 

@@ -71,7 +71,7 @@ from paper_calibrated_subspace.covariance import spatial_fit as spatial_fit_shot
 
 BUDGETS = (2_000_000, 4_000_000, 8_000_000, 16_000_000)
 REG_FLOOR = 160_000
-SCHEMA_VERSION = "multi_budget_validation_v2"
+SCHEMA_VERSION = "multi_budget_validation_v3"
 CALIBRATION_TIMING = "pre_drift_locked"
 SCENARIOS = ("base", "before/drift_random_10", "before/drift_common_10", "before/drift_jump")
 SYSTEMS = pd.SYSTEMS
@@ -220,6 +220,8 @@ def simulate_base(
     v, shift = t.directions(bank, h, cal, sector)[-1]
     fam = dict(
         seed=family if system == "water" else key,
+        alpha=alpha.copy(),
+        beta=beta.copy(),
         truth=truth,
         rates=rates,
         drift=drift_gate,
@@ -271,9 +273,10 @@ def collect_pre_drift_register(fam: dict[str, Any], n: int, shots: int, reg_0: i
 
 
 def apply_post_drift_channel(fam: dict[str, Any], n: int, scenario: str) -> dict[str, Any]:
-    """Epoch 2: apply readout drift to truth channel without touching pre-drift calibration histograms."""
+    """Epoch 2: apply readout drift to truth channel and readout rates without touching pre-drift calibration."""
     _, random, common = drift.DRIFTS[scenario]
     out = dict(fam)
+    alpha, beta = np.array(t.device(n), dtype=float)
     if random or common:
         z = np.random.default_rng([20261229, fam["seed"]]).normal(size=(2, n))
         alpha, beta = np.array(t.device(n)) * (1 + common) * np.maximum(1 + random * z, 0.0)
@@ -283,6 +286,8 @@ def apply_post_drift_channel(fam: dict[str, Any], n: int, scenario: str) -> dict
         factor[np.random.default_rng([20261230, fam["seed"]]).integers(n)] = 2.0
         alpha, beta = np.array(t.device(n)) * factor
         out["truth"] = [(g, t.channel(alpha[g], beta[g], True)) for g, _ in fam["truth"]]
+    out["alpha"] = alpha
+    out["beta"] = beta
     return out
 
 
@@ -619,10 +624,9 @@ def evaluate_pre(
     refresh_seed_offset: int = 0,
 ) -> tuple[float, float]:
     """Budget-parameterized evaluate using precomputed pre-readout endpoint distribution p_pre."""
-    n = groups.n
     seed_seq = [20261225, fam["seed"]] if refresh_seed_offset == 0 else [20261225, fam["seed"], refresh_seed_offset]
     rng = np.random.default_rng(seed_seq)
-    alpha, beta = t.device(n)
+    alpha, beta = fam["alpha"], fam["beta"]
     rates = fam["rates"] * fam["drift"]
     refresh = probe_with_shots(alpha, beta, rates, fam["loss"], rng, probe_shots)
     fit = spatial_fit_shots(fam["cal"].cal, refresh, probe_shots).log_inverse
@@ -831,7 +835,7 @@ def main() -> None:
     ap.add_argument("--n-water", type=int, default=8)
     ap.add_argument("--families", type=int, nargs="+", help="optional explicit family list to precompute into part-dir")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/clifford_qc_multibudget_cache"))
-    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_multibudget_parts_v2"))
+    ap.add_argument("--part-dir", type=Path, default=Path("/tmp/clifford_qc_multibudget_parts_v3"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--output", type=Path, default=Path("benchmarks/multi_budget_validation.json"))
     args = ap.parse_args()

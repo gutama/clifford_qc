@@ -32,14 +32,50 @@ def test_stage_budgets_conserve_total_shots_at_every_budget() -> None:
         assert c16["endpoint_current"] == 16_000_000 - t.PILOT - 400_000 - 60_000 * n
 
 
-def test_16m_archived_arm_matches_pilot_drift_record_exactly(tmp_path) -> None:
+def test_16m_archived_arm_matches_pilot_drift_record_on_base(tmp_path) -> None:
+    """At 16M without drift, current/1 matches pilot_drift.json exactly; under drift, final gate probe sees drifted readout."""
     saved = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "pilot_drift.json").read_bytes())
     row0 = saved["systems"]["beh2"]["rows"][0]
     state, library = pd.load("beh2", tmp_path)
     out = mb.run_family_budget(state, "beh2", row0["family"], library, 16_000_000)
-    for sc in mb.SCENARIOS:
-        for key in ("error", "shot", "calibration", "direction"):
-            assert out["scenarios"][sc]["current/1"][key] == pytest.approx(row0["scenarios"][sc]["current/1"][key], abs=1e-8)
+    for key in ("error", "shot", "calibration", "direction"):
+        assert out["scenarios"]["base"]["current/1"][key] == pytest.approx(
+            row0["scenarios"]["base"]["current/1"][key], abs=1e-8
+        )
+
+
+def test_post_drift_gate_probe_sees_drifted_readout(tmp_path) -> None:
+    """Epoch-2 gate refresh probe must sample with drifted (alpha, beta), not undrifted t.device(n)."""
+    state, library = pd.load("beh2", tmp_path)
+    bank, sector = state[:2]
+    n = bank.n
+    cfg = mb.stage_budgets(16_000_000, n)
+    fam, _ = mb.simulate_base(state, "beh2", 9800, cfg["reg_0"], cfg["probe_shots"], cfg["pilot_archived"])
+    drifted = mb.apply_post_drift_channel(fam, n, "drift_jump")
+    a0, b0 = t.device(n)
+    assert not np.allclose(drifted["alpha"], a0)
+    assert not np.allclose(drifted["beta"], b0)
+    # Check drifted (alpha, beta) matches the drifted truth channel matrices.
+    for g, mat in drifted["truth"]:
+        np.testing.assert_allclose(mat, t.channel(drifted["alpha"][g], drifted["beta"][g], True))
+    # Verify evaluate_pre actually uses fam["alpha"], fam["beta"] rather than undrifted t.device(n).
+    from benchmarks import h2o_adaptive_groups as study
+
+    model = study.Model(bank, study.pair_circuits(), fam["cal"], fam["early"])
+    groups = study.Groups(bank, model, library, fam["endpoint_loss"])
+    rates_end = dict(zip(t.locations(n), fam["rates"] * fam["drift"], strict=True))
+    p_pre = t.twirl_zz(study.noisy(groups.gates, groups.lossy, rates_end), groups.zz)
+    target, const = bank.target(fam["v"], fam["shift"])
+    weights = [np.zeros((len(m), 2)) for m in groups.masks]
+    for g_idx, idx_g in enumerate(groups.idx):
+        weights[g_idx] = target[idx_g]
+    counts = study.uniform(cfg["endpoint_current"], len(groups.groups))
+    err_drifted, _ = mb.evaluate_pre(groups, p_pre, drifted, weights, counts, const, bank.root, cfg["probe_shots"])
+    undrifted_probe_fam = dict(drifted, alpha=a0.copy(), beta=b0.copy())
+    err_undrifted_probe, _ = mb.evaluate_pre(
+        groups, p_pre, undrifted_probe_fam, weights, counts, const, bank.root, cfg["probe_shots"]
+    )
+    assert err_drifted != pytest.approx(err_undrifted_probe, abs=1e-6)
 
 
 def test_pre_drift_calibration_invariant_to_post_drift_data(tmp_path) -> None:
@@ -81,7 +117,8 @@ def test_committed_record_matches_its_rows() -> None:
     if not RECORD.exists():
         pytest.skip("multi_budget_validation.json not yet generated")
     rec = json.loads(RECORD.read_bytes())
-    assert rec["calibration_timing"] == "pre_drift_locked"
+    assert rec["schema_version"] == mb.SCHEMA_VERSION
+    assert rec["calibration_timing"] == mb.CALIBRATION_TIMING
     assert rec["budgets"] == list(mb.BUDGETS)
     assert set(rec["systems"]) == set(mb.SYSTEMS)
     for sys_name, sys_data in rec["systems"].items():
