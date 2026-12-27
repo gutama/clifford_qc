@@ -5,7 +5,10 @@ These synthetic examples test algebra. They do not supply pilot confidence radii
 import numpy as np
 from scipy.linalg import eigh
 
+if not __debug__:
+    raise RuntimeError("Run without -O to enable the verification checks")
 rng = np.random.default_rng(12027)
+centers = np.random.default_rng(241)
 branches = [0, 0]
 for _ in range(1000):
     p, b = rng.dirichlet(np.ones(7)), rng.uniform(size=7)
@@ -31,12 +34,14 @@ for _ in range(1000):
     excess = ((a.conj()@h@a)/(a.conj()@s@a)).real - true
     ell = np.linalg.eigvalsh(s+ds)[0] - np.linalg.norm(ds,2)
     assert ell>0
-    delta = (np.linalg.norm(dh,2)+abs(e[:2])*np.linalg.norm(ds,2))/ell
-    gap = e[1]-e[0]-delta.sum()
-    bound = 2*delta[0]
-    if gap>0:
-        bound = min(bound,delta[0]**2/gap)
-    branches[int(gap>0)]+=1
-    assert -1e-10 <= excess <= bound+1e-10
+    for center in (0.0, centers.normal()):
+        eps = np.linalg.norm(dh - center * ds, 2)
+        delta = (eps + abs(e[:2] - center) * np.linalg.norm(ds, 2)) / ell
+        gap = e[1] - e[0] - delta.sum()
+        bound = 2 * delta[0]
+        if gap > 0:
+            bound = min(bound, delta[0]**2 / gap)
+        branches[int(gap > 0)] += 1
+        assert -1e-10 <= excess <= bound + 1e-10
 assert min(branches)>100
 print('Verified 1,000 allocation and matrix examples. Gap branches:',branches)

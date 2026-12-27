@@ -36,7 +36,7 @@
 \vspace{5pt}
 
 \textbf{Abstract.}
-Readout drift can change which direction a quantum subspace experiment selects and how accurately it measures that direction's energy. We study a design that commits calibration shots before drift, directs pilot shots toward uncertain transitions and reduces the final estimator's sensitivity to readout errors. We test it on correlated \be{} and four-site Hubbard states under simultaneous readout drift, coherent spectator couplings and gate faults. We compare adaptive and uniform allocation in 40 paired trials per condition, each with 16 million shots including a joint gate probe. When all assignment error rates rose by 10\%, adaptive allocation reduced the sampled mean squared error of the lowest subspace energy by factors of 59 for \be{} and 193 for Hubbard. The gains were smaller with stable readout. When both error rates on one qubit doubled, nominal 95\% intervals for correlated \be{} covered the selected energy in 39 of 40 trials but the lowest subspace energy in only 31. We derive a one-sided correction conditional on bounds for the pilot matrices. In a separate molecular study, the adaptive design at eight million shots had lower estimated risk than the reference at sixteen million in all twenty comparisons. Pointwise 95\% bootstrap intervals excluded equal risk in nineteen. These retrospective simulations test measurement in fixed, classically verifiable subspaces.
+Readout drift can change which direction a quantum subspace experiment selects and how accurately it measures that direction's energy. We combine adaptive calibration and shot allocation with a covariance-weighted pilot and an estimator that penalizes sensitivity to readout drift and state loss. We compare this design with a uniform baseline in 40 paired simulations per condition, each with 16 million shots including a joint gate probe. When assignment error rates rose together by 10\%, matching the drift penalty's scale, the baseline's sampled mean squared error for the lowest subspace energy was 59 times that of the combined design for correlated \be{} and 193 times for the four-site Hubbard chain. These ratios compare complete designs. In a paired rerun, removing the endpoint drift penalty at fixed counts and identical measurements increased mean squared error by factors of 3.20 and 16.15, respectively. When both error rates on one qubit doubled, nominal 95\% intervals for correlated \be{} covered the selected energy in 39 of 40 trials and the lowest subspace energy in 31. We derive a one-sided correction conditional on pilot matrix error bounds. In a separate molecular study, the adaptive design at eight million shots had lower estimated risk than the reference at sixteen million in all twenty comparisons. Pointwise 95\% bootstrap intervals excluded equal risk in nineteen. These retrospective simulations use fixed, classically verifiable subspaces.
 
 \section{Measuring subspace energies on correlated states}
 An experiment can measure the energy of a trial state precisely and still miss the lowest energy in its subspace. The pilot measurements determine which linear combination of trial states to evaluate. If readout errors change after calibration, the pilot can favor a poor combination. Additional shots along that direction then narrow the interval around the wrong energy.
@@ -77,7 +77,7 @@ The variational principle gives $a\ge0$. Conditional independence of the last se
 The last term can be negative. A biased endpoint can then hide an inaccurate direction. We retain this term when comparing designs on correlated states.
 
 \parthead{Which pilot errors matter?}
-Let $v_j$ be $S$-orthonormal exact eigenvectors with energies $E_j$ and $E_1=E_*$. In the expansion of a normalized $v$ in this basis, the exact excess energy is $\sum_{j>1}(E_j-E_1)|v_j^\dagger Sv|^2$. For a simple ground root and small perturbations $\Delta H,\Delta S$, first-order perturbation of its direction therefore gives
+Let $v_j$ be $S$-orthonormal exact eigenvectors with energies $E_j$ and $E_1=E_*$. In the expansion of an $S$-normalized $v$ in this basis, the exact excess energy is $\sum_{j>1}(E_j-E_1)|v_j^\dagger Sv|^2$. For a simple ground root and small perturbations $\Delta H,\Delta S$, first-order perturbation of its direction therefore gives
 \begin{equation}
  a \simeq \sum_{j>1}
  \frac{|v_j^\dagger(\Delta H-E_1\Delta S)v_1|^2}{E_j-E_1}.
@@ -141,7 +141,7 @@ For fractional changes of the $2n$ assignment rates let $z_j$ denote the derivat
  0.10^2\left[\sum_{j=1}^{2n}z_j^2+\left(\sum_{j=1}^{2n}z_j\right)^2\right].
  \label{eq:drift}
 \end{equation}
-The two terms penalize sensitivity to independent and common perturbations. Calibration and state loss enter separately with scale $10^{-3}$. We alternate weight fits and allocation for 12 solves, blending 95\% normalized residual standard deviations with 5\% previous shares. The first stage also updates $\calN$. After the pilot only the endpoint shares change. The residual score guides allocation because $s$ approximates $E(v)$, whereas interval calculations use the full ratio gradient.
+These terms penalize independent and common perturbations. The $0.10$ scale matches the independent drift standard deviation and the common drift magnitude in Section~5. Of the nonzero drift tests, only the jump uses a different scale. Loss sensitivities use $10^{-3}$. We perform 12 alternating solves, mixing 95\% normalized residual standard deviations with 5\% previous shares. The correlated planner then refits at the final integer counts. Only the first stage updates $\calN$. Allocation uses the residual score since $s$ approximates $E(v)$, while intervals use the full ratio gradient.
 
 \newpage
 \section{Simulation design and accounting}
@@ -234,7 +234,7 @@ Bank & Readout & $N$ & $V_0$ & $V_1$ & 95\% limits (\%) & $V_0$ & $V_1$\\\midrul
 \end{center}
 \captext{Table 3}{Observed coverage of the bank root for A. Widths are mean full widths. The limits are pointwise two-sided exact binomial intervals for the coverage probability under the simulation model.}
 
-Under common drift in LiH, the wider interval gained 19 hits at a cost of 0.90 mHa in mean width. Under a jump in \be{}, it gained only one. The two sensitivities in Eq.~\eqref{eq:drift} describe local perturbations at a fixed direction. A jump can change the direction itself. We next separate these effects on states for which several determinants contribute to the measured means.
+For LiH under common drift, $V_1$ gained 19 hits at a cost of 0.90 mHa in mean width. For Hartree--Fock \be{} under a jump, $V_1$ covered $E(v)$ and $E_*$ in the same 56 of 64 trials. Selection RMS was only 0.0042 mHa, against 0.331 mHa RMS error before the endpoint draw. The jump is ten times the assumed scale. The depth-128 gate refresh sees drifted readout but uses the earlier calibration for inversion. This can bias the fitted gate correction through a path omitted from $V_{\rm drift}$. Selection changes coverage in the correlated case below.
 
 \newpage
 \section{Correlated states under joint faults}\label{sec:corr}
@@ -251,11 +251,44 @@ Target & Readout & UJ & A0 & AJ & Ratio & 95\% interval\\\midrule
 \bottomrule
 \end{tabular}
 \end{center}
-\captext{Table 4}{Each row uses 40 families at 16M shots. Units are mHa for \be{} and $10^{-3}t$ for Hubbard. G and B distinguish Guadalupe and Boston assignment profiles. The first two targets are subspace roots. The other three are direct energies. Intervals use the paired procedure of Table~2 with sampled squared errors.}
+\captext{Table 4}{Each row uses 40 families at 16M shots. Units are mHa for \be{} and $10^{-3}t$ for Hubbard. G and B denote the \code{configs/guadalupe_marginals.json}{Guadalupe} and \code{configs/boston_marginals.json}{Boston} profiles. The first two targets are subspace roots. The other three are direct energies. Intervals use the paired procedure of Table~2 with sampled squared errors.}
 
-UJ uses a uniform 3.92M pilot, fixed 0.32M calibration, a uniform endpoint and the joint probe. AJ uses adaptive calibration, a 1.96M pilot, optimized endpoint counts and the same probe. A0 returns the probe budget to the adaptive pool. All use expanded diagonal readers and sector constraints. UJ differs from the molecular reference R.
+UJ fixes calibration at 0.32M and distributes its 3.92M pilot and endpoint shots uniformly within each stage. Its pilot averages by count with single-site readout inversion. Only the endpoint uses the joint probe. AJ adapts calibration and counts, and its 1.96M pilot uses covariance weighting, learned readout blocks and joint-probe correction. AJ also penalizes endpoint drift and loss sensitivity, both absent from UJ. A0 omits the probe and reallocates its shots. All use expanded diagonal readers and sector constraints.
 
-Under common drift, the UJ-to-AJ MSE ratios were $59$ for \be{} 80/20 and $193$ for Hubbard $2\to4$. The $393$-fold result for Hubbard 4 concerns a direct expectation. These factors use unrounded mean squared errors. AJ had lower sampled MSE in all 20 comparisons, with 16 pointwise upper limits below one. For stable \be{} 80/20, the interval includes both benefit and harm.
+Under common drift, the UJ-to-AJ MSE ratios were 59 for \be{} 80/20 and 193 for Hubbard $2\to4$. The factor of 393 concerns a direct energy. These comparisons use unrounded errors and change several design choices together. AJ had lower sampled MSE in all 20 cells, with 16 pointwise upper limits below one. Stable \be{} 80/20 remains uncertain.
+
+\newpage
+\parthead{9.1\quad What does the drift penalty contribute?}
+In Table~4, common drift gave a mean signed error of $+36.76$ and an RMSE of $36.87$ in $10^{-3}t$ for UJ on Hubbard $2\to4$. The persistent shift leaves little room for a reduction in counting variance alone to explain the gain. In \be{} 80/20 the pilot changed appreciably too. Its selection RMS fell from 1.616 to 0.254 mHa between UJ and AJ.
+
+We therefore reran AJ on families 9920--9959 under common drift and removed only the endpoint drift penalty in Eq.~\eqref{eq:drift}. Each comparison holds fixed the archived calibration budget, the newly drawn register, both probes, the pilot histogram, the selected direction and the loss penalty. In the first comparison we refit the unpenalized weights on AJ's integer counts and score exactly the same endpoint histograms. In the second we also reoptimize the counts and redraw the endpoint at the new counts using the same seed. All arms pay 16M shots.
+
+\begin{center}\tight
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+& & \multicolumn{2}{c}{RMSE} & \multicolumn{3}{c}{MSE ratio, off / on}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-7}
+Target & Penalty off & On & Off & Sampled & 95\% interval & Eq.~\eqref{eq:risk}\\\midrule
+\rowfile{results/ablation.tex}
+\bottomrule\end{tabular}
+\end{center}
+\captext{Table 4a}{Exploratory paired ablation using 40 families per target. Units follow Table~4. Ratios above one favor the penalty. Intervals use 20,000 paired bootstrap samples. The last column replaces the sampled square with the first-order risk in Eq.~\eqref{eq:risk}.}
+
+At fixed counts, removing the penalty raised sampled MSE by factors of 3.20 and 16.15. The effect persists when counts are refit. Neither comparison measures the earlier calibration policy's contribution. The factors cannot be multiplied into a decomposition of Table~4.
+
+The replay reproduced 38/40 \be{} and 40/40 Hubbard calibration histograms byte for byte. Only 21 and 11 AJ errors, respectively, matched the archive within $10^{-7}$ in reporting units. We keep every family and use the locally rerun AJ as the denominator throughout Table~4a. The archive remains the source for Tables~4 and 5.
+
+\parthead{9.2\quad How often do intervals miss without selection?}
+For the direct controls $E(v)$ is fixed. These experiments test whether the interval can miss even when the estimator has no direction to choose.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Direct target & Stable & Independent & Common & Jump & Total\\\midrule
+\rowfile{results/controls.tex}
+\bottomrule\end{tabular}
+\end{center}
+\captext{Table 4b}{AJ interval hits out of 40 per cell, or 160 per row, at nominal 95\% coverage. The same family IDs recur across conditions.}
+
+The direct controls yielded 449 hits in 480 evaluations (93.5\%), a descriptive total across dependent cells. Boston \be{} covered 34/40 under the jump and 35/40 with stable readout. Direct Hubbard covered 35/40 under independent drift. Endpoint uncertainty alone can therefore leave gaps. To measure the additional effect of selection we next compare the two targets within the same trials.
 
 \newpage
 \section{When the endpoint covers the wrong target}
@@ -290,7 +323,7 @@ The direction of the discrepancy suggests a modification. Suppose $[L,U]$ covers
 There is no independence requirement. Selection moves only the lower endpoint. We give a sufficient condition for obtaining the allowance and clarify what the experiments leave unverified.
 
 \parthead{Proposition. A bound from the pilot matrices}
-Let $(\widehat H,\widehat S)$ be the Hermitian pilot pair in the same fixed space as $(H,S)$, with $\widehat S\succ0$. Let $\hat e_1\le\hat e_2$ be its two lowest eigenvalues and $v$ its first eigenvector. Suppose $S\succeq \ell I$ for known $\ell>0$, and on a simultaneous event, for $j=1,2$,
+For $M\ge 2$, let $(\widehat H,\widehat S)$ be the Hermitian pilot pair in the same fixed space as $(H,S)$, with $\widehat S\succ0$. Let $\hat e_1\le\hat e_2$ be its two lowest eigenvalues and $v$ its first eigenvector. Suppose $S\succeq \ell I$ for known $\ell>0$, and on a simultaneous event, for $j=1,2$,
 \[
  \|(H-\hat e_j S)-(\widehat H-\hat e_j\widehat S)\|_2\le\ell\,\delta_j .
 \]
@@ -329,7 +362,7 @@ The 8M comparison supports testing this allocation policy with fewer shots. Thre
 A useful next test would freeze the libraries and the 8M versus 16M comparison before generating new families. It would draw endpoints at both budgets, retain the entire pilot matrix pair and report separate losses for direction selection and conditional estimation. For the correlated \be{} jump, one could reserve a fixed part of the pilot for a fresh check of the selected residual. The primary question would be whether the coverage gained by an allowance such as Eq.~\eqref{eq:allowance} justifies its additional width and shot cost. A validation sample subject to the same unknown drift would still need a bias bound.
 
 \parthead{Evidence and data availability}
-The simulations come from the \href{https://github.com/gutama/clifford_qc/tree/fde2d057424309e8a20e97c13657529449357388}{\texttt{clifford\_qc} archive at \texttt{fde2d05}}. We use corrected reruns of previously inspected seeds. Earlier versions could use later information to size an earlier calibration, or leave refreshed probes on the earlier channel. The correlated study also corrected the chain boundary convention. These records supersede those versions for this analysis. They do not constitute a fresh confirmatory experiment.
+Tables 1--5, except the rerun in Table 4a, draw on the \href{https://github.com/gutama/clifford_qc/tree/fde2d057424309e8a20e97c13657529449357388}{\texttt{clifford\_qc} archive at \texttt{fde2d05}}. We use corrected reruns of previously inspected seeds. Earlier versions could use later information to size an earlier calibration, or leave refreshed probes on the earlier channel. The correlated study also corrected the chain boundary convention. These records supersede those versions for this analysis. They do not constitute a fresh confirmatory experiment.
 
 \begin{center}\small
 \begin{tabular}{@{}lllr@{}}\toprule
@@ -339,9 +372,9 @@ Record and simulation code & Schema & Family IDs & Families per bank\\\midrule
 \code{correlated_combined.json}{Joint faults} \quad\code{correlated_combined.py}{code} & v2 & 9920--9959 & 40\\
 \bottomrule\end{tabular}
 \end{center}
-Water uses the first 8 or 16 IDs, respectively. The companion script \texttt{analyze.py} verifies record hashes and budgets, reconstructs the tables and figures, and checks the error identity family by family. The half-budget contrast, paired decompositions and interval discordance analysis are retrospective. The companion records include all arms, including those omitted from the printed tables.
+Water uses the first 8 or 16 IDs, respectively. The companion script \texttt{analyze.py} verifies record hashes and budgets, reconstructs the tables and figures, and checks the error identity family by family. The code and family-level errors for Table~4a are in \texttt{ablate\_drift.py} and \texttt{drift\_ablation.csv}. All comparisons are retrospective.
 
-\textbf{Conclusion.} Adaptive allocation reduced error for both correlated subspace roots under common drift. A sudden change on one qubit exposed a different limit. In eight of forty \be{} trials, the interval covered the selected energy but missed the root. Reporting both targets reveals when the pilot limits the accuracy of the experiment.
+\textbf{Conclusion.} The combined drift-aware design reduced error on both correlated roots when the common drift matched the planning scale. The penalty comparison isolates one contributor to that gain. Under a single-qubit jump, eight correlated \be{} intervals covered only the selected energy. The same comparison on Hartree--Fock \be{} gave no discordant intervals.
 
 \newpage
 \appendix
