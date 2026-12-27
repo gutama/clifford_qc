@@ -1,12 +1,81 @@
 # Confirmatory test: drift-aware planner with the new pilot
 
-**Status: complete. The primary and all 27 secondary tests passed.**
+**Status: the run passed all 28 tests, but its drift simulation had two timing
+errors. Treat the claims as unconfirmed until a corrected test runs on new
+families.** See the [correction](#correction-2026-12-27).
 Simulation only. The declaration was frozen in commit `0c6f846` before any
 declared family ran. Each system ran once.
 
 Runner: [`joint_planner_confirmatory.py`](joint_planner_confirmatory.py).
 Declaration: [`joint_planner_confirmatory_declaration.json`](joint_planner_confirmatory_declaration.json).
 Exploratory evidence: [`PILOT_DRIFT.md`](PILOT_DRIFT.md).
+
+## Correction, 2026-12-27
+
+Both errors were found while reviewing PR #240. They affect the 21 tests with
+drift, including the primary. The declaration, code and records of the run are
+unchanged, and the tables under Results are as first published.
+
+1. **Calibration was sized with later data.** In these tests, drift starts
+   before the pilot and all calibration comes before the drift. But the planner
+   chose the number of extra calibration shots after seeing the pilot. A real
+   device cannot do this.
+2. **The final gate probe ignored the drift.** It runs at the end, after the
+   drift, but was simulated with undrifted readout rates.
+
+**Recheck.** All declared families were run again with both errors corrected.
+Calibration is now sized before the drift, from the first calibration data and
+the Hartree-Fock reference. The final probe sees the drifted rates. **All 28
+tests still meet their limits**, including Holm's correction. The largest
+changes are on BeH2 with drift.
+
+This is not a new confirmatory test: the families had already been seen, and
+the corrections were chosen after the run. Under rule 4 below, a confirmatory
+claim needs a new declaration and new families. The seven tests without drift
+do not have these errors, but they count only if the primary is valid.
+
+Each cell is the error ratio, with the largest upper limit in parentheses. The
+rows without drift change slightly because the corrected planner sizes its
+calibration differently there too.
+
+| Test | System | Drift | Published | Corrected | Required |
+|---|---|---|---:|---:|---:|
+| Both changes | Stretched water | None | 0.378 (0.428) | 0.382 (0.429) | 0.60 |
+| Both changes | Stretched water | Random 10% (primary) | 0.271 (0.415) | 0.275 (0.415) | 0.60 |
+| Both changes | Stretched water | Common 10% | 0.075 (0.090) | 0.078 (0.092) | 0.20 |
+| Both changes | Stretched water | One qubit doubles | 0.064 (0.152) | 0.066 (0.152) | 0.20 |
+| Both changes | Equilibrium water | None | 0.260 (0.364) | 0.243 (0.347) | 0.50 |
+| Both changes | Equilibrium water | Random 10% | 0.096 (0.262) | 0.094 (0.260) | 0.50 |
+| Both changes | Equilibrium water | Common 10% | 0.031 (0.041) | 0.028 (0.038) | 0.10 |
+| Both changes | Equilibrium water | One qubit doubles | 0.023 (0.054) | 0.023 (0.055) | 0.10 |
+| Both changes | BeH2 | None | 0.446 (0.674) | 0.459 (0.677) | 0.80 |
+| Both changes | BeH2 | Random 10% | 0.118 (0.230) | 0.169 (0.288) | 0.40 |
+| Both changes | BeH2 | Common 10% | 0.012 (0.016) | 0.019 (0.025) | 0.10 |
+| Both changes | BeH2 | One qubit doubles | 0.012 (0.032) | 0.029 (0.053) | 0.10 |
+| Both changes | LiH | None | 0.059 (0.145) | 0.065 (0.153) | 0.25 |
+| Both changes | LiH | Random 10% | 0.058 (0.151) | 0.072 (0.166) | 0.25 |
+| Both changes | LiH | Common 10% | 0.042 (0.093) | 0.045 (0.098) | 0.25 |
+| Both changes | LiH | One qubit doubles | 0.015 (0.042) | 0.015 (0.043) | 0.10 |
+| Both changes | H4 | None | 0.353 (0.396) | 0.346 (0.386) | 0.50 |
+| Both changes | H4 | Random 10% | 0.237 (0.327) | 0.233 (0.323) | 0.50 |
+| Both changes | H4 | Common 10% | 0.067 (0.082) | 0.067 (0.082) | 0.20 |
+| Both changes | H4 | One qubit doubles | 0.034 (0.097) | 0.035 (0.097) | 0.20 |
+| Pilot alone | Stretched water | None | 0.687 (0.762) | 0.687 (0.771) | 1.00 |
+| Pilot alone | Stretched water | Random 10% | 0.711 (0.801) | 0.720 (0.802) | 1.00 |
+| Pilot alone | Stretched water | Common 10% | 0.689 (0.788) | 0.709 (0.806) | 1.00 |
+| Pilot alone | Stretched water | One qubit doubles | 0.604 (0.710) | 0.616 (0.713) | 1.00 |
+| Pilot alone | H4 | None | 0.709 (0.805) | 0.685 (0.783) | 1.00 |
+| Pilot alone | H4 | Random 10% | 0.591 (0.841) | 0.583 (0.830) | 1.00 |
+| Pilot alone | H4 | Common 10% | 0.654 (0.801) | 0.654 (0.804) | 1.00 |
+| Pilot alone | H4 | One qubit doubles | 0.632 (0.827) | 0.629 (0.821) | 1.00 |
+
+The recheck used the planner code of PR #240 at commit `c33fff2`, with the
+final probe changed to use the drifted rates. That PR's own probe has the
+second error at this commit. The recheck's family rows are not stored here.
+
+The [previous confirmatory test](DRIFT_PLANNER_CONFIRMATORY.md) uses the same
+final probe, so its drift tests have the second error. It has not been
+rechecked. Its drift starts after the pilot, so the first error does not apply.
 
 ## Results
 

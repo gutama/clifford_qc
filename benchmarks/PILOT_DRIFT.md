@@ -4,8 +4,15 @@
 when readout drifts, including when the drift starts before the pilot. With the
 drift-aware planner it beats the current method on all five systems, with and
 without drift, at 16M total shots.
-A later [confirmatory test](JOINT_PLANNER_CONFIRMATORY.md) on new families
-passed.
+
+**Correction, 2026-12-27.** The drift rows below have timing errors. In every
+drift row, the final gate probe was simulated with undrifted readout. In the
+"before" rows, the planner also sized its pre-drift calibration with pilot data
+taken after the drift, which a real device cannot do. This screen has not been
+rerun. The later [confirmatory test](JOINT_PLANNER_CONFIRMATORY.md) had the
+same errors. Its tests still met their limits when its families were rerun with
+both corrected, but a claim needs a new test on new families. See its
+[correction](JOINT_PLANNER_CONFIRMATORY.md#correction-2026-12-27).
 
 Runner: [`pilot_drift.py`](pilot_drift.py).
 Results: [`pilot_drift.json`](pilot_drift.json).
