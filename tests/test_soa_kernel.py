@@ -364,3 +364,118 @@ def test_gpu_backends_match_numpy_when_available() -> None:
                 gpu_comm = soa_commutator(sa, sb, backend="cupy", chunk_pairs=600)
                 _assert_terms_close(gpu_mul.to_terms(), ref_mul.to_terms(), atol=1e-10)
                 _assert_terms_close(gpu_comm.to_terms(), ref_comm.to_terms(), atol=1e-10)
+
+
+def test_auto_gpu_dispatch_thresholds_and_chunk_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    import clifford_qc.soa_kernel as sk
+
+    assert sk.DEFAULT_GPU_CHUNK_PAIRS == 16_000_000
+    assert sk.auto_gpu_min_pairs(8) == sk.AUTO_GPU_MIN_PAIRS_DENSE == 150_000
+    assert sk.auto_gpu_min_pairs(12) == sk.AUTO_GPU_MIN_PAIRS_DENSE
+    assert sk.auto_gpu_min_pairs(13) == sk.AUTO_GPU_MIN_PAIRS_SORT == 75_000
+    assert sk.auto_gpu_min_pairs(32) == sk.AUTO_GPU_MIN_PAIRS_SORT
+    assert sk.auto_gpu_min_pairs(33) == sk.AUTO_GPU_MIN_PAIRS_MULTIWORD == 20_000
+    assert sk.auto_gpu_min_pairs(64) == sk.AUTO_GPU_MIN_PAIRS_MULTIWORD
+
+    probe_calls = 0
+
+    def fake_both() -> dict[str, dict[str, object]]:
+        nonlocal probe_calls
+        probe_calls += 1
+        return {
+            "cupy": {"version": "14.0", "devices": 1, "device_name": "Fake"},
+            "torch": {"version": "2.14", "devices": 1, "device_name": "Fake"},
+        }
+
+    monkeypatch.setattr(sk, "available_gpu_backends", fake_both)
+
+    # Below threshold stays on NumPy without even probing GPU backends.
+    assert sk._resolve_backend("auto", 149_999, 8) == "numpy"
+    assert sk._resolve_backend("auto", 74_999, 16) == "numpy"
+    assert sk._resolve_backend("auto", 19_999, 64) == "numpy"
+    assert probe_calls == 0
+
+    # At/above width-specific threshold dispatches to CuPy.
+    assert sk._resolve_backend("auto", 150_000, 12) == "cupy"
+    assert sk._resolve_backend("auto", 75_000, 16) == "cupy"
+    assert sk._resolve_backend("auto", 20_000, 64) == "cupy"
+    assert probe_calls == 3
+
+    # Torch-only fallback respects the 31-qubit int64 limit.
+    monkeypatch.setattr(
+        sk,
+        "available_gpu_backends",
+        lambda: {"torch": {"version": "2.14", "devices": 1, "device_name": "Fake"}},
+    )
+    assert sk._resolve_backend("auto", 75_000, 31) == "torch"
+    assert sk._resolve_backend("auto", 75_000, 32) == "numpy"
+    assert sk._resolve_backend("auto", 20_000, 64) == "numpy"
+
+    # Small chemistry bank pairs under backend="auto" stay on NumPy even with GPUs present.
+    sa = PauliSoA.from_terms(8, {0: 1.0, 3: 0.5})
+    sb = PauliSoA.from_terms(8, {1: 1.0, 2: -0.5})
+    assert soa_mul(sa, sb, backend="auto").to_terms() == soa_mul(sa, sb, backend="numpy").to_terms()
+
+
+def test_available_gpu_backends_caches_and_isolates_copies(monkeypatch: pytest.MonkeyPatch) -> None:
+    import clifford_qc.soa_kernel as sk
+
+    fake = {"cupy": {"version": "14.0", "devices": 1, "device_name": "FakeGPU"}}
+    monkeypatch.setattr(sk, "_GPU_BACKENDS_CACHE", fake)
+
+    first = sk.available_gpu_backends()
+    assert first == fake
+    first["cupy"]["device_name"] = "Mutated"
+    first["extra"] = {"version": "0"}
+    assert sk.available_gpu_backends() == fake
+
+    # refresh=True re-probes the real environment without failing.
+    refreshed = sk.available_gpu_backends(refresh=True)
+    assert isinstance(refreshed, dict)
+
+
+def test_release_gpu_memory_noop_and_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+    import clifford_qc.soa_kernel as sk
+
+    with pytest.raises(ValueError, match="backend must be"):
+        sk.release_gpu_memory("invalid")
+
+    # Safe no-ops on NumPy and when optional modules are absent.
+    sk.release_gpu_memory("numpy")
+    sk.release_gpu_memory("all")
+
+    events: list[str] = []
+
+    class _Pool:
+        def __init__(self, tag: str) -> None:
+            self.tag = tag
+
+        def free_all_blocks(self) -> None:
+            events.append(self.tag)
+
+    fake_cp = types.SimpleNamespace(
+        get_default_memory_pool=lambda: _Pool("cupy_default"),
+        get_default_pinned_memory_pool=lambda: _Pool("cupy_pinned"),
+    )
+    fake_torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(
+            is_available=lambda: True,
+            empty_cache=lambda: events.append("torch_cache"),
+        )
+    )
+    monkeypatch.setitem(sys.modules, "cupy", fake_cp)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    sk.release_gpu_memory("cupy")
+    assert events == ["cupy_default", "cupy_pinned"]
+    events.clear()
+
+    sk.release_gpu_memory("torch")
+    assert events == ["torch_cache"]
+    events.clear()
+
+    sk.release_gpu_memory("all")
+    assert events == ["cupy_default", "cupy_pinned", "torch_cache"]
+

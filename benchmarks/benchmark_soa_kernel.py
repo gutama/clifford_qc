@@ -13,6 +13,7 @@ Usage examples:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import platform
@@ -36,6 +37,7 @@ from clifford_qc.soa_kernel import (
     PauliSoA,
     available_gpu_backends,
     build_soa_bank,
+    release_gpu_memory,
     soa_anticommute_mask,
     soa_commutator,
     soa_mul,
@@ -102,6 +104,14 @@ def _random_soa_and_mv(
             soa = PauliSoA.from_arrays(n, limbs, coeffs)
     mv = soa.to_mv() if need_mv else None
     return soa, mv
+
+
+def _flush_backend(backend: str) -> None:
+    if backend == "numpy":
+        return
+    synchronize_backend(backend)
+    gc.collect()
+    release_gpu_memory(backend)
 
 
 def _time_fn(fn, *, repeats: int, warmup: int, backend: str = "numpy") -> tuple[Any, dict[str, float]]:
@@ -222,6 +232,8 @@ def run_random_suite(
                     entry["speedup_vs_mv_cold"] = row["mv_cold_s"] / stats["median_s"]
                     entry["speedup_vs_mv_warm"] = row["mv_warm_s"] / stats["median_s"]
                 row["timings"][key] = entry
+                del prod
+            _flush_backend(backend)
         if "numpy_sort" in row["timings"]:
             np_best = min(
                 v["median_s"]
@@ -293,6 +305,8 @@ def run_chemistry_suite(
                 "speedup_vs_mv_warm": t_mv_warm / stats["median_s"],
                 "max_abs_diff": max_diff,
             }
+            del prod
+            _flush_backend(backend)
 
         # 2. Spin-adapted bank build + exact determinant evaluation
         n_spatial = model.n // 2
@@ -344,6 +358,8 @@ def run_chemistry_suite(
                 "max_S_diff": s_err,
                 "max_H_diff": h_err,
             }
+            del bk, S_soa, H_soa
+            _flush_backend(backend)
         rows.append(row)
     return rows
 
@@ -415,6 +431,8 @@ def run_commutator_suite(
                 "prefilter_speedup": n_stats["median_s"] / c_stats["median_s"],
                 "out_words": comm.nnz(),
             }
+            del comm, naive
+            _flush_backend(backend)
         rows.append(row)
     return rows
 
@@ -467,6 +485,8 @@ def run_multiword_suite(
             if "mv_cold_s" in row:
                 entry["speedup_vs_mv_cold"] = row["mv_cold_s"] / stats["median_s"]
             row["timings"][backend] = entry
+            del prod
+            _flush_backend(backend)
         rows.append(row)
     return rows
 

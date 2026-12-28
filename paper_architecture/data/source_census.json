@@ -266,7 +266,7 @@
         "modules": 4
       },
       "kernel": {
-        "lines": 4893,
+        "lines": 4957,
         "modules": 16
       },
       "measurement": {
@@ -290,9 +290,9 @@
         "modules": 1
       }
     },
-    "package_lines": 50878,
+    "package_lines": 50942,
     "package_modules": 152,
-    "test_lines": 61231,
+    "test_lines": 61346,
     "test_modules": 273
   }
 }
