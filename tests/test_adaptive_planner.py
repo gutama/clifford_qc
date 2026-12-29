@@ -381,7 +381,7 @@ def test_planner_keeps_calibration_lock_and_accepts_zero_calibration():
     plan = plan_adaptive_endpoint(*args, 100_000, 20_000, fixed_calibration_shots=5_000, **readout)
     assert plan.calibration_shots == 5_000
     assert int(plan.counts.sum()) == 95_000
-    for bad in (-1, 99_999):
+    for bad in (-1, 0, 99_999):
         with pytest.raises(ValueError, match="fixed_calibration_shots"):
             plan_adaptive_endpoint(*args, 100_000, 20_000, fixed_calibration_shots=bad, **readout)
 
@@ -389,3 +389,8 @@ def test_planner_keeps_calibration_lock_and_accepts_zero_calibration():
     assert free.calibration_shots == 0
     assert int(free.counts.sum()) == 1_000
     assert free.split_diagnostics.predicted_calibration_variance == 0.0
+
+    locked_zero = plan_adaptive_endpoint(*args, 1_000, 0, fixed_calibration_shots=0)
+    assert locked_zero.calibration_shots == 0
+    assert int(locked_zero.counts.sum()) == 1_000
+    assert locked_zero.split_diagnostics.predicted_calibration_variance == 0.0

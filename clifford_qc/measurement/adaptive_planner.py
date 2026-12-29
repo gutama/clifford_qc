@@ -441,13 +441,18 @@ def plan_adaptive_endpoint(
         raise ValueError("at least one measurement setting is required")
     if pool_shots < min_calibration_shots + min_shots_per_setting * n_g:
         raise ValueError("pool_shots is too small for calibration floor and setting minimums")
-    if fixed_calibration_shots is not None and not (
-        0 <= fixed_calibration_shots <= pool_shots - min_shots_per_setting * n_g
-    ):
-        raise ValueError("fixed_calibration_shots must be non-negative and leave the setting minimums")
-
     has_readout = readout_jac_by_g is not None and readout_unit_scale is not None and len(readout_unit_scale) > 0
     has_fixed = fixed_jac_by_g is not None and any(j.shape[1] > 0 for j in fixed_jac_by_g)
+    min_locked = 1 if has_readout else 0
+    if fixed_calibration_shots is not None and not (
+        min_locked <= fixed_calibration_shots <= pool_shots - min_shots_per_setting * n_g
+    ):
+        raise ValueError(
+            "fixed_calibration_shots must be positive when readout calibration is active "
+            "and leave the setting minimums"
+            if has_readout
+            else "fixed_calibration_shots must be non-negative and leave the setting minimums"
+        )
     scale_arr = np.asarray(readout_unit_scale, dtype=float) if has_readout else np.zeros(0, dtype=float)
 
     cal_shots_f = float(
