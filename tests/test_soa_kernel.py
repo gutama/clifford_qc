@@ -432,6 +432,8 @@ def test_available_gpu_backends_caches_and_isolates_copies(monkeypatch: pytest.M
     # refresh=True re-probes the real environment without failing.
     refreshed = sk.available_gpu_backends(refresh=True)
     assert isinstance(refreshed, dict)
+    # An empty probe is not cached, so a recovered GPU is found later.
+    assert sk._GPU_BACKENDS_CACHE == (refreshed or None)
 
 
 def test_release_gpu_memory_noop_and_hooks(monkeypatch: pytest.MonkeyPatch) -> None:

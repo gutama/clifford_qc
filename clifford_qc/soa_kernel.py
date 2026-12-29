@@ -1168,8 +1168,9 @@ _GPU_BACKENDS_CACHE: dict[str, dict[str, Any]] | None = None
 def available_gpu_backends(*, refresh: bool = False) -> dict[str, dict[str, Any]]:
     """Probe optional CUDA backends (``cupy`` and ``torch``) without failing.
 
-    Results are cached per process to avoid repeating CUDA device-property
-    queries on every dispatched product; pass ``refresh=True`` to re-probe.
+    Found backends are cached per process to avoid repeating CUDA device-property
+    queries on every dispatched product; an empty result is not cached, so a
+    failed probe is retried. Pass ``refresh=True`` to re-probe.
     """
     global _GPU_BACKENDS_CACHE
     if _GPU_BACKENDS_CACHE is not None and not refresh:
@@ -1200,7 +1201,7 @@ def available_gpu_backends(*, refresh: bool = False) -> dict[str, dict[str, Any]
             }
     except Exception:
         pass
-    _GPU_BACKENDS_CACHE = found
+    _GPU_BACKENDS_CACHE = found or None
     return {k: dict(v) for k, v in found.items()}
 
 
@@ -2000,6 +2001,8 @@ def _resolve_backend(backend: str, total_pairs: int, n: int) -> str:
             return "torch"
         return "numpy"
     gpus = available_gpu_backends()
+    if backend not in gpus:
+        gpus = available_gpu_backends(refresh=True)
     if backend not in gpus:
         raise RuntimeError(f"requested GPU backend {backend!r} is unavailable (available: {sorted(gpus)})")
     return backend

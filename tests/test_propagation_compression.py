@@ -29,6 +29,7 @@ from clifford_qc.propagation import (
     conjugate_rotor_soa,
     pauli_weights_soa,
     propagate_operator,
+    truncate_soa,
 )
 from clifford_qc.soa_kernel import PauliSoA, int_codes_to_array
 
@@ -482,6 +483,45 @@ class TestVariationalCompression(unittest.TestCase):
             self.assertEqual(probe_calls, 3)
         finally:
             prop.available_gpu_backends = orig_probe
+
+    def test_auto_moves_to_gpu_only_when_large_and_survives_oom(self) -> None:
+        from unittest import mock
+
+        import clifford_qc.propagation as prop
+
+        prog = Program(4).rotor("XXII", 0.35).rotor("IZZI", -0.4).rotor("IXXI", 0.3)
+        prog.clifford("H", 0).rotor("ZIII", 0.2)
+        probe = PauliWord.from_label("YIII", 4)
+        ref, ref_rep = propagate_operator(prog, probe)
+        self.assertGreaterEqual(ref_rep.peak_terms, 2)
+
+        def cpu_tail(rev_ops, soa, bindings, policy):  # type: ignore[no-untyped-def]
+            sub = Program(soa.n, reversed(rev_ops))
+            return propagate_operator(sub, soa, policy=policy)
+
+        fake = {"cupy": {"version": "14.0"}}
+        with mock.patch.object(prop, "available_gpu_backends", return_value=fake) as probe_gpu:
+            with mock.patch.object(prop, "_propagate_operator_cupy") as gpu:
+                propagate_operator(prog, probe, backend="auto")
+                gpu.assert_not_called()
+                probe_gpu.assert_not_called()
+            for effect in (cpu_tail, MemoryError("out of device memory")):
+                with mock.patch.object(prop, "auto_gpu_min_terms", return_value=2), \
+                        mock.patch.object(prop, "_propagate_operator_cupy", side_effect=effect) as gpu:
+                    got, rep = propagate_operator(prog, probe, backend="auto")
+                gpu.assert_called_once()
+                np.testing.assert_array_equal(got.codes, ref.codes)
+                np.testing.assert_array_equal(got.coeffs, ref.coeffs)
+                self.assertEqual(rep, ref_rep)
+
+    def test_ranked_truncation_breaks_ties_by_code(self) -> None:
+        # Noise-level differences must not decide which tied terms survive.
+        coeffs = np.array([0.5, 0.5 * (1 + 4e-16), 0.5, 0.5 * (1 + 2e-16), 0.7])
+        soa = PauliSoA(3, np.array([3, 8, 11, 20, 40]), coeffs.astype(complex))
+        kept, _, _ = truncate_soa(soa, TruncationPolicy(max_terms=3))
+        self.assertEqual(kept.codes.tolist(), [3, 8, 40])
+        kept, _, _ = truncate_soa(soa, TruncationPolicy(l2_drop_budget=0.75))
+        self.assertEqual(kept.codes.tolist(), [3, 8, 40])
 
 
 if __name__ == "__main__":

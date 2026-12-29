@@ -250,7 +250,7 @@
         "modules": 11
       },
       "backends": {
-        "lines": 3284,
+        "lines": 3343,
         "modules": 11
       },
       "bridges": {
@@ -266,7 +266,7 @@
         "modules": 4
       },
       "kernel": {
-        "lines": 4957,
+        "lines": 4960,
         "modules": 16
       },
       "measurement": {
@@ -290,9 +290,9 @@
         "modules": 1
       }
     },
-    "package_lines": 51503,
+    "package_lines": 51565,
     "package_modules": 152,
-    "test_lines": 61455,
+    "test_lines": 61497,
     "test_modules": 273
   }
 }

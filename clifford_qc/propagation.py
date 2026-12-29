@@ -51,6 +51,7 @@ from .soa_kernel import (
     lane_mask_for_width,
     multiword_lane_masks,
     popcount_array,
+    release_gpu_memory,
 )
 
 ObservableLike = Union[PauliSoA, PauliSum, MV, PauliWord]
@@ -173,7 +174,9 @@ class TruncationPolicy:
     All active criteria are composed: structural filters (``threshold``,
     ``max_weight``, ``max_grade``) run first, followed by adaptive
     ``l2_drop_budget`` (per-step HS norm drop cap, smallest terms first) and
-    finally ``max_terms`` (top-K cap by ``|c_P|``).
+    finally ``max_terms`` (top-K cap by ``|c_P|``). Both rank magnitudes to 40
+    significant bits and keep the smaller Pauli code on ties. Backends can still
+    differ when rounding error straddles a cutoff or the L2 budget.
     """
 
     threshold: float = 0.0
@@ -476,6 +479,18 @@ def conjugate_rotor_soa(
 # ---------------------------------------------------------------------------
 
 
+def _magnitude_rank_key(xp: Any, mags: Any) -> Any:
+    """Magnitudes rounded to 40 significant bits, for ranking terms only.
+
+    ``xp`` is NumPy or CuPy. Rounding puts terms that differ only by
+    floating-point noise in one tie group. A stable descending sort over
+    ascending codes then prefers the smaller Pauli code on both backends.
+    Noise can still split terms that straddle a rounding boundary.
+    """
+    mantissa, exponent = xp.frexp(mags)
+    return xp.ldexp(xp.rint(mantissa * 2.0**40), exponent)
+
+
 def truncate_soa(
     soa: PauliSoA, policy: TruncationPolicy
 ) -> tuple[PauliSoA, float, float]:
@@ -500,8 +515,8 @@ def truncate_soa(
         dropped_sq = float(np.sum(mags[~keep] ** 2))
         budget_sq = policy.l2_drop_budget * policy.l2_drop_budget
         if dropped_sq < budget_sq:
-            order = np.argsort(mags[surv_idx], kind="quicksort")
-            sorted_idx = surv_idx[order]
+            order_desc = np.argsort(-_magnitude_rank_key(np, mags[surv_idx]), kind="stable")
+            sorted_idx = surv_idx[order_desc[::-1]]
             sorted_sq = mags[sorted_idx] ** 2
             cum_sq = dropped_sq + np.cumsum(sorted_sq)
             n_extra_drop = int(np.searchsorted(cum_sq, budget_sq, side="right"))
@@ -509,7 +524,7 @@ def truncate_soa(
                 surv_idx = np.sort(sorted_idx[n_extra_drop:])
 
     if policy.max_terms is not None and surv_idx.size > policy.max_terms:
-        order_desc = np.argsort(mags[surv_idx], kind="quicksort")[::-1]
+        order_desc = np.argsort(-_magnitude_rank_key(np, mags[surv_idx]), kind="stable")
         sorted_idx = surv_idx[order_desc]
         surv_idx = np.sort(sorted_idx[:policy.max_terms])
 
@@ -573,7 +588,7 @@ def _propagate_step(
 
 _CUPY_PROP_SINGLE_KERNELS: tuple[Any, Any, Any, Any] | None = None
 _CUPY_PROP_MW_KERNELS: tuple[Any, Any, Any, Any] | None = None
-_CUPY_PROP_CLIFFORD_TABLES: dict[str, tuple[Any, Any]] | None = None
+_CUPY_PROP_CLIFFORD_TABLES: dict[int, dict[str, tuple[Any, Any]]] = {}  # by device id
 
 
 def _get_cupy_prop_single_kernels() -> tuple[Any, Any, Any, Any]:
@@ -744,16 +759,16 @@ def _get_cupy_prop_multiword_kernels() -> tuple[Any, Any, Any, Any]:
 
 
 def _get_cupy_clifford_adjoint_tables(cp: Any) -> dict[str, tuple[Any, Any]]:
-    global _CUPY_PROP_CLIFFORD_TABLES
-    if _CUPY_PROP_CLIFFORD_TABLES is not None:
-        return _CUPY_PROP_CLIFFORD_TABLES
+    device_id = int(cp.cuda.get_device_id())
+    if device_id in _CUPY_PROP_CLIFFORD_TABLES:
+        return _CUPY_PROP_CLIFFORD_TABLES[device_id]
     tables: dict[str, tuple[Any, Any]] = {}
     for name, (sign_tab, img_tab) in _CLIFFORD_ADJOINT_TABLES.items():
         tables[name] = (
             cp.asarray(sign_tab.astype(np.float64), dtype=cp.float64),
             cp.asarray(img_tab.astype(np.uint64), dtype=cp.uint64),
         )
-    _CUPY_PROP_CLIFFORD_TABLES = tables
+    _CUPY_PROP_CLIFFORD_TABLES[device_id] = tables
     return tables
 
 
@@ -818,6 +833,13 @@ def _cupy_conjugate_named_clifford(
     return d_codes, d_re, d_im
 
 
+def _cupy_sort_by_code(
+    cp: Any, d_codes: Any, d_re: Any, d_im: Any, multi: bool
+) -> tuple[Any, Any, Any]:
+    order = cp.argsort(d_codes) if not multi else cp.lexsort(d_codes.T)
+    return d_codes[order], d_re[order], d_im[order]
+
+
 def _cupy_truncate(
     cp: Any,
     n: int,
@@ -865,16 +887,18 @@ def _cupy_truncate(
         dropped_sq = float(cp.sum(mags[~keep] ** 2))
         budget_sq = policy.l2_drop_budget * policy.l2_drop_budget
         if dropped_sq < budget_sq:
-            order = cp.argsort(mags[surv_idx])
-            sorted_idx = surv_idx[order]
+            order_desc = cp.argsort(-_magnitude_rank_key(cp, mags[surv_idx]), kind="stable")
+            sorted_idx = surv_idx[order_desc[::-1]]
             cum_sq = dropped_sq + cp.cumsum(mags[sorted_idx] ** 2)
-            n_extra_drop = int(cp.searchsorted(cum_sq, budget_sq, side="right"))
+            # CuPy 13 rejects Python scalars here.
+            budget = cp.asarray(budget_sq, dtype=cp.float64)
+            n_extra_drop = int(cp.searchsorted(cum_sq, budget, side="right"))
             if n_extra_drop > 0:
                 surv_idx = cp.sort(sorted_idx[n_extra_drop:])
 
     if policy.max_terms is not None and int(surv_idx.size) > policy.max_terms:
-        order = cp.argsort(mags[surv_idx])
-        surv_idx = cp.sort(surv_idx[order[-policy.max_terms :]])
+        order_desc = cp.argsort(-_magnitude_rank_key(cp, mags[surv_idx]), kind="stable")
+        surv_idx = cp.sort(surv_idx[order_desc[: policy.max_terms]])
 
     if int(surv_idx.size) == t:
         return d_codes, d_re, d_im, 0.0, 0.0
@@ -898,7 +922,7 @@ def _cupy_truncate(
 
 
 def _propagate_operator_cupy(
-    program: Program,
+    rev_ops: Sequence[NamedClifford | Rotor],
     soa: PauliSoA,
     bindings: Mapping[str, float],
     policy: TruncationPolicy,
@@ -932,8 +956,9 @@ def _propagate_operator_cupy(
     cum_hs_drop = 0.0
     cum_l1_drop = 0.0
     is_sorted = True
+    ranked = policy.max_terms is not None or policy.l2_drop_budget is not None
 
-    for op in reversed(program.ops):
+    for op in rev_ops:
         if isinstance(op, NamedClifford):
             if int(d_codes.shape[0]) > 0:
                 d_codes, d_re, d_im = _cupy_conjugate_named_clifford(
@@ -1042,6 +1067,10 @@ def _propagate_operator_cupy(
                 clifford_steps += 1
             else:
                 non_clifford_steps += 1
+                if ranked and not is_sorted and int(d_codes.shape[0]) > 1:
+                    # Ranked cuts break ties by position, so codes must ascend.
+                    d_codes, d_re, d_im = _cupy_sort_by_code(cp, d_codes, d_re, d_im, multi)
+                    is_sorted = True
                 d_codes, d_re, d_im, d_hs, d_l1 = _cupy_truncate(
                     cp,
                     n,
@@ -1063,10 +1092,7 @@ def _propagate_operator_cupy(
     # Restore canonical ascending Pauli-code order once before D2H transfer.
     t_final = int(d_codes.shape[0])
     if not is_sorted and t_final > 1:
-        order = cp.argsort(d_codes) if not multi else cp.lexsort(d_codes.T)
-        d_codes = d_codes[order]
-        d_re = d_re[order]
-        d_im = d_im[order]
+        d_codes, d_re, d_im = _cupy_sort_by_code(cp, d_codes, d_re, d_im, multi)
 
     if not multi:
         out_codes = cp.asnumpy(d_codes).astype(code_dtype_for_n(n), copy=False)
@@ -1089,7 +1115,7 @@ AUTO_GPU_MIN_TERMS_MULTIWORD = 10_000
 
 
 def auto_gpu_min_terms(n: int) -> int:
-    """Minimum ``max_terms`` cap at which ``propagate_operator(..., backend='auto')`` uses GPU.
+    """Minimum live term count at which ``propagate_operator(..., backend='auto')`` uses GPU.
 
     Calibrated from Tesla T4 sweeps: multiword ``n > 32`` crosses over near
     ``10,000`` terms, while single-word ``n <= 32`` crosses over near
@@ -1110,10 +1136,28 @@ def _resolve_propagation_backend(backend: str, n: int, policy: TruncationPolicy)
         return "cupy" if "cupy" in gpus else "numpy"
     gpus = available_gpu_backends()
     if "cupy" not in gpus:
+        gpus = available_gpu_backends(refresh=True)
+    if "cupy" not in gpus:
         raise RuntimeError(
             f"requested GPU backend 'cupy' is unavailable (available: {sorted(gpus)})"
         )
     return "cupy"
+
+
+def _propagate_cupy_or_none(
+    rev_ops: Sequence[NamedClifford | Rotor],
+    soa: PauliSoA,
+    bindings: Mapping[str, float],
+    policy: TruncationPolicy,
+) -> tuple[PauliSoA, PropagationReport] | None:
+    """Run on the GPU, or return ``None`` if it runs out of memory."""
+    try:
+        return _propagate_operator_cupy(rev_ops, soa, bindings, policy)
+    except MemoryError:  # cupy.cuda.memory.OutOfMemoryError is a subclass
+        pass
+    # Outside the handler, so the traceback no longer holds device arrays.
+    release_gpu_memory("cupy")
+    return None
 
 
 def propagate_operator(
@@ -1128,8 +1172,10 @@ def propagate_operator(
 
     Computes an exact or adaptively truncated approximation to ``U^dag O U``
     where ``U = op_L ... op_1`` is the program unitary. Pass ``backend="cupy"``
-    (or ``backend="auto"``) to keep the evolving operator GPU-resident across
-    all steps when CuPy CUDA is available.
+    to keep the evolving operator GPU-resident across all steps.
+    ``backend="auto"`` starts on NumPy and moves the remaining steps to CuPy, if
+    available, once the operator holds :func:`auto_gpu_min_terms` terms. If the
+    GPU runs out of memory, those steps run on NumPy instead.
     """
     soa = _as_soa(observable)
     if soa.n != program.n:
@@ -1137,9 +1183,10 @@ def propagate_operator(
     bindings = program.parameters.bind(values) if len(program.parameters) else {}
     pol = policy if policy is not None else TruncationPolicy()
 
-    chosen = _resolve_propagation_backend(backend, soa.n, pol)
-    if chosen == "cupy":
-        return _propagate_operator_cupy(program, soa, bindings, pol)
+    rev_ops = tuple(reversed(program.ops))
+    try_gpu = backend == "auto"
+    if not try_gpu and _resolve_propagation_backend(backend, soa.n, pol) == "cupy":
+        return _propagate_operator_cupy(rev_ops, soa, bindings, pol)
 
     cur = soa
     peak_terms = cur.codes.shape[0]
@@ -1148,7 +1195,19 @@ def propagate_operator(
     cum_hs_drop = 0.0
     cum_l1_drop = 0.0
 
-    for op in reversed(program.ops):
+    for i, op in enumerate(rev_ops):
+        if try_gpu and cur.codes.shape[0] >= auto_gpu_min_terms(cur.n):
+            try_gpu = False
+            if _resolve_propagation_backend("auto", cur.n, pol) == "cupy":
+                tail = _propagate_cupy_or_none(rev_ops[i:], cur, bindings, pol)
+                if tail is not None:
+                    cur, rep = tail
+                    peak_terms = max(peak_terms, rep.peak_terms)
+                    clifford_steps += rep.clifford_steps
+                    non_clifford_steps += rep.non_clifford_steps
+                    cum_hs_drop += rep.cum_hs_drop
+                    cum_l1_drop += rep.cum_l1_drop
+                    break
         cur, is_clif, d_hs, d_l1 = _propagate_step(cur, op, bindings, pol)
         if is_clif:
             clifford_steps += 1
