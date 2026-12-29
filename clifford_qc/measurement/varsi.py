@@ -724,30 +724,29 @@ class EmpiricalCovariance:
         self._var_cache: dict[int, float] = {0: 0.0}
         self._cov_cache: dict[tuple[int, int], float] = {}
         self._group_states = list(cache.group_states())
-        # Index which groups measure each code and cache (sign, positions)
-        self._code_groups: dict[int, list[int]] = {}
-        self._group_readouts: list[dict[int, tuple[float, tuple[int, ...]]]] = []
-        for g_idx, gstate in enumerate(self._group_states):
-            rmap: dict[int, tuple[float, tuple[int, ...]]] = {}
-            explicit = gstate.get("readouts") or {}
-            if explicit:
-                for code, (sgn, pos) in explicit.items():
-                    ic = int(code)
-                    rmap[ic] = (float(sgn), tuple(int(p) for p in pos))
-                    self._code_groups.setdefault(ic, []).append(g_idx)
-            else:
-                support = tuple(gstate["support"])
-                for code in gstate.get("word_codes", ()):
-                    ic = int(code)
-                    pos = tuple(
-                        support.index(q)
-                        for q in range(self.n)
-                        if ((ic >> (2 * q)) & 3) != 0
-                    )
-                    rmap[ic] = (1.0, pos)
-                    self._code_groups.setdefault(ic, []).append(g_idx)
-            self._group_readouts.append(rmap)
+        # Readers are found on demand, because a qubit-wise setting reads every word that
+        # matches its basis, not only the words the pilot partition assigned to it.
+        self._bases: list[dict[int, str]] = [dict(gs["basis"]) for gs in self._group_states]
+        self._reader_cache: dict[int, dict[int, tuple[float, tuple[int, ...]]]] = {}
         self.queries = 0
+
+    def _readers(self, code: int) -> dict[int, tuple[float, tuple[int, ...]]]:
+        """``{group index: (sign, bit positions)}`` over every setting that reads ``code``."""
+        cached = self._reader_cache.get(code)
+        if cached is not None:
+            return cached
+        letters = {q: "IXYZ"[(code >> (2 * q)) & 3] for q in range(self.n) if (code >> (2 * q)) & 3}
+        out: dict[int, tuple[float, tuple[int, ...]]] = {}
+        for g_idx, gstate in enumerate(self._group_states):
+            explicit = gstate["readouts"].get(code)
+            if explicit is not None:
+                out[g_idx] = (float(explicit[0]), tuple(int(p) for p in explicit[1]))
+            elif gstate["setting_key"] is None:
+                basis = self._bases[g_idx]
+                if all(basis.get(q) == letter for q, letter in letters.items()):
+                    out[g_idx] = (1.0, tuple(gstate["support"].index(q) for q in letters))
+        self._reader_cache[code] = out
+        return out
 
     @staticmethod
     def _parity_value(bits: str, sgn: float, pos: tuple[int, ...]) -> float:
@@ -758,17 +757,16 @@ class EmpiricalCovariance:
         return -sgn if (ones & 1) else sgn
 
     def _eval_group_word_mean_var(self, code: int) -> tuple[float, float]:
-        groups = self._code_groups.get(code)
-        if not groups:
+        readers = self._readers(code)
+        if not readers:
             return 0.0, 1.0
         total_shots = 0
         weighted_sum = 0.0
-        for g_idx in groups:
+        for g_idx, (sgn, pos) in readers.items():
             gs = self._group_states[g_idx]
             shots = int(gs["shots"])
             if shots <= 0:
                 continue
-            sgn, pos = self._group_readouts[g_idx][code]
             acc = 0.0
             for bits, cnt in gs["hist"].items():
                 acc += self._parity_value(bits, sgn, pos) * cnt
@@ -808,12 +806,12 @@ class EmpiricalCovariance:
         cached = self._cov_cache.get(key)
         if cached is not None:
             return cached
-        ga = self._code_groups.get(code_a)
-        gb = self._code_groups.get(code_b)
+        ga = self._readers(code_a)
+        gb = self._readers(code_b)
         if not ga or not gb:
             self._cov_cache[key] = 0.0
             return 0.0
-        shared = set(ga).intersection(gb)
+        shared = ga.keys() & gb.keys()
         if not shared:
             self._cov_cache[key] = 0.0
             return 0.0
@@ -824,8 +822,8 @@ class EmpiricalCovariance:
             shots = int(gs["shots"])
             if shots < self._min_pair_shots:
                 continue
-            sa, pa = self._group_readouts[g_idx][code_a]
-            sb, pb = self._group_readouts[g_idx][code_b]
+            sa, pa = ga[g_idx]
+            sb, pb = gb[g_idx]
             sum_a = sum_b = sum_ab = 0.0
             for bits, cnt in gs["hist"].items():
                 va = self._parity_value(bits, sa, pa)
@@ -1000,7 +998,7 @@ def _prepare_target_vectors(
     """Return ``(betas [K], coeffs [W, K])`` aligned with ``codes``."""
     w = len(codes)
     if not targets:
-        return np.ones(1, dtype=float), np.ones((w, 1), dtype=float)
+        return np.ones(1, dtype=float), np.zeros((w, 1), dtype=float)
     betas = np.array([b for b, _ in targets], dtype=float)
     mat = np.zeros((w, len(targets)), dtype=float)
     for k, (_, cmap) in enumerate(targets):
@@ -2042,9 +2040,18 @@ def select_grouping_candidate(
     is supplied (for instance, downstream overlapping ICS or sector-constrained split
     variance), candidates are ranked by ``evaluator(cand)``; otherwise they are ranked
     by ``evaluate_grouping_objective`` under ``validation_covariance`` (defaulting to
-    ``planning_covariance``).
+    ``planning_covariance``), including the ``gate_cost_weight`` setting costs.
     """
     val_cov = planning_covariance if validation_covariance is None else validation_covariance
+    setting_cost = _make_group_cost_evaluator(n, block_size, gate_cost_weight, {})
+    codes_t = tuple(int(c) for c in codes)
+
+    def _group_cost(members: Sequence[int]) -> float:
+        grp = SymplecticGroup(n, block_size)
+        for idx in members:
+            grp.add(idx, codes_t[idx])
+        return setting_cost(grp, None)
+
     candidates: dict[str, VarSIResult] = {}
     val_scores: dict[str, float] = {}
     for var_name in variants:
@@ -2071,6 +2078,7 @@ def select_grouping_candidate(
                 targets,
                 val_cov,
                 target_weights=target_weights,
+                group_cost_fn=None if gate_cost_weight == 0.0 else _group_cost,
             )
             val_scores[var_name] = float(val_obj)
     winner_name = min(val_scores, key=lambda k: (val_scores[k], k))

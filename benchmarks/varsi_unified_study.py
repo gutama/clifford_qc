@@ -851,8 +851,9 @@ def _discover_correlated_calibrated_library(
     """Discover a calibrated endpoint group library on a correlated multi-determinant state.
 
     Uses ``select_calibrated_groups`` with exact Woodbury+Schur pricing under correlated
-    block readout, 10% drift, local-decay electron-loss, and gate-cost Jacobians on a
-    held-out dev calibration draw (disjoint from evaluation families).
+    block readout, 10% drift, global-mixture electron-loss, and gate-cost Jacobians on a
+    held-out dev calibration draw (disjoint from evaluation families). The covariances and
+    Jacobians come from the exact state ``psi``, so the library is oracle-planned.
     """
     n = bank.n
     n_pairs = n // 2
@@ -959,7 +960,7 @@ def _discover_correlated_calibrated_library(
         j_dr_list = readout_drift_jacobian(n, p_before, alpha_hat, beta_hat, [ms], [sg])
         j_lo_list = electron_loss_jacobian(
             n, p_before, np.asarray(bank.words, dtype=np.int64), [ids], [ms], [sg], None,
-            basis=sec, populations=pops, separate=True, loss_model="local_decay",
+            basis=sec, populations=pops, separate=True, loss_model="global_mixture",
         )
         u_g = np.hstack([
             j_ro_list[0] * np.sqrt(scale_ro / n_cal_plan)[None, :],
@@ -995,6 +996,10 @@ def run_experiment_3_unified_composition(
     Tested on BeH2 (HF), correlated BeH2 80/20 (M=5), and open-chain Hubbard U=2 -> U=4 (M=7)
     under combined readout noise, correlated assignment blocks, electron loss, and 10% common
     readout drift at strictly matched 16M total shots.
+
+    Every arm is oracle-planned: endpoint covariances and Jacobians, and the pilot and
+    correlated endpoint libraries, use exact state probabilities. Only the subspace direction,
+    the shift, and the readout calibration come from sampled data.
     """
     out: dict[str, Any] = {}
     cases = ("beh2", "beh2_corr_q20", "hubbard4_u2")
@@ -1039,7 +1044,7 @@ def run_experiment_3_unified_composition(
                 n, np.asarray(bank.words, dtype=np.int64), g_list
             )
             p_clean = _state_group_probabilities(psi, n, g_list)
-            # Single-electron loss probabilities (exact local orbital decay, total loss 0.001)
+            # Single-electron loss probabilities (global state-mixture model, total loss 0.001)
             occ_q = pops @ (((sec[:, None] >> (n - 1 - np.arange(n, dtype=np.int64))) & 1).astype(float))
             loss_rate = 0.001 / max(float(occ_q.sum()), 1.0)
             p_lossy = p_clean.copy()
@@ -1210,7 +1215,8 @@ def run_experiment_3_unified_composition(
                     tpad[: len(bank.words)] = target
                     b_rhs = ambient_rhs(lib_end["a_amb"], lib_end["n_sec"], lib_end["n_loss"], tpad, const)
 
-                    # Compute empirical/planned moments for all target + off-list pure-Z readers
+                    # Oracle planning: moments of all target + off-list pure-Z readers come from the
+                    # exact state, not from the sampled pilot histograms
                     p_before = lib_end["p_clean"]
                     p_after = mc.apply(p_before, learned_blocks)
                     inv_tables = inv_score_fn(id_tables)
@@ -1235,7 +1241,7 @@ def run_experiment_3_unified_composition(
                     j_lo_f = electron_loss_jacobian(
                         n, p_before, lib_end["all_words"], lib_end["idx_full"],
                         lib_end["masks_full"], lib_end["signs_full"], None,
-                        basis=sec, populations=pops, separate=True, loss_model="local_decay",
+                        basis=sec, populations=pops, separate=True, loss_model="global_mixture",
                     )
                     j_fix_f = [
                         np.hstack([DEFAULT_DRIFT_PRIOR * jdr, DEFAULT_LOSS_PRIOR * jlo])
@@ -1360,6 +1366,8 @@ def run_experiment_3_unified_composition(
             }
         out[case_name] = dict(
             units=units,
+            planning_inputs="exact_state_oracle",
+            loss_model="global_mixture",
             n_qubits=n,
             n_families=len(families),
             end_cal_replaced_groups=len(set(end_groups_cal) - set(existing_groups)),

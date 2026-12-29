@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pytest
 
 from clifford_qc.measurement import (
     StatevectorCovariance,
@@ -22,6 +23,7 @@ from clifford_qc.measurement import (
     walsh_transform,
 )
 from clifford_qc.multivector import label_to_code
+from clifford_qc.subspace.pencil import hermitian_parameters
 
 
 def _apply_blocks(probs: np.ndarray, blocks: list[tuple[list[int], np.ndarray]], n: int, *, inverse: bool = False) -> np.ndarray:
@@ -311,3 +313,79 @@ def test_decoupled_pilot_and_endpoint_bases_specialize_to_their_targets():
     assert dec.endpoint_repacking is not None
     assert dec.pilot_selection.winner.objective <= dec.pilot_selection.candidates["si"].objective + 1e-12
     assert dec.endpoint_selection.winner.objective <= dec.endpoint_selection.candidates["si"].objective + 1e-12
+
+
+def test_transition_targets_follow_the_declared_hermitian_layout():
+    """Target rows reproduce v_j^H (dH - E0 dS) v_0 for both coordinate orders."""
+    m = 3
+    rng = np.random.default_rng(7)
+
+    def _hermitian(*, real: bool) -> np.ndarray:
+        a = rng.normal(size=(m, m)) + (0.0 if real else 1j * rng.normal(size=(m, m)))
+        return a + a.conj().T
+
+    for layout in ("hermitian", "full_real"):
+        real = layout == "full_real"
+        h_mat, ds, dh = (_hermitian(real=real) for _ in range(3))
+        rows = direction_transition_targets(h_mat, np.eye(m), np.eye(2 * m * m), layout=layout)
+        pack = np.ravel if real else hermitian_parameters
+        got = float(np.sum((rows @ np.concatenate([pack(ds), pack(dh)])) ** 2))
+        evals, vecs = np.linalg.eigh(h_mat)
+        want = sum(
+            abs(vecs[:, j].conj() @ (dh - evals[0] * ds) @ vecs[:, 0]) ** 2 / max(evals[j] - evals[0], 0.05)
+            for j in range(1, m)
+        )
+        assert math.isclose(got, want, rel_tol=1e-10)
+
+    with pytest.raises(ValueError, match="requires real"):
+        direction_transition_targets(_hermitian(real=False), np.eye(m), np.eye(2 * m * m), layout="full_real")
+    with pytest.raises(ValueError, match="rows"):
+        direction_transition_targets(np.eye(m), np.eye(m), np.eye(m * m))
+
+
+def test_local_decay_jacobian_on_words_with_x_and_y():
+    """X/Y sites respond by -mean/2 and sites outside the word do not respond."""
+    n = 4
+    sec = sector_basis(n, alpha=1, beta=1)
+    psi = np.zeros(1 << n)
+    psi[sec] = np.sqrt([0.4, 0.3, 0.2, 0.1])
+    # Setting with X on qubits 0 and 2, Z elsewhere
+    had, eye = np.array([[1, 1], [1, -1]]) / math.sqrt(2), np.eye(2)
+    unitary = np.kron(np.kron(had, eye), np.kron(had, eye))
+    probs = np.abs(unitary @ psi) ** 2
+    x, z = np.array([[0, 1], [1, 0]]), np.diag([1, -1])
+    words = {"XIXI": (0b1010, (x, eye, x, eye)), "XZXI": (0b1110, (x, z, x, eye))}
+    occ = (psi[sec] ** 2) @ ((sec[:, None] >> np.arange(n - 1, -1, -1)) & 1)
+    eps = 1e-6
+    for label, (mask, factors) in words.items():
+        jac = electron_loss_jacobian(
+            n, probs[None], [label_to_code(label)], [np.array([0])], [np.array([mask])], [np.ones(1)], None,
+            basis=sec, populations=psi[sec] ** 2, loss_model="local_decay",
+        )[0][0, :n]
+        op = np.eye(1)
+        for f in factors:
+            op = np.kron(op, f)
+        for q in range(n):
+            kraus = [np.diag([1, math.sqrt(1 - eps)]), np.array([[0, math.sqrt(eps)], [0, 0]])]
+            lifted = [np.kron(np.kron(np.eye(1 << q), k), np.eye(1 << (n - 1 - q))) for k in kraus]
+            decayed = sum(float((k @ psi) @ op @ (k @ psi)) for k in lifted)
+            exact = (decayed - float(psi @ op @ psi)) / eps
+            if label[q] == "Z":  # documented factorization
+                exact = -2.0 * float(psi @ op @ psi) * occ[q]
+            assert math.isclose(jac[q], exact, abs_tol=1e-5)
+
+
+def test_planner_keeps_calibration_lock_and_accepts_zero_calibration():
+    args = ([np.eye(2)], [np.full(2, 2.0)], [0.025], np.eye(2), np.array([1.0, 0.5]))
+    readout = dict(readout_jac_by_g=[np.ones((2, 1))], readout_unit_scale=np.array([1.0]))
+    plan = plan_adaptive_endpoint(*args, 100_000, 20_000, fixed_calibration_shots=5_000, **readout)
+    assert plan.calibration_shots == 5_000
+    assert int(plan.counts.sum()) == 95_000
+    for bad in (-1, 99_999):
+        with pytest.raises(ValueError, match="fixed_calibration_shots"):
+            plan_adaptive_endpoint(*args, 100_000, 20_000, fixed_calibration_shots=bad, **readout)
+
+    free = plan_adaptive_endpoint(*args, 1_000, 0)
+    assert free.calibration_shots == 0
+    assert int(free.counts.sum()) == 1_000
+    assert free.split_diagnostics.predicted_calibration_variance == 0.0

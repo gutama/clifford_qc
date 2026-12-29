@@ -808,6 +808,8 @@
   "experiment_3_unified_composition": {
     "beh2": {
       "units": "mHa",
+      "planning_inputs": "exact_state_oracle",
+      "loss_model": "global_mixture",
       "n_qubits": 8,
       "n_families": 4,
       "end_cal_replaced_groups": 16,
@@ -875,13 +877,15 @@
           }
         }
       },
-      "elapsed_s": 16.03
+      "elapsed_s": 18.55
     },
     "beh2_corr_q20": {
       "units": "mHa",
+      "planning_inputs": "exact_state_oracle",
+      "loss_model": "global_mixture",
       "n_qubits": 8,
       "n_families": 4,
-      "end_cal_replaced_groups": 15,
+      "end_cal_replaced_groups": 14,
       "pilot_decoupled_distinct_groups": 18,
       "mean_sccg_added": {
         "baseline": 0.0,
@@ -898,23 +902,23 @@
             "mean_selection_err": 0.1563
           },
           "cal_groups": {
-            "rmse": 0.6073,
-            "mse_ratio_vs_baseline": 0.3577,
-            "mean_selection_err": 0.021
+            "rmse": 0.636,
+            "mse_ratio_vs_baseline": 0.3923,
+            "mean_selection_err": 0.0373
           },
           "sccg_only": {
-            "rmse": 0.5053,
-            "mse_ratio_vs_baseline": 0.2476,
-            "mean_selection_err": 0.021
+            "rmse": 0.5474,
+            "mse_ratio_vs_baseline": 0.2907,
+            "mean_selection_err": 0.0373
           },
           "unified_shared": {
-            "rmse": 0.4944,
-            "mse_ratio_vs_baseline": 0.2371,
-            "mean_selection_err": 0.021
+            "rmse": 0.546,
+            "mse_ratio_vs_baseline": 0.2892,
+            "mean_selection_err": 0.0373
           },
           "unified_decoupled": {
-            "rmse": 0.5015,
-            "mse_ratio_vs_baseline": 0.2439,
+            "rmse": 0.5122,
+            "mse_ratio_vs_baseline": 0.2545,
             "mean_selection_err": 0.0159
           }
         },
@@ -925,31 +929,33 @@
             "mean_selection_err": 0.3612
           },
           "cal_groups": {
-            "rmse": 0.6304,
-            "mse_ratio_vs_baseline": 0.002,
-            "mean_selection_err": 0.1728
+            "rmse": 0.7264,
+            "mse_ratio_vs_baseline": 0.0027,
+            "mean_selection_err": 0.1949
           },
           "sccg_only": {
-            "rmse": 0.5513,
-            "mse_ratio_vs_baseline": 0.0015,
-            "mean_selection_err": 0.1728
+            "rmse": 0.5916,
+            "mse_ratio_vs_baseline": 0.0018,
+            "mean_selection_err": 0.1949
           },
           "unified_shared": {
-            "rmse": 0.6104,
-            "mse_ratio_vs_baseline": 0.0019,
-            "mean_selection_err": 0.1728
+            "rmse": 0.7037,
+            "mse_ratio_vs_baseline": 0.0025,
+            "mean_selection_err": 0.1949
           },
           "unified_decoupled": {
-            "rmse": 0.5462,
-            "mse_ratio_vs_baseline": 0.0015,
+            "rmse": 0.6582,
+            "mse_ratio_vs_baseline": 0.0022,
             "mean_selection_err": 0.1939
           }
         }
       },
-      "elapsed_s": 15.84
+      "elapsed_s": 17.21
     },
     "hubbard4_u2": {
       "units": "mt",
+      "planning_inputs": "exact_state_oracle",
+      "loss_model": "global_mixture",
       "n_qubits": 8,
       "n_families": 4,
       "end_cal_replaced_groups": 7,
@@ -984,7 +990,7 @@
             "mean_selection_err": 0.148
           },
           "unified_decoupled": {
-            "rmse": 4.9854,
+            "rmse": 4.9852,
             "mse_ratio_vs_baseline": 0.8375,
             "mean_selection_err": 0.2146
           }
@@ -1001,7 +1007,7 @@
             "mean_selection_err": 0.1786
           },
           "sccg_only": {
-            "rmse": 4.8785,
+            "rmse": 4.8786,
             "mse_ratio_vs_baseline": 0.004,
             "mean_selection_err": 0.1786
           },
@@ -1017,8 +1023,8 @@
           }
         }
       },
-      "elapsed_s": 13.58
+      "elapsed_s": 12.94
     }
   },
-  "total_elapsed_s": 387.75
+  "total_elapsed_s": 391.0
 }

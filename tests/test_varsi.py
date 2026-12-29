@@ -7,6 +7,7 @@ import math
 import numpy as np
 import pytest
 
+from clifford_qc.backends import FiniteShotBackend
 from clifford_qc.ir import PauliWord
 from clifford_qc.measurement import (
     DeterminantCovariance,
@@ -24,6 +25,7 @@ from clifford_qc.measurement import (
     compile_block_measurement_plan,
     evaluate_grouping_objective,
     posthoc_repack,
+    qwc_groups,
     ratio_influence_coefficients,
     select_grouping_candidate,
     varsi_partition,
@@ -32,6 +34,7 @@ from clifford_qc.dense_reference import density_from_statevector
 from clifford_qc.measurement.compiled import CompiledMeasurementSampler
 from clifford_qc.models.lattice import hubbard
 from clifford_qc.multivector import label_to_code
+from clifford_qc.states import bell_density
 
 
 def _all_pairwise_block_commute(n: int, codes: list[int], group: tuple[int, ...], k: int) -> bool:
@@ -292,3 +295,36 @@ def test_varsi_respects_noise_gate_and_gate_cost_weight():
     for grp, resource in zip(plan.groups, plan.resources, strict=True):
         if len(grp) > 1:
             assert gate.admits(resource, n)
+
+
+def test_selector_ranks_with_gate_cost_weight():
+    n = 4
+    rng = np.random.default_rng(0)
+    for _ in range(8):
+        codes = list(dict.fromkeys(int(c) for c in rng.integers(1, 4**n, 25)))
+        cov = StatevectorCovariance(rng.normal(size=1 << n) + 1j * rng.normal(size=1 << n), n)
+        target = {c: float(rng.normal()) for c in codes}
+        sel = select_grouping_candidate(n, codes, n, target, cov, gate_cost_weight=1.0)
+        for name, cand in sel.candidates.items():
+            assert math.isclose(sel.validation_objectives[name], cand.objective, rel_tol=1e-9)
+        assert sel.winner.objective <= min(c.objective for c in sel.candidates.values()) + 1e-9
+
+
+@pytest.mark.parametrize("targets", [[], [{}], {}])
+def test_empty_targets_have_zero_objective(targets):
+    codes = [label_to_code("ZI"), label_to_code("IZ"), label_to_code("XX")]
+    res = varsi_partition(2, codes, 2, targets, IdentityCovariance())
+    assert res.objective == 0.0
+    assert sorted(i for grp in res.groups for i in grp) == [0, 1, 2]
+
+
+def test_empirical_covariance_reads_words_the_partition_did_not_assign():
+    words = [PauliWord.from_label("ZI"), PauliWord.from_label("IZ")]
+    cache = GroupedWordCache(2)
+    cache.add_batch(FiniteShotBackend(seed=1).sample_grouped_from_state(bell_density(), qwc_groups(words), 4000))
+    emp = EmpiricalCovariance(cache)
+    zz = label_to_code("ZZ")
+    assert emp.mean(zz) == 1.0
+    assert emp.variance(zz) < 1e-3
+    assert abs(emp.covariance(zz, words[0].code)) < 1e-12
+    assert emp.variance(label_to_code("XX")) == 1.0  # not readable in this basis

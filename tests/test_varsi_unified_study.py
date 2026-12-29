@@ -187,6 +187,8 @@ def test_committed_unified_study_ledger_invariants() -> None:
         assert case_name in exp3
         rec = exp3[case_name]
         assert rec["pilot_decoupled_distinct_groups"] > 0
+        assert rec["planning_inputs"] == "exact_state_oracle"
+        assert rec["loss_model"] == "global_mixture"
         for sc in ("base", "drift_common_10"):
             for arm in ("baseline", "cal_groups", "sccg_only", "unified_shared", "unified_decoupled"):
                 val = rec["scenarios"][sc][arm]["rmse"]

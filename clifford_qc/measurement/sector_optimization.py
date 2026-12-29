@@ -1004,6 +1004,8 @@ def select_calibrated_groups(
     if probe_share <= 0.0 or probe_share >= 1.0:
         raise ValueError("probe_share must lie in (0, 1)")
     active = list(dict.fromkeys(int(i) for i in initial_indices))
+    if len(active) > max_groups:
+        raise ValueError(f"initial_indices has {len(active)} groups, exceeding max_groups={max_groups}")
     spec_cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, Any, float]] = {}
 
     def _get_spec(idx: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, Any, float]:

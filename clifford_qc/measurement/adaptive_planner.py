@@ -259,6 +259,10 @@ def electron_loss_jacobian(
     - ``loss_model="local_decay"``: independent orbital amplitude damping on orbital ``q``
       (``|1>_q -> |0>_q`` with rate ``eps_q``), giving
       ``d<W>/d(eps_q) = -2 * I(Z_q in W) * sum_{x: x_q=1} p(x) W(x)`` for pure-Z words.
+      A word with X or Y letters responds by ``-<W> / 2`` where ``q`` carries X or Y and
+      by ``0`` where ``q`` is outside its support. Where ``q`` carries Z, the exact
+      response needs coherences that ``populations`` does not hold, so it is factorized
+      as ``-2 * <W> * occ_q``.
     - ``loss_model="global_mixture"``: global state-mixture loss
       ``(1 - sum_q eps_q occ_q) rho + sum_q eps_q sum_{x_q=1} p(x) |x^e_q><x^e_q|``
       (matching ``benchmarks/correlated_combined.py``).
@@ -295,6 +299,14 @@ def electron_loss_jacobian(
             end_z = weighted_occ * (1.0 - 2.0 * z_has_q.T) - occ_q[:, None] * full_z_mean[None, :]
         end_word_z[z_ids] = end_z.T
 
+    # Endpoint response of X/Y-containing words, relative to their mean
+    if loss_model == "local_decay":
+        off_factor = np.where(
+            (z_letters == 1) | (z_letters == 2), -0.5, np.where(z_letters == 3, -2.0 * occ_q, 0.0)
+        )
+    else:
+        off_factor = np.broadcast_to(-occ_q, z_letters.shape)
+
     out: list[np.ndarray] = []
     for g, (idx_raw, masks_raw) in enumerate(zip(idx_by_g, masks_by_g, strict=True)):
         idx = np.asarray(idx_raw, dtype=np.int64)
@@ -304,7 +316,7 @@ def electron_loss_jacobian(
             scale_g = scale_g * np.asarray(gain_by_g[g], dtype=float).ravel()
         mean_est = moments[g][masks] * scale_g
         is_diag = diag_mask[idx]
-        end_g = np.where(is_diag[:, None], end_word_z[idx], -mean_est[:, None] * occ_q[None, :])
+        end_g = np.where(is_diag[:, None], end_word_z[idx], mean_est[:, None] * off_factor[idx])
         cal_cols = []
         for q in range(n):
             bit = 1 << (n - 1 - q)
@@ -429,6 +441,10 @@ def plan_adaptive_endpoint(
         raise ValueError("at least one measurement setting is required")
     if pool_shots < min_calibration_shots + min_shots_per_setting * n_g:
         raise ValueError("pool_shots is too small for calibration floor and setting minimums")
+    if fixed_calibration_shots is not None and not (
+        0 <= fixed_calibration_shots <= pool_shots - min_shots_per_setting * n_g
+    ):
+        raise ValueError("fixed_calibration_shots must be non-negative and leave the setting minimums")
 
     has_readout = readout_jac_by_g is not None and readout_unit_scale is not None and len(readout_unit_scale) > 0
     has_fixed = fixed_jac_by_g is not None and any(j.shape[1] > 0 for j in fixed_jac_by_g)
@@ -525,15 +541,14 @@ def plan_adaptive_endpoint(
     else:
         cal_coeff = 0.0
 
-    final_cal = (
-        int(fixed_calibration_shots)
-        if fixed_calibration_shots is not None
-        else int(round(cal_shots_f))
-    )
-    final_cal = max(
-        int(min_calibration_shots),
-        min(final_cal, int(pool_shots) - min_shots_per_setting * n_g),
-    )
+    if fixed_calibration_shots is not None:
+        # Already-spent shots: never clamp a lock to the planning floor.
+        final_cal = int(fixed_calibration_shots)
+    else:
+        final_cal = max(
+            int(min_calibration_shots),
+            min(int(round(cal_shots_f)), int(pool_shots) - min_shots_per_setting * n_g),
+        )
     counts = proportional_integer_counts(shares, pool_shots - final_cal, minimum=min_shots_per_setting)
 
     if refit_at_integer_counts:
@@ -582,7 +597,7 @@ def plan_adaptive_endpoint(
         calibration_shots=final_cal,
         endpoint_shots=int(counts.sum()),
         predicted_shot_variance=float(np.sum((sds * sds) / counts.astype(float))),
-        predicted_calibration_variance=cal_coeff / float(final_cal),
+        predicted_calibration_variance=cal_coeff / max(float(final_cal), 1.0),
         predicted_fixed_penalty=v_fixed,
         lock_regret=split_diag.lock_regret,
     )
@@ -631,51 +646,57 @@ def direction_transition_targets(
     *,
     gap_floor: float = DEFAULT_GAP_FLOOR,
     overlap_tol: float = 1e-10,
+    layout: str = "hermitian",
 ) -> np.ndarray:
     """First-order direction-selection target rows ``L_p`` in Pauli-word coordinates.
 
     For ``S``-orthonormal generalized eigenvectors ``v_0, v_1, ...`` with eigenvalues
     ``E_0 <= E_1 <= ...``, each transition ``j > 0`` contributes real/imaginary rows of
     ``v_j^H (dH - E_0 dS) v_0 / sqrt(max(E_j - E_0, gap_floor))``, mapped to bank-word
-    coordinates through ``entry_to_word`` (shape ``(2 * M^2_coords, n_words)`` where
-    the first half maps ``S`` and the second half maps ``H`` in packed upper-triangle
-    or full Hermitian layout matching ``build_hermitian_features``).
+    coordinates through ``entry_to_word`` (shape ``(2 * M^2, n_words)``, where the
+    first half maps ``S`` and the second half maps ``H``).
+
+    ``layout`` names the coordinate order of each half: ``"hermitian"`` is
+    :func:`clifford_qc.subspace.pencil.hermitian_parameter_layout`, and ``"full_real"``
+    is every entry of a real matrix in row-major order. Both have ``M^2`` coordinates,
+    so the order cannot be inferred from the shape.
     """
-    evals, evecs = _solve_generalized_hermitian(h_mat, s_mat, overlap_tol=overlap_tol)
+    if layout not in ("hermitian", "full_real"):
+        raise ValueError("layout must be 'hermitian' or 'full_real'")
     m = len(h_mat)
+    if entry_to_word.shape[0] != 2 * m * m:
+        raise ValueError(f"entry_to_word must have {2 * m * m} rows, got {entry_to_word.shape[0]}")
+    if layout == "full_real" and (np.any(np.imag(h_mat)) or np.any(np.imag(s_mat))):
+        raise ValueError("layout='full_real' requires real H and S")
+    evals, evecs = _solve_generalized_hermitian(h_mat, s_mat, overlap_tol=overlap_tol)
     n_ret = len(evals)
     if n_ret < 2:
         return np.zeros((0, entry_to_word.shape[1]), dtype=float)
     e0 = float(evals[0])
     v0 = evecs[:, 0]
-    n_coords = entry_to_word.shape[0] // 2
     rows: list[np.ndarray] = []
 
-    def _packed_pair_coords(left: np.ndarray, right: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _pair_coords(left: np.ndarray, right: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Real and imaginary linear coordinates of ``left^H M right`` for Hermitian ``M``."""
         mat = np.outer(left.conj(), right)
-        if n_coords == m * m:
-            re_vec = np.real(mat).ravel()
-            im_vec = np.imag(mat).ravel()
-            return re_vec, im_vec
-        # Packed real symmetric + upper-triangular imaginary layout (length M^2)
-        re_list: list[float] = []
-        im_list: list[float] = []
-        for i in range(m):
-            re_list.append(float(np.real(mat[i, i])))
-            im_list.append(float(np.imag(mat[i, i])))
-            for j in range(i + 1, m):
-                re_list.append(float(np.real(mat[i, j] + mat[j, i])))
-                im_list.append(float(np.imag(mat[i, j] + mat[j, i])))
-        for i in range(m):
-            for j in range(i + 1, m):
-                re_list.append(float(np.real(1j * (mat[i, j] - mat[j, i]))))
-                im_list.append(float(np.imag(1j * (mat[i, j] - mat[j, i]))))
-        return np.array(re_list[:n_coords], dtype=float), np.array(im_list[:n_coords], dtype=float)
+        if layout == "full_real":
+            coords = mat.ravel()
+        else:
+            from ..subspace.pencil import hermitian_parameter_layout
+
+            coords = np.array(
+                [
+                    mat[a, a]
+                    if a == b
+                    else (mat[a, b] + mat[b, a] if part == "real" else 1j * (mat[a, b] - mat[b, a]))
+                    for a, b, part in hermitian_parameter_layout(m)
+                ]
+            )
+        return np.real(coords), np.imag(coords)
 
     for j in range(1, n_ret):
         scale = 1.0 / math.sqrt(max(float(evals[j] - e0), float(gap_floor)))
-        re_c, im_c = _packed_pair_coords(evecs[:, j], v0)
+        re_c, im_c = _pair_coords(evecs[:, j], v0)
         for vec in (re_c, im_c):
             if float(np.max(np.abs(vec))) <= 1e-12:
                 continue

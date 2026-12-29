@@ -328,3 +328,12 @@ def test_offlist_sccg_pricing_safe_screening_and_numpy_fallback(monkeypatch):
     assert res_numpy.added_count == res_scipy.added_count
     assert np.allclose(res_numpy.objective_trace, res_scipy.objective_trace, rtol=1e-9, atol=1e-10)
     assert np.allclose(res_numpy.final_state.w0, res_scipy.final_state.w0, rtol=1e-8, atol=1e-9)
+
+
+def test_select_calibrated_groups_rejects_oversized_initial_set():
+    spec = (np.eye(2), np.full(2, 2.0), np.zeros((2, 0)), np.eye(2), 0.0)
+    with pytest.raises(ValueError, match="max_groups"):
+        select_calibrated_groups(
+            [spec] * 4, [0, 1, 2, 3], lambda item: item, np.array([1.0, 0.5]),
+            total_endpoint_shots=1000.0, max_groups=2,
+        )
