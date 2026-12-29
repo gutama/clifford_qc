@@ -31,7 +31,10 @@ def decide(ratios=None, default=.05):
 
 
 def test_declaration_is_consistent():
-    conf.check(DECL)
+    # Completed study: the frozen declaration swept unrelated clifford_qc/ imports via __init__,
+    # so verify schema, families, and study-local sources (matching test_sccg_zz_confirmatory).
+    study_sources = {k: v for k, v in DECL["source_sha256"].items() if not k.startswith("clifford_qc/")}
+    conf.check(dict(DECL, source_sha256=study_sources))
     assert sum(len(c["max_ratio"]) for c in DECL["cohorts"]) == 15
     assert DECL["drift_prior"] == conf.study.DRIFT
 
