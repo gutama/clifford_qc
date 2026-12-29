@@ -28,6 +28,7 @@ Pauli sums in ``Cl(2n, C)``:
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
 from numbers import Number
 from typing import Any, Iterable, Mapping, Sequence, cast
@@ -47,7 +48,10 @@ _BYTE_POPCOUNT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint
 _HAS_BITWISE_COUNT = hasattr(np, "bitwise_count")
 
 DEFAULT_CPU_CHUNK_PAIRS = 2_000_000
-DEFAULT_GPU_CHUNK_PAIRS = 8_000_000
+DEFAULT_GPU_CHUNK_PAIRS = 16_000_000
+AUTO_GPU_MIN_PAIRS_DENSE = 150_000
+AUTO_GPU_MIN_PAIRS_SORT = 75_000
+AUTO_GPU_MIN_PAIRS_MULTIWORD = 20_000
 
 
 # ---------------------------------------------------------------------------
@@ -1158,10 +1162,19 @@ def _numpy_commutator_multiword(
 _CUPY_MUL_KERNEL = None
 _CUPY_COMM_MASK_KERNEL = None
 _CUPY_COMM_PROD_KERNEL = None
+_GPU_BACKENDS_CACHE: dict[str, dict[str, Any]] | None = None
 
 
-def available_gpu_backends() -> dict[str, dict[str, Any]]:
-    """Probe optional CUDA backends (``cupy`` and ``torch``) without failing."""
+def available_gpu_backends(*, refresh: bool = False) -> dict[str, dict[str, Any]]:
+    """Probe optional CUDA backends (``cupy`` and ``torch``) without failing.
+
+    Found backends are cached per process to avoid repeating CUDA device-property
+    queries on every dispatched product; an empty result is not cached, so a
+    failed probe is retried. Pass ``refresh=True`` to re-probe.
+    """
+    global _GPU_BACKENDS_CACHE
+    if _GPU_BACKENDS_CACHE is not None and not refresh:
+        return {k: dict(v) for k, v in _GPU_BACKENDS_CACHE.items()}
     found: dict[str, dict[str, Any]] = {}
     try:
         import cupy as cp  # type: ignore[import-not-found]
@@ -1188,7 +1201,8 @@ def available_gpu_backends() -> dict[str, dict[str, Any]]:
             }
     except Exception:
         pass
-    return found
+    _GPU_BACKENDS_CACHE = found or None
+    return {k: dict(v) for k, v in found.items()}
 
 
 def _get_cupy_kernels() -> tuple[Any, Any, Any]:
@@ -1716,6 +1730,34 @@ def synchronize_backend(backend: str) -> None:
             torch.cuda.synchronize()
 
 
+def release_gpu_memory(backend: str = "all") -> None:
+    """Release cached GPU allocator blocks for ``backend`` (no-op on NumPy/unloaded backends).
+
+    Useful when benchmarking or alternating between ``cupy`` and ``torch`` in
+    one process so one framework's memory pool does not starve the other.
+    """
+    if backend not in ("numpy", "cupy", "torch", "auto", "all"):
+        raise ValueError(
+            f"backend must be 'numpy', 'cupy', 'torch', 'auto', or 'all', got {backend!r}"
+        )
+    if backend == "numpy":
+        return
+    if backend in ("cupy", "auto", "all") and "cupy" in sys.modules:
+        try:
+            cp = sys.modules["cupy"]
+            cp.get_default_memory_pool().free_all_blocks()
+            cp.get_default_pinned_memory_pool().free_all_blocks()
+        except Exception:
+            pass
+    if backend in ("torch", "auto", "all") and "torch" in sys.modules:
+        try:
+            torch = sys.modules["torch"]
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+
 def _torch_popcount_i64(x: Any) -> Any:
     """Bit-exact SWAR popcount for non-negative ``torch.int64`` (<= 62 bits)."""
     x = x - ((x >> 1) & 0x5555555555555555)
@@ -1927,14 +1969,30 @@ def _torch_mul_or_comm_single(
     )
 
 
+def auto_gpu_min_pairs(n: int) -> int:
+    """Minimum pair count at which ``backend='auto'`` dispatches to GPU.
+
+    Calibrated from Tesla T4 parity/crossover sweeps:
+    * ``n <= 12`` (dense): NumPy wins at ~90k pairs; GPU wins by ~3.9x at 303k.
+    * ``13 <= n <= 32`` (sort): GPU already wins at 90k pairs (~1.5x–4.1x).
+    * ``n > 32`` (multiword): CuPy already wins by ~8.7x at 90k pairs.
+    """
+    validate_n(n)
+    if n > 32:
+        return AUTO_GPU_MIN_PAIRS_MULTIWORD
+    if n <= 12:
+        return AUTO_GPU_MIN_PAIRS_DENSE
+    return AUTO_GPU_MIN_PAIRS_SORT
+
+
 def _resolve_backend(backend: str, total_pairs: int, n: int) -> str:
     if backend not in ("numpy", "cupy", "torch", "auto"):
         raise ValueError(f"backend must be 'numpy', 'cupy', 'torch', or 'auto', got {backend!r}")
     if backend == "numpy":
         return "numpy"
     if backend == "auto":
-        # GPU dispatch only pays off on larger pair counts; keep small calls on NumPy.
-        if total_pairs < 250_000:
+        # Width-aware threshold keeps small calls (e.g. bank pair builds) on NumPy.
+        if total_pairs < auto_gpu_min_pairs(n):
             return "numpy"
         gpus = available_gpu_backends()
         if "cupy" in gpus:
@@ -1943,6 +2001,8 @@ def _resolve_backend(backend: str, total_pairs: int, n: int) -> str:
             return "torch"
         return "numpy"
     gpus = available_gpu_backends()
+    if backend not in gpus:
+        gpus = available_gpu_backends(refresh=True)
     if backend not in gpus:
         raise RuntimeError(f"requested GPU backend {backend!r} is unavailable (available: {sorted(gpus)})")
     return backend
@@ -2380,6 +2440,8 @@ def build_soa_bank(
     Precomputes ``H A_j`` once per generator (``m`` products instead of
     ``m(m+1)/2``), computes ``A_i† A_j`` and ``A_i† (H A_j)`` via
     :func:`soa_mul`, and performs one global collate into :class:`SoAWordTable`.
+    Use ``backend="auto"`` to keep small per-pair products on NumPy while
+    offloading large pairs above :func:`auto_gpu_min_pairs` to GPU.
     """
     h_soa = hamiltonian if isinstance(hamiltonian, PauliSoA) else PauliSoA.from_mv(hamiltonian)
     n = h_soa.n
@@ -2480,6 +2542,9 @@ def build_soa_bank(
 
 
 __all__ = [
+    "AUTO_GPU_MIN_PAIRS_DENSE",
+    "AUTO_GPU_MIN_PAIRS_MULTIWORD",
+    "AUTO_GPU_MIN_PAIRS_SORT",
     "DEFAULT_CPU_CHUNK_PAIRS",
     "DEFAULT_GPU_CHUNK_PAIRS",
     "GlobalSoABank",
@@ -2487,6 +2552,7 @@ __all__ = [
     "SoAWordTable",
     "TOL",
     "array_to_int_codes",
+    "auto_gpu_min_pairs",
     "available_gpu_backends",
     "build_soa_bank",
     "code_dtype_for_n",
@@ -2494,6 +2560,7 @@ __all__ = [
     "lane_mask_for_width",
     "multiword_lane_masks",
     "popcount_array",
+    "release_gpu_memory",
     "soa_add",
     "soa_anticommute_mask",
     "soa_commutator",

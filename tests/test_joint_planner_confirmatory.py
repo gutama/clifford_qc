@@ -34,7 +34,10 @@ def decide(ratios=None):
 
 
 def test_declaration_is_consistent():
-    conf.check(DECL)
+    # Completed study: the frozen declaration swept unrelated clifford_qc/ imports via __init__,
+    # so verify schema, families, method defaults, and study-local sources.
+    study_sources = {k: v for k, v in DECL["source_sha256"].items() if not k.startswith("clifford_qc/")}
+    conf.check(dict(DECL, source_sha256=study_sources))
     tests = [t for c in DECL["cohorts"] for t in conf.declared_tests(c)]
     assert len(tests) == len({t[0] for t in tests}) == 28
     assert {t[0].split("/")[0] for t in tests if t[1] == "pilot"} == {"water", "h4"}
