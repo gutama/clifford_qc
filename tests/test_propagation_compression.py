@@ -374,6 +374,115 @@ class TestVariationalCompression(unittest.TestCase):
         inf_cmp = float(1.0 - abs(np.trace(U_tgt.conj().T @ U_cmp) / (2 ** n)) ** 2)
         self.assertLess(inf_cmp, inf_t2 * 0.25)
 
+    def test_propagate_backend_validation_and_gpu_parity(self) -> None:
+        from clifford_qc.soa_kernel import available_gpu_backends
+
+        prog = Program(4).clifford("H", 0).rotor("XXII", 0.35).rotor("IZZI", -0.4)
+        probe = PauliWord.from_label("ZIII", 4)
+        ref_soa, ref_rep = propagate_operator(prog, probe, backend="numpy")
+
+        with self.assertRaises(ValueError):
+            propagate_operator(prog, probe, backend="invalid")
+
+        auto_soa, auto_rep = propagate_operator(prog, probe, backend="auto")
+        self.assertTrue(auto_soa.to_mv().is_close(ref_soa.to_mv(), 1e-12))
+        self.assertEqual(auto_rep.final_terms, ref_rep.final_terms)
+
+        gpus = available_gpu_backends()
+        if "cupy" not in gpus:
+            with self.assertRaises(RuntimeError):
+                propagate_operator(prog, probe, backend="cupy")
+            return
+
+        # Live CuPy GPU parity: single-word (n=8) and multiword (n=40) across policies
+        for n in (8, 40):
+            p_test = Program(n)
+            p_test.clifford("H", 0)
+            p_test.clifford("CX", 0, 1)
+            p_test.clifford("S", n - 1)
+            rng = np.random.default_rng(100 + n)
+            for q in range(min(n - 1, 6)):
+                lbl = ["I"] * n
+                lbl[q] = "X"
+                lbl[q + 1] = "X"
+                p_test.rotor("".join(lbl), float(rng.uniform(-0.5, 0.5)))
+                lbl_z = ["I"] * n
+                lbl_z[q] = "Z"
+                lbl_z[q + 1] = "Z"
+                p_test.rotor("".join(lbl_z), float(rng.uniform(-0.5, 0.5)))
+            p_test.rotor("Z" + "I" * (n - 1), math.pi / 2)
+            p_test.rotor("I" * (n - 1) + "X", math.pi)
+            p_test.clifford("SWAP", 0, n - 1)
+
+            obs = PauliSum.from_labels({
+                "Z" + "I" * (n - 1): 0.7,
+                "X" + "Z" * (n - 2) + "X": -0.4,
+            })
+            for pol in (
+                TruncationPolicy(),
+                TruncationPolicy(threshold=1e-2),
+                TruncationPolicy(max_weight=4),
+                TruncationPolicy(max_grade=4),
+                TruncationPolicy(max_terms=16),
+                TruncationPolicy(l2_drop_budget=1e-2),
+                TruncationPolicy(tol=1e-3, max_grade=6, max_terms=32),
+            ):
+                cpu_soa, cpu_rep = propagate_operator(p_test, obs, policy=pol, backend="numpy")
+                gpu_soa, gpu_rep = propagate_operator(p_test, obs, policy=pol, backend="cupy")
+                self.assertEqual(gpu_soa.nnz(), cpu_soa.nnz(), f"n={n} pol={pol}")
+                np.testing.assert_array_equal(gpu_soa.codes, cpu_soa.codes)
+                np.testing.assert_allclose(gpu_soa.coeffs, cpu_soa.coeffs, rtol=0, atol=1e-11)
+                self.assertEqual(gpu_rep.final_terms, cpu_rep.final_terms)
+                self.assertEqual(gpu_rep.peak_terms, cpu_rep.peak_terms)
+                self.assertEqual(gpu_rep.clifford_steps, cpu_rep.clifford_steps)
+                self.assertEqual(gpu_rep.non_clifford_steps, cpu_rep.non_clifford_steps)
+                self.assertAlmostEqual(gpu_rep.cum_hs_drop, cpu_rep.cum_hs_drop, places=11)
+                self.assertAlmostEqual(gpu_rep.cum_l1_drop, cpu_rep.cum_l1_drop, places=11)
+
+    def test_auto_gpu_propagation_thresholds(self) -> None:
+        import clifford_qc.propagation as prop
+
+        self.assertEqual(prop.auto_gpu_min_terms(24), 20_000)
+        self.assertEqual(prop.auto_gpu_min_terms(32), 20_000)
+        self.assertEqual(prop.auto_gpu_min_terms(33), 10_000)
+        self.assertEqual(prop.auto_gpu_min_terms(64), 10_000)
+
+        orig_probe = prop.available_gpu_backends
+        probe_calls = 0
+
+        def fake_cupy() -> dict[str, dict[str, object]]:
+            nonlocal probe_calls
+            probe_calls += 1
+            return {"cupy": {"version": "14.0", "devices": 1, "device_name": "Fake"}}
+
+        try:
+            prop.available_gpu_backends = fake_cupy  # type: ignore[assignment]
+            self.assertEqual(
+                prop._resolve_propagation_backend("auto", 24, TruncationPolicy(max_terms=19_999)),
+                "numpy",
+            )
+            self.assertEqual(
+                prop._resolve_propagation_backend("auto", 64, TruncationPolicy(max_terms=9_999)),
+                "numpy",
+            )
+            self.assertEqual(probe_calls, 0)
+
+            self.assertEqual(
+                prop._resolve_propagation_backend("auto", 24, TruncationPolicy(max_terms=20_000)),
+                "cupy",
+            )
+            self.assertEqual(
+                prop._resolve_propagation_backend("auto", 64, TruncationPolicy(max_terms=10_000)),
+                "cupy",
+            )
+            self.assertEqual(
+                prop._resolve_propagation_backend("auto", 64, TruncationPolicy()),
+                "cupy",
+            )
+            self.assertEqual(probe_calls, 3)
+        finally:
+            prop.available_gpu_backends = orig_probe
+
 
 if __name__ == "__main__":
     unittest.main()

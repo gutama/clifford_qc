@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Mapping, Sequence, Union
+from typing import Any, Mapping, Sequence, Union
 
 import numpy as np
 
@@ -38,10 +38,15 @@ from .soa_kernel import (
     PauliSoA,
     _PHASE4_C,
     _canonical_complex,
+    _canonical_complex_from_parts,
+    _cupy_sort_reduce,
+    _cupy_sort_reduce_multiword,
     _multiword_sort_key,
     _sort_reduce_multiword,
     _sort_reduce_single,
     _xor_reduce_last_axis,
+    available_gpu_backends,
+    code_dtype_for_n,
     int_codes_to_array,
     lane_mask_for_width,
     multiword_lane_masks,
@@ -562,23 +567,579 @@ def _propagate_step(
     return result, False, hs, l1
 
 
+# ---------------------------------------------------------------------------
+# Optional GPU-resident CuPy propagation engine (single-word and multiword)
+# ---------------------------------------------------------------------------
+
+_CUPY_PROP_SINGLE_KERNELS: tuple[Any, Any, Any, Any] | None = None
+_CUPY_PROP_MW_KERNELS: tuple[Any, Any, Any, Any] | None = None
+_CUPY_PROP_CLIFFORD_TABLES: dict[str, tuple[Any, Any]] | None = None
+
+
+def _get_cupy_prop_single_kernels() -> tuple[Any, Any, Any, Any]:
+    global _CUPY_PROP_SINGLE_KERNELS
+    if _CUPY_PROP_SINGLE_KERNELS is not None:
+        return _CUPY_PROP_SINGLE_KERNELS
+    import cupy as cp  # type: ignore[import-not-found]
+
+    anti_k = cp.ElementwiseKernel(
+        "uint64 p, uint64 lo, uint64 xq, uint64 zq",
+        "uint8 anti",
+        """
+        unsigned long long zp = (p >> 1) & lo;
+        unsigned long long xp = (p & lo) ^ zp;
+        anti = (unsigned char)(__popcll((zq & xp) ^ (xq & zp)) & 1);
+        """,
+        name="clifford_qc_prop_anti_u64",
+    )
+    branch_k = cp.ElementwiseKernel(
+        "int64 idx, raw uint64 codes, raw float64 re, raw float64 im, "
+        "uint64 q, uint64 lo, uint64 zq, int32 pq, float64 s_val",
+        "uint64 out_c, float64 out_re, float64 out_im",
+        """
+        unsigned long long p = codes[idx];
+        unsigned long long zp = (p >> 1) & lo;
+        unsigned long long xp = (p & lo) ^ zp;
+        int pa = __popcll(xp & zp);
+        unsigned long long c = p ^ q;
+        unsigned long long zc = (c >> 1) & lo;
+        unsigned long long xc = (c & lo) ^ zc;
+        int pc = __popcll(xc & zc);
+        int cross = __popcll(zq & xp);
+        int ep = (pq + pa - pc + (cross << 1) + 1) & 3;
+        double a_re = re[idx];
+        double a_im = im[idx];
+        double b_re = 0.0, b_im = 0.0;
+        if (ep == 0) { b_re = a_re; b_im = a_im; }
+        else if (ep == 1) { b_re = -a_im; b_im = a_re; }
+        else if (ep == 2) { b_re = -a_re; b_im = -a_im; }
+        else { b_re = a_im; b_im = -a_re; }
+        out_c = c;
+        out_re = s_val * b_re;
+        out_im = s_val * b_im;
+        """,
+        name="clifford_qc_prop_branch_u64",
+    )
+    weight_k = cp.ElementwiseKernel(
+        "uint64 p, uint64 lo",
+        "int16 out_w",
+        "out_w = (short)__popcll((p & lo) | ((p >> 1) & lo));",
+        name="clifford_qc_prop_weight_u64",
+    )
+    grade_k = cp.ElementwiseKernel(
+        "uint64 p, int32 n",
+        "int16 out_g",
+        """
+        int grade = 0;
+        unsigned int parity = 0;
+        for (int j = n - 1; j >= 0; --j) {
+            unsigned int letter = (unsigned int)((p >> (2 * j)) & 3ULL);
+            unsigned int adj = letter ^ (parity ? 3u : 0u);
+            grade += (int)((adj & 1u) + ((adj >> 1) & 1u));
+            parity ^= (letter & 1u) ^ ((letter >> 1) & 1u);
+        }
+        out_g = (short)grade;
+        """,
+        name="clifford_qc_prop_grade_u64",
+    )
+    _CUPY_PROP_SINGLE_KERNELS = (anti_k, branch_k, weight_k, grade_k)
+    return _CUPY_PROP_SINGLE_KERNELS
+
+
+def _get_cupy_prop_multiword_kernels() -> tuple[Any, Any, Any, Any]:
+    global _CUPY_PROP_MW_KERNELS
+    if _CUPY_PROP_MW_KERNELS is not None:
+        return _CUPY_PROP_MW_KERNELS
+    import cupy as cp  # type: ignore[import-not-found]
+
+    anti_k = cp.ElementwiseKernel(
+        "raw uint64 codes, raw uint64 xq, raw uint64 zq, raw uint64 masks, int64 w",
+        "uint8 anti",
+        """
+        unsigned long long acc = 0ULL;
+        long long base = i * w;
+        for (long long k = 0; k < w; ++k) {
+            unsigned long long m = masks[k];
+            unsigned long long p = codes[base + k];
+            unsigned long long zp = (p >> 1) & m;
+            unsigned long long xp = (p & m) ^ zp;
+            acc ^= (zq[k] & xp) ^ (xq[k] & zp);
+        }
+        anti = (unsigned char)(__popcll(acc) & 1);
+        """,
+        name="clifford_qc_prop_mw_anti_u64",
+    )
+    branch_k = cp.ElementwiseKernel(
+        "int64 idx, raw uint64 codes, raw float64 re, raw float64 im, "
+        "raw uint64 q_row, raw uint64 zq, raw uint64 masks, int32 pq, float64 s_val, int64 w",
+        "raw uint64 out_c, float64 out_re, float64 out_im",
+        """
+        long long src_base = idx * w;
+        long long dst_base = i * w;
+        int pa = 0;
+        int pc = 0;
+        int cross = 0;
+        for (long long k = 0; k < w; ++k) {
+            unsigned long long m = masks[k];
+            unsigned long long p = codes[src_base + k];
+            unsigned long long zp = (p >> 1) & m;
+            unsigned long long xp = (p & m) ^ zp;
+            pa += __popcll(xp & zp);
+            cross += __popcll(zq[k] & xp);
+            unsigned long long c = p ^ q_row[k];
+            out_c[dst_base + k] = c;
+            unsigned long long zc = (c >> 1) & m;
+            unsigned long long xc = (c & m) ^ zc;
+            pc += __popcll(xc & zc);
+        }
+        int ep = (pq + pa - pc + (cross << 1) + 1) & 3;
+        double a_re = re[idx];
+        double a_im = im[idx];
+        double b_re = 0.0, b_im = 0.0;
+        if (ep == 0) { b_re = a_re; b_im = a_im; }
+        else if (ep == 1) { b_re = -a_im; b_im = a_re; }
+        else if (ep == 2) { b_re = -a_re; b_im = -a_im; }
+        else { b_re = a_im; b_im = -a_re; }
+        out_re = s_val * b_re;
+        out_im = s_val * b_im;
+        """,
+        name="clifford_qc_prop_mw_branch_u64",
+    )
+    weight_k = cp.ElementwiseKernel(
+        "raw uint64 codes, raw uint64 masks, int64 w",
+        "int16 out_w",
+        """
+        long long base = i * w;
+        int wt = 0;
+        for (long long k = 0; k < w; ++k) {
+            unsigned long long m = masks[k];
+            unsigned long long p = codes[base + k];
+            wt += __popcll((p & m) | ((p >> 1) & m));
+        }
+        out_w = (short)wt;
+        """,
+        name="clifford_qc_prop_mw_weight_u64",
+    )
+    grade_k = cp.ElementwiseKernel(
+        "raw uint64 codes, int32 n, int64 w",
+        "int16 out_g",
+        """
+        long long base = i * w;
+        int grade = 0;
+        unsigned int parity = 0;
+        for (int j = n - 1; j >= 0; --j) {
+            long long limb = j >> 5;
+            int off = j & 31;
+            unsigned int letter = (unsigned int)((codes[base + limb] >> (2 * off)) & 3ULL);
+            unsigned int adj = letter ^ (parity ? 3u : 0u);
+            grade += (int)((adj & 1u) + ((adj >> 1) & 1u));
+            parity ^= (letter & 1u) ^ ((letter >> 1) & 1u);
+        }
+        out_g = (short)grade;
+        """,
+        name="clifford_qc_prop_mw_grade_u64",
+    )
+    _CUPY_PROP_MW_KERNELS = (anti_k, branch_k, weight_k, grade_k)
+    return _CUPY_PROP_MW_KERNELS
+
+
+def _get_cupy_clifford_adjoint_tables(cp: Any) -> dict[str, tuple[Any, Any]]:
+    global _CUPY_PROP_CLIFFORD_TABLES
+    if _CUPY_PROP_CLIFFORD_TABLES is not None:
+        return _CUPY_PROP_CLIFFORD_TABLES
+    tables: dict[str, tuple[Any, Any]] = {}
+    for name, (sign_tab, img_tab) in _CLIFFORD_ADJOINT_TABLES.items():
+        tables[name] = (
+            cp.asarray(sign_tab.astype(np.float64), dtype=cp.float64),
+            cp.asarray(img_tab.astype(np.uint64), dtype=cp.uint64),
+        )
+    _CUPY_PROP_CLIFFORD_TABLES = tables
+    return tables
+
+
+def _cupy_conjugate_named_clifford(
+    cp: Any,
+    d_codes: Any,
+    d_re: Any,
+    d_im: Any,
+    gate: NamedClifford,
+    multi: bool,
+) -> tuple[Any, Any, Any]:
+    if int(d_codes.shape[0]) == 0:
+        return d_codes, d_re, d_im
+    sign_tab, img_tab = _get_cupy_clifford_adjoint_tables(cp)[gate.name]
+    mask64 = (1 << 64) - 1
+    if len(gate.qubits) == 1:
+        q = gate.qubits[0]
+        if not multi:
+            shift = np.uint64(2 * q)
+            clear_mask = np.uint64((~(3 << (2 * q))) & mask64)
+            local = ((d_codes >> shift) & np.uint64(3)).astype(cp.int32)
+            signs = sign_tab[local]
+            imgs = img_tab[local]
+            d_codes = (d_codes & clear_mask) | (imgs << shift)
+        else:
+            limb, off = divmod(q, 32)
+            shift = np.uint64(2 * off)
+            clear_mask = np.uint64((~(3 << (2 * off))) & mask64)
+            col = d_codes[:, limb]
+            local = ((col >> shift) & np.uint64(3)).astype(cp.int32)
+            signs = sign_tab[local]
+            imgs = img_tab[local]
+            d_codes[:, limb] = (col & clear_mask) | (imgs << shift)
+    else:
+        a, b = gate.qubits
+        if not multi:
+            sa, sb = np.uint64(2 * a), np.uint64(2 * b)
+            ca = np.uint64((~(3 << (2 * a))) & mask64)
+            cb = np.uint64((~(3 << (2 * b))) & mask64)
+            la = ((d_codes >> sa) & np.uint64(3)).astype(cp.int32)
+            lb = ((d_codes >> sb) & np.uint64(3)).astype(cp.int32)
+            local = la | (lb << 2)
+            signs = sign_tab[local]
+            imgs = img_tab[local]
+            d_codes = (d_codes & ca) | ((imgs & np.uint64(3)) << sa)
+            d_codes = (d_codes & cb) | ((imgs >> np.uint64(2)) << sb)
+        else:
+            la_limb, la_off = divmod(a, 32)
+            lb_limb, lb_off = divmod(b, 32)
+            sa, sb = np.uint64(2 * la_off), np.uint64(2 * lb_off)
+            ca = np.uint64((~(3 << (2 * la_off))) & mask64)
+            cb = np.uint64((~(3 << (2 * lb_off))) & mask64)
+            la = ((d_codes[:, la_limb] >> sa) & np.uint64(3)).astype(cp.int32)
+            lb = ((d_codes[:, lb_limb] >> sb) & np.uint64(3)).astype(cp.int32)
+            local = la | (lb << 2)
+            signs = sign_tab[local]
+            imgs = img_tab[local]
+            d_codes[:, la_limb] = (d_codes[:, la_limb] & ca) | ((imgs & np.uint64(3)) << sa)
+            d_codes[:, lb_limb] = (d_codes[:, lb_limb] & cb) | ((imgs >> np.uint64(2)) << sb)
+    d_re = d_re * signs
+    d_im = d_im * signs
+    return d_codes, d_re, d_im
+
+
+def _cupy_truncate(
+    cp: Any,
+    n: int,
+    d_codes: Any,
+    d_re: Any,
+    d_im: Any,
+    policy: TruncationPolicy,
+    *,
+    multi: bool,
+    lo_u64: np.uint64,
+    d_masks: Any,
+) -> tuple[Any, Any, Any, float, float]:
+    t = int(d_codes.shape[0])
+    if t == 0 or policy.is_exact:
+        return d_codes, d_re, d_im, 0.0, 0.0
+
+    mags = cp.hypot(d_re, d_im)
+    keep = mags > policy.tol
+    if policy.threshold > 0.0:
+        keep &= mags >= policy.threshold
+    if policy.max_weight is not None:
+        if not multi:
+            _, _, weight_k, _ = _get_cupy_prop_single_kernels()
+            weights = weight_k(d_codes, lo_u64)
+        else:
+            _, _, weight_k, _ = _get_cupy_prop_multiword_kernels()
+            c_contig = cp.ascontiguousarray(d_codes)
+            weights = cp.empty(t, dtype=cp.int16)
+            weight_k(c_contig, d_masks, np.int64(c_contig.shape[1]), weights)
+        keep &= weights <= policy.max_weight
+    if policy.max_grade is not None:
+        if not multi:
+            _, _, _, grade_k = _get_cupy_prop_single_kernels()
+            grades = grade_k(d_codes, np.int32(n))
+        else:
+            _, _, _, grade_k = _get_cupy_prop_multiword_kernels()
+            c_contig = cp.ascontiguousarray(d_codes)
+            grades = cp.empty(t, dtype=cp.int16)
+            grade_k(c_contig, np.int32(n), np.int64(c_contig.shape[1]), grades)
+        keep &= grades <= policy.max_grade
+
+    surv_idx = cp.flatnonzero(keep)
+
+    if policy.l2_drop_budget is not None and int(surv_idx.size) > 0:
+        dropped_sq = float(cp.sum(mags[~keep] ** 2))
+        budget_sq = policy.l2_drop_budget * policy.l2_drop_budget
+        if dropped_sq < budget_sq:
+            order = cp.argsort(mags[surv_idx])
+            sorted_idx = surv_idx[order]
+            cum_sq = dropped_sq + cp.cumsum(mags[sorted_idx] ** 2)
+            n_extra_drop = int(cp.searchsorted(cum_sq, budget_sq, side="right"))
+            if n_extra_drop > 0:
+                surv_idx = cp.sort(sorted_idx[n_extra_drop:])
+
+    if policy.max_terms is not None and int(surv_idx.size) > policy.max_terms:
+        order = cp.argsort(mags[surv_idx])
+        surv_idx = cp.sort(surv_idx[order[-policy.max_terms :]])
+
+    if int(surv_idx.size) == t:
+        return d_codes, d_re, d_im, 0.0, 0.0
+
+    keep_final = cp.zeros(t, dtype=cp.bool_)
+    keep_final[surv_idx] = True
+    dropped = mags[~keep_final]
+    if int(dropped.size) == 0:
+        hs_drop = 0.0
+        l1_drop = 0.0
+    else:
+        max_d = float(cp.max(dropped))
+        if max_d == 0.0:
+            hs_drop = 0.0
+        else:
+            scaled = dropped / max_d
+            hs_drop = max_d * math.sqrt(float(cp.sum(scaled * scaled)))
+        l1_drop = float(cp.sum(dropped))
+
+    return d_codes[surv_idx], d_re[surv_idx], d_im[surv_idx], hs_drop, l1_drop
+
+
+def _propagate_operator_cupy(
+    program: Program,
+    soa: PauliSoA,
+    bindings: Mapping[str, float],
+    policy: TruncationPolicy,
+) -> tuple[PauliSoA, PropagationReport]:
+    import cupy as cp  # type: ignore[import-not-found]
+
+    n = soa.n
+    multi = soa.is_multiword
+    if not multi:
+        lo_u64 = np.uint64(lane_mask_for_width(n, np.dtype(np.uint64)))
+        d_masks = None
+        d_codes = cp.asarray(soa.codes.astype(np.uint64, copy=False), dtype=cp.uint64)
+        w = 0
+        single_kernels = _get_cupy_prop_single_kernels()
+        mw_kernels = None
+    else:
+        lo_u64 = np.uint64(0)
+        h_masks = multiword_lane_masks(n)
+        d_masks = cp.asarray(h_masks, dtype=cp.uint64)
+        d_codes = cp.asarray(np.ascontiguousarray(soa.codes, dtype=np.uint64), dtype=cp.uint64)
+        w = int(d_codes.shape[1])
+        single_kernels = None
+        mw_kernels = _get_cupy_prop_multiword_kernels()
+
+    d_re = cp.asarray(np.ascontiguousarray(soa.coeffs.real), dtype=cp.float64)
+    d_im = cp.asarray(np.ascontiguousarray(soa.coeffs.imag), dtype=cp.float64)
+
+    peak_terms = int(d_codes.shape[0])
+    clifford_steps = 0
+    non_clifford_steps = 0
+    cum_hs_drop = 0.0
+    cum_l1_drop = 0.0
+    is_sorted = True
+
+    for op in reversed(program.ops):
+        if isinstance(op, NamedClifford):
+            if int(d_codes.shape[0]) > 0:
+                d_codes, d_re, d_im = _cupy_conjugate_named_clifford(
+                    cp, d_codes, d_re, d_im, op, multi
+                )
+                is_sorted = False
+            clifford_steps += 1
+        else:
+            theta = op.resolved_angle(bindings)
+            is_quarter = _quarter_turns(theta) is not None
+            c, s = _rotor_trig(theta)
+            t_cur = int(d_codes.shape[0])
+            if t_cur > 0 and not (s == 0.0 and c > 0.0):
+                q_code = op.word.code
+                if not multi:
+                    assert single_kernels is not None
+                    anti_k, branch_k, _, _ = single_kernels
+                    q_u64 = np.uint64(q_code)
+                    zq_u64 = np.uint64((q_code >> 1) & int(lo_u64))
+                    xq_u64 = np.uint64((q_code & int(lo_u64)) ^ int(zq_u64))
+                    pq_i32 = np.int32((int(xq_u64) & int(zq_u64)).bit_count())
+                    anti_mask = anti_k(d_codes, lo_u64, xq_u64, zq_u64)
+                    anti_idx = cp.flatnonzero(anti_mask).astype(cp.int64, copy=False)
+                    m_anti = int(anti_idx.size)
+                    if m_anti > 0:
+                        if s == 0.0:
+                            d_re[anti_idx] *= -1.0
+                            d_im[anti_idx] *= -1.0
+                        else:
+                            prod_c, branch_re, branch_im = branch_k(
+                                anti_idx, d_codes, d_re, d_im, q_u64, lo_u64, zq_u64, pq_i32, float(s)
+                            )
+                            if c == 0.0:
+                                d_codes[anti_idx] = prod_c
+                                d_re[anti_idx] = branch_re
+                                d_im[anti_idx] = branch_im
+                                is_sorted = False
+                            else:
+                                d_re[anti_idx] *= c
+                                d_im[anti_idx] *= c
+                                d_codes, d_re, d_im = _cupy_sort_reduce(
+                                    cp,
+                                    cp.concatenate((d_codes, prod_c)),
+                                    cp.concatenate((d_re, branch_re)),
+                                    cp.concatenate((d_im, branch_im)),
+                                    tol=0.0,
+                                )
+                                is_sorted = True
+                else:
+                    assert mw_kernels is not None
+                    anti_k, branch_k, _, _ = mw_kernels
+                    q_row_h = int_codes_to_array(n, [q_code])[0]
+                    zq_h = (q_row_h >> np.uint64(1)) & h_masks
+                    xq_h = (q_row_h & h_masks) ^ zq_h
+                    pq_i32 = np.int32(int(popcount_array(xq_h & zq_h).sum()))
+                    d_q_row = cp.asarray(q_row_h, dtype=cp.uint64)
+                    d_zq = cp.asarray(zq_h, dtype=cp.uint64)
+                    d_xq = cp.asarray(xq_h, dtype=cp.uint64)
+                    c_contig = cp.ascontiguousarray(d_codes)
+                    anti_mask = cp.empty(t_cur, dtype=cp.uint8)
+                    anti_k(c_contig, d_xq, d_zq, d_masks, np.int64(w), anti_mask)
+                    anti_idx = cp.flatnonzero(anti_mask).astype(cp.int64, copy=False)
+                    m_anti = int(anti_idx.size)
+                    if m_anti > 0:
+                        if s == 0.0:
+                            d_re[anti_idx] *= -1.0
+                            d_im[anti_idx] *= -1.0
+                        else:
+                            prod_c = cp.empty((m_anti, w), dtype=cp.uint64)
+                            branch_re = cp.empty(m_anti, dtype=cp.float64)
+                            branch_im = cp.empty(m_anti, dtype=cp.float64)
+                            branch_k(
+                                anti_idx,
+                                c_contig,
+                                d_re,
+                                d_im,
+                                d_q_row,
+                                d_zq,
+                                d_masks,
+                                pq_i32,
+                                float(s),
+                                np.int64(w),
+                                prod_c,
+                                branch_re,
+                                branch_im,
+                            )
+                            if c == 0.0:
+                                d_codes = c_contig
+                                d_codes[anti_idx] = prod_c
+                                d_re[anti_idx] = branch_re
+                                d_im[anti_idx] = branch_im
+                                is_sorted = False
+                            else:
+                                d_re[anti_idx] *= c
+                                d_im[anti_idx] *= c
+                                d_codes, d_re, d_im = _cupy_sort_reduce_multiword(
+                                    cp,
+                                    cp.vstack((c_contig, prod_c)),
+                                    cp.concatenate((d_re, branch_re)),
+                                    cp.concatenate((d_im, branch_im)),
+                                    tol=0.0,
+                                )
+                                is_sorted = True
+
+            if is_quarter:
+                clifford_steps += 1
+            else:
+                non_clifford_steps += 1
+                d_codes, d_re, d_im, d_hs, d_l1 = _cupy_truncate(
+                    cp,
+                    n,
+                    d_codes,
+                    d_re,
+                    d_im,
+                    policy,
+                    multi=multi,
+                    lo_u64=lo_u64,
+                    d_masks=d_masks,
+                )
+                cum_hs_drop += d_hs
+                cum_l1_drop += d_l1
+
+        t_after = int(d_codes.shape[0])
+        if t_after > peak_terms:
+            peak_terms = t_after
+
+    # Restore canonical ascending Pauli-code order once before D2H transfer.
+    t_final = int(d_codes.shape[0])
+    if not is_sorted and t_final > 1:
+        order = cp.argsort(d_codes) if not multi else cp.lexsort(d_codes.T)
+        d_codes = d_codes[order]
+        d_re = d_re[order]
+        d_im = d_im[order]
+
+    if not multi:
+        out_codes = cp.asnumpy(d_codes).astype(code_dtype_for_n(n), copy=False)
+    else:
+        out_codes = np.ascontiguousarray(cp.asnumpy(d_codes), dtype=np.uint64)
+    out_coeffs = _canonical_complex_from_parts(cp.asnumpy(d_re), cp.asnumpy(d_im))
+    out_soa = PauliSoA(n, out_codes, out_coeffs, tol=0.0, is_sorted_unique=True)
+    return out_soa, PropagationReport(
+        final_terms=t_final,
+        peak_terms=peak_terms,
+        clifford_steps=clifford_steps,
+        non_clifford_steps=non_clifford_steps,
+        cum_hs_drop=cum_hs_drop,
+        cum_l1_drop=cum_l1_drop,
+    )
+
+
+AUTO_GPU_MIN_TERMS_SINGLE = 20_000
+AUTO_GPU_MIN_TERMS_MULTIWORD = 10_000
+
+
+def auto_gpu_min_terms(n: int) -> int:
+    """Minimum ``max_terms`` cap at which ``propagate_operator(..., backend='auto')`` uses GPU.
+
+    Calibrated from Tesla T4 sweeps: multiword ``n > 32`` crosses over near
+    ``10,000`` terms, while single-word ``n <= 32`` crosses over near
+    ``20,000`` terms.
+    """
+    return AUTO_GPU_MIN_TERMS_MULTIWORD if n > 32 else AUTO_GPU_MIN_TERMS_SINGLE
+
+
+def _resolve_propagation_backend(backend: str, n: int, policy: TruncationPolicy) -> str:
+    if backend not in ("numpy", "cupy", "auto"):
+        raise ValueError(f"backend must be 'numpy', 'cupy', or 'auto', got {backend!r}")
+    if backend == "numpy":
+        return "numpy"
+    if backend == "auto":
+        if policy.max_terms is not None and policy.max_terms < auto_gpu_min_terms(n):
+            return "numpy"
+        gpus = available_gpu_backends()
+        return "cupy" if "cupy" in gpus else "numpy"
+    gpus = available_gpu_backends()
+    if "cupy" not in gpus:
+        raise RuntimeError(
+            f"requested GPU backend 'cupy' is unavailable (available: {sorted(gpus)})"
+        )
+    return "cupy"
+
+
 def propagate_operator(
     program: Program,
     observable: ObservableLike,
     values: Sequence[float] | Mapping[str, float] | None = None,
     *,
     policy: TruncationPolicy | None = None,
+    backend: str = "numpy",
 ) -> tuple[PauliSoA, PropagationReport]:
     """Propagate ``observable`` backward through ``program`` in the Heisenberg picture.
 
     Computes an exact or adaptively truncated approximation to ``U^dag O U``
-    where ``U = op_L ... op_1`` is the program unitary.
+    where ``U = op_L ... op_1`` is the program unitary. Pass ``backend="cupy"``
+    (or ``backend="auto"``) to keep the evolving operator GPU-resident across
+    all steps when CuPy CUDA is available.
     """
     soa = _as_soa(observable)
     if soa.n != program.n:
         raise ValueError(f"observable has {soa.n} qubits, program has {program.n}")
     bindings = program.parameters.bind(values) if len(program.parameters) else {}
     pol = policy if policy is not None else TruncationPolicy()
+
+    chosen = _resolve_propagation_backend(backend, soa.n, pol)
+    if chosen == "cupy":
+        return _propagate_operator_cupy(program, soa, bindings, pol)
 
     cur = soa
     peak_terms = cur.codes.shape[0]
