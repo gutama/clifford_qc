@@ -141,7 +141,10 @@ class PropagatedCovariance:
             )
             if not math.isfinite(value + report.cum_l1_drop):
                 raise ValueError("nonfinite propagated moment")
-            self._cache[code] = Moment(max(-1.0, min(1.0, value)), report.cum_l1_drop, self._radius)
+            value = max(-1.0, min(1.0, value))
+            # The exact mean lies in [-1, 1], however large the drop bound is.
+            drop = min(report.cum_l1_drop, 1 + abs(value))
+            self._cache[code] = Moment(value, drop, self._radius)
         return self._cache[code]
 
     def mean(self, code: int) -> float:
@@ -186,8 +189,9 @@ class AssignmentBlock:
 class _Channel:
     """Local inverse scores and Fourier expansions, without a 2**n table."""
 
-    def __init__(self, n: int, blocks: Sequence[AssignmentBlock]):
+    def __init__(self, n: int, blocks: Sequence[AssignmentBlock], max_terms: int | None = None):
         self.n = n
+        self.max_terms = max_terms
         sites = [q for b in blocks for q in b.sites]
         if sorted(sites) != list(range(n)):
             raise ValueError("assignment blocks must partition the register")
@@ -210,24 +214,51 @@ class _Channel:
             for b in self.blocks
         )
 
-    def product(self, a: tuple[int, ...], b: tuple[int, ...]) -> dict[int, float]:
-        """Pull back a same-shot product. Only overlapping blocks branch."""
-        terms = {0: 1.0}
+    def product(self, a: tuple[int, ...], b: tuple[int, ...]) -> tuple[dict[int, float], float]:
+        """Pull back a same-shot product. Only overlapping blocks branch.
+
+        Each overlapping block can multiply the number of terms. Keep the
+        ``max_terms`` largest and return a bound on the sum of the others,
+        which holds because every parity mean lies in [-1, 1].
+        """
+        terms, dropped = {0: 1.0}, 0.0
         for i, (x, y) in enumerate(zip(a, b)):
             if not x or not y:
                 if x or y:
                     terms = {key | self.codes[i][x ^ y]: v for key, v in terms.items()}
                 continue
             mat = self.blocks[i].matrix
-            local = walsh_transform((self.scores[i][x] * self.scores[i][y]) @ mat) / len(mat)
+            square = self.scores[i][x] * self.scores[i][y]
+            local = walsh_transform(square @ mat) / len(mat)
+            # Coefficients that cancel exactly can survive as rounding noise.
+            noise = 4 * np.finfo(float).eps * len(mat) * np.max(np.abs(square))
+            local = np.where(np.abs(local) > noise, local, 0.0)
             terms = {
                 key | self.codes[i][j]: v * c
                 for j, c in enumerate(local)
                 if c
                 for key, v in terms.items()
             }
-        return terms
+            dropped *= float(np.abs(local).sum())
+            if self.max_terms is not None and len(terms) > self.max_terms:
+                ranked = sorted(terms.items(), key=lambda item: (-abs(item[1]), item[0]))
+                terms = dict(ranked[: self.max_terms])
+                dropped += math.fsum(abs(v) for _, v in ranked[self.max_terms :])
+        return terms, dropped
 
+    def calibration_floor(self) -> int:
+        """Shots per column for which a singular fit has probability at most 1%.
+
+        A fit A + E is invertible when the Frobenius norm of A^-1 E is below
+        one. Markov's inequality on its square, summed over blocks, gives
+        the shot count.
+        """
+        spread = 0.0
+        for block in self.blocks:
+            inverse = np.linalg.inv(block.matrix)
+            centered = (inverse**2) @ block.matrix - (inverse @ block.matrix) ** 2
+            spread += float(centered.sum())
+        return max(1, math.ceil(100 * spread))
 
 def _readers(setting: CompiledSetting, target: Mapping[int, float], channel: _Channel):
     for code in setting.assigned_word_codes:
@@ -297,8 +328,9 @@ def _forecast(
         m = prior.moment(word.code)
         return Moment(phase.real * m.value, m.propagation, m.sampling)
 
-    def evaluate(terms: Mapping[int, float], noisy: bool = False) -> Moment:
-        value = drop = sampling = 0.0
+    def evaluate(terms: Mapping[int, float], noisy: bool = False) -> tuple[Moment, float]:
+        """Moment and its combined radius, clipping each parity to [-1, 1]."""
+        value = drop = sampling = radius = 0.0
         for z, coeff in terms.items():
             if noisy and z:
                 coeff *= survival
@@ -306,12 +338,14 @@ def _forecast(
             value += coeff * m.value
             drop += abs(coeff) * m.propagation
             sampling += abs(coeff) * m.sampling
-        return Moment(value, drop, sampling)
+            radius += abs(coeff) * min(m.propagation + m.sampling, 1 + abs(m.value))
+        return Moment(value, drop, sampling), radius
 
     readers = list(_readers(setting, target, channel))
     first: dict[int, float] = defaultdict(float)
     ideal: dict[int, float] = defaultdict(float)
     second: dict[int, float] = defaultdict(float)
+    dropped = 0.0
     grads = [np.zeros_like(b.matrix) for b in channel.blocks]
     zs = [sum(row[x] for row, x in zip(channel.codes, masks)) for _, masks in readers]
     for j, (weight, masks) in enumerate(readers):
@@ -325,7 +359,9 @@ def _forecast(
             other, masks_k = readers[k]
             coeff = weight * other * (1 if j == k else 2)
             ideal[z ^ zs[k]] += coeff
-            for key, c in channel.product(masks, masks_k).items():
+            product, rest_bound = channel.product(masks, masks_k)
+            dropped += abs(coeff) * rest_bound / survival**2
+            for key, c in product.items():
                 second[key] += coeff * c / survival**2
 
         # d A^-1 = -A^-1 (dA) A^-1. Resolve the joint expectation
@@ -345,11 +381,13 @@ def _forecast(
         mat = block.matrix
         centered = grad - (mat * grad).sum(axis=0)
         slopes.append((centered * np.sqrt(len(mat) * mat)).ravel())
-    mean, raw, noisy = evaluate(first), evaluate(ideal), evaluate(second, noisy=True)
+    (mean, mean_radius), (raw, _) = evaluate(first), evaluate(ideal)
+    noisy, noisy_radius = evaluate(second, noisy=True)
+    noisy = replace(noisy, propagation=noisy.propagation + dropped)
     state = max(0.0, raw.value - mean.value**2)
     device = max(0.0, noisy.value - raw.value)
-    lower = max(0.0, abs(mean.value) - mean.propagation - mean.sampling)
-    upper = noisy.value + noisy.propagation + noisy.sampling - lower**2
+    lower = max(0.0, abs(mean.value) - mean_radius)
+    upper = noisy.value + noisy_radius + dropped - lower**2
     return SettingForecast(
         mean,
         noisy,
@@ -387,10 +425,11 @@ def plan_propagated_measurement(
     budget: int,
     *,
     survival: Sequence[float] | None = None,
-    min_calibration: int = 0,
+    min_calibration: int | None = None,
     minimum: int = 2,
     protect: bool = True,
     drift_modes: Sequence[Sequence[np.ndarray]] = (),
+    max_products: int = 1024,
 ) -> PropagatedPlan:
     """Allocate a fresh budget using prior channel matrices and a fixed partition.
 
@@ -402,9 +441,15 @@ def plan_propagated_measurement(
     block for a shared, independent, unit-variance nuisance coordinate.
     Its first-order risk affects comparisons of candidate designs and
     does not vanish as either shot count increases.
+    By default a noisy channel gets enough calibration shots for a singular
+    fit to have probability at most 1% at the prior matrices. An explicit
+    min_calibration replaces that floor, and 0 leaves one shot per column.
+    max_products caps the parities expanded for each same-shot product. The
+    remainder enters the second moment's propagation radius.
     """
     budget, minimum = _positive_int(budget, "budget"), _positive_int(minimum, "minimum")
-    if isinstance(min_calibration, bool) or min_calibration != 0:
+    max_products = _positive_int(max_products, "max_products")
+    if min_calibration is not None and (isinstance(min_calibration, bool) or min_calibration != 0):
         min_calibration = _positive_int(min_calibration, "min_calibration")
     if not settings or any(s.n != prior.n or not s.assigned_word_codes for s in settings):
         raise ValueError("expected nonempty settings matching the preparation")
@@ -417,9 +462,11 @@ def plan_propagated_measurement(
     keep = [1.0] * len(settings) if survival is None else list(survival)
     if len(keep) != len(settings) or any(not 0 < p <= 1 for p in keep):
         raise ValueError("one survival in (0, 1] required per setting")
-    channel = _Channel(prior.n, blocks)
+    channel = _Channel(prior.n, blocks, max_products)
     period = channel.period
     active = any(not np.array_equal(b.matrix, np.eye(len(b.matrix))) for b in blocks)
+    if min_calibration is None:
+        min_calibration = channel.calibration_floor() * period if active else 0
     floor = max(int(active), math.ceil(min_calibration / period)) * period
     limit = (budget - minimum * len(settings)) // period * period
     if floor > limit:

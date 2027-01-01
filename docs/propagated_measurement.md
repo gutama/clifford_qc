@@ -40,7 +40,9 @@ evaluate `calibrated_scores(setting, target, fitted_blocks, strings, survival=p)
 on the observed strings in qubit order, qubit zero leftmost. Take the mean
 per setting, sum and restore the identity offset once. For a histogram,
 weight each unique string by its count. A singular fit raises an error.
-Choose calibration floors that support inversion and record any failed fits.
+By default a noisy channel gets enough calibration shots that a singular fit
+has probability at most 1% if the prior matrices are right. An explicit
+`min_calibration` replaces that floor. Record any failed fits.
 
 ## Error accounting
 
@@ -59,12 +61,16 @@ Var(S) = Var(F) + E[S²] − E[F²]. Both terms are nonnegative in the exact
 model. Approximate moments can be inconsistent, so the planner clips the two
 variance estimates separately at zero. It pulls same-shot products back
 through local assignment matrices before propagation. Only blocks touched by
-both readers branch. Large overlapping blocks can still cause exponential
-growth, and the number of pairs in a setting grows quadratically.
+both readers branch, but each one can multiply the number of parities, so a
+weight-w word can need 2^w of them. `max_products` (default 1,024) keeps the
+largest terms of each product and adds the absolute sum of the rest to the
+second moment's propagation radius. The number of pairs in a setting still
+grows quadratically.
 
 For the first and second corrected moments m and s, keep separate radii for
 truncation and input sampling. Add their absolute radii within each moment to
-obtain r and t. With protection enabled, the planning variance is the larger
+obtain r and t. Each parity's combined radius is first capped at 1 + |value|,
+because its exact mean lies in [−1, 1]. With protection enabled, the planning variance is the larger
 of the clipped estimate and
 
 ```text
@@ -110,27 +116,38 @@ are rounded and depend on the random generator and numerical stack.
 
 | Plan | Settings | Calibration | Integrated RMSE | Integrated with drift | Sampled RMSE | Sampled with drift |
 |---|---:|---:|---:|---:|---:|---:|
-| Uniform | 5 | 8,176 | .030124 | .039042 | .030212 | .040328 |
-| Absolute coefficient weights | 5 | 8,176 | .024896 | .035238 | .025918 | .035493 |
-| Exact propagation, fixed grouping | 5 | 7,652 | .024814 | .035371 | .024482 | .035291 |
-| Eight terms, protection off | 5 | 9,308 | .025008 | .035717 | .024534 | .034819 |
-| Eight terms, protected | 5 | 8,176 | .024928 | .035257 | .024654 | .035333 |
-| Eight terms, rejected grouping | 2 | 7,672 | .024237 | .033725 | .025162 | .034268 |
+| Uniform, selected grouping | 2 | 8,076 | .024157 | .033877 | .024174 | .034628 |
+| Absolute coefficient weights, selected grouping | 2 | 8,076 | .024157 | .033877 | .024174 | .034628 |
+| Exact propagation, selected grouping | 2 | 8,464 | .023803 | .033793 | .024400 | .033887 |
+| Eight terms, protection off | 2 | 11,264 | .025570 | .035317 | .023864 | .035568 |
+| Eight terms, protected | 2 | 8,076 | .024269 | .033955 | .024751 | .034267 |
+| Eight terms, rejected grouping | 5 | 8,176 | .024928 | .035257 | .025630 | .034493 |
 | Refined, uniform counts | 2 | 8,464 | .023855 | .033828 | .024399 | .034256 |
 | Refined, optimized counts | 2 | 8,464 | .023803 | .033793 | .024400 | .033887 |
 
-The eight-term model preferred the five-setting qubit-wise partition over
-the two-setting commuting partition. The rejected partition performed better
-on integrated error. After seeing this failure we added a refinement check
-using caps 8, 16 and 32 with per-word tolerance 0.05. It took 72 extra
-propagations and reached 24 retained terms at peak. The selected group means
-then had zero reported truncation error. The refined plan chose two settings
-and allocated 16,624 and 14,912 endpoint shots. It forecast nominal shot and
-calibration variances of .0004363 and .0001307. Replay gave .0004372 and
-.0001294. The drift stress introduced a mean shift of about +.0241.
+The eight-term model preferred the two-setting commuting partition over the
+five-setting qubit-wise partition, by 0.0014761 to 0.0014983 in the planning
+objective. The rejected partition also had the larger integrated error. The
+two settings have equal coefficient weights, so the uniform and coefficient
+arms coincide.
 
-This exploratory result supports checking **group selection** under tighter
-propagation. The gain from adjusting counts within the two-setting design
-was only 0.22% in nominal integrated RMSE. The original rejected design
-slightly beat the refined design under drift. One small simulation establishes
-neither a general measurement saving nor a computational speedup.
+An earlier version added the radii without the cap at 1 + |value|. One
+two-setting group then had a protected variance above the largest possible
+squared score, and the planner chose five settings. The refinement check was
+added after seeing that result, and the cap was added later in review.
+Neither was fixed before seeing this problem.
+
+Refinement used caps 8, 16 and 32 with per-word tolerance 0.05. It took 60
+extra propagations and reached 24 retained terms at peak. The selected group
+means then had zero reported truncation error. The refined plan kept two
+settings and allocated 16,624 and 14,912 endpoint shots, the same schedule as
+exact propagation. It forecast nominal shot and calibration variances of
+.0004363 and .0001307. Replay gave .0004372 and .0001294. The drift stress
+introduced a mean shift of about +.0241.
+
+Differences between arms are small. Relative to the rejected grouping, the
+protected eight-term plan lowered nominal integrated RMSE by 2.6% and the
+refined plan by 4.5%. Uniform counts on the selected grouping (.024157)
+slightly beat the protected eight-term counts (.024269). Adjusting counts
+within the refined design gained only 0.22%. One small exploratory simulation
+establishes neither a general measurement saving nor a computational speedup.

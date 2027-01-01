@@ -252,3 +252,69 @@ def test_replay_keeps_calibration_and_endpoint_costs_and_variances_separate():
     diagnostics = report["diagnostics"]
     assert diagnostics["refined_retries"] > 0
     assert diagnostics["refined_peak_terms"] <= 32
+
+
+def readout(n, zero, one):
+    return [AssignmentBlock((q,), np.array([[1 - zero, one], [zero, 1 - one]])) for q in range(n)]
+
+
+def test_protection_respects_the_range_of_each_parity():
+    from benchmarks.propagated_measurement import channel, portfolio, problem
+
+    program, target = problem()
+    prior = PropagatedCovariance(program, [0, 1] * 5, policy=TruncationPolicy(max_terms=3))
+    for plan, settings, keep in portfolio(prior, target, ()):
+        for f, s, p in zip(plan.forecasts, settings, keep):
+            # Intervals clipped to [-1, 1] leave at most the coefficient 1-norm.
+            total = sum(abs(target[c]) for c in s.assigned_word_codes)
+            worst = np.prod([np.abs(np.linalg.inv(b.matrix)).sum(axis=0).max() for b in channel()])
+            assert f.mean.propagation <= 2 * total + 1e-12
+            assert f.protected_variance <= (total * worst / p) ** 2 * 1.5
+    word = prior.moment(sorted(target)[-1])
+    assert word.propagation <= 1 + abs(word.value)
+
+
+def test_wide_word_expansion_is_capped_and_bounded():
+    n = 9
+    u = Program(n)
+    for q in range(n):
+        u.rotor("I" * q + "Y" + "I" * (n - q - 1), 0.3)
+    settings = compile_words(["Z" * n])
+    target = {settings[0].assigned_word_codes[0]: 1.0}
+
+    def run(blocks, cap):
+        prior = PropagatedCovariance(u)
+        plan = plan_propagated_measurement(prior, settings, target, blocks, 10000, max_products=cap)
+        return plan.forecasts[0], prior.propagated_words
+
+    full, words = run(readout(n, 0.01, 0.03), 2**n)
+    short, fewer = run(readout(n, 0.01, 0.03), 40)
+    assert words == 2**n - 1 and fewer < 60
+    assert full.second.propagation == 0.0 < short.second.propagation
+    assert abs(full.second.value - short.second.value) <= short.second.propagation
+    assert short.protected_variance >= full.state_variance + full.measurement_variance
+    # Equal flip rates cancel every nonidentity term, up to rounding noise.
+    for rate in (0.013, 0.02, 0.07):
+        assert run(readout(n, rate, rate), 2**n)[1] <= n + 1
+    with pytest.raises(ValueError):
+        run(readout(n, 0.01, 0.03), 0)
+
+
+def test_default_calibration_floor_supports_inversion():
+    u = Program(1).clifford("H", 0).clifford("S", 0)
+    settings, blocks = compile_words(["X", "Z"]), readout(1, 0.03, 0.09)
+
+    def run(**kwargs):
+        return plan_propagated_measurement(
+            PropagatedCovariance(u), settings, {1: 1.0, 3: -1.0}, blocks, 40000, **kwargs
+        )
+
+    # The shared sensitivity cancels, so only the floor asks for calibration.
+    assert run(min_calibration=0).calibration_shots == 2
+    shots = run().calibration_shots // 2
+    rng = np.random.default_rng(5)
+    failed = 0
+    for _ in range(2000):
+        fit = np.array([rng.multinomial(shots, col) / shots for col in blocks[0].matrix.T]).T
+        failed += abs(np.linalg.det(fit)) < 1e-8
+    assert failed <= 20
