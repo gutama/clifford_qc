@@ -12,7 +12,7 @@ from benchmarks import mixed_channel as mc  # noqa: E402
 from benchmarks import rank_coupling_study as rc  # noqa: E402
 from benchmarks import summarize_rank_coupling as summary  # noqa: E402
 
-RECORD = Path(__file__).resolve().parents[1] / "benchmarks" / "rank_coupling_study.json"
+RECORD = Path(__file__).resolve().parents[1] / "benchmarks" / "rank_coupling_study.json.gz"
 
 
 @pytest.fixture(scope="module")
@@ -118,8 +118,13 @@ def test_every_arm_reports_and_reruns_are_identical(design: rc.Design, monkeypat
 
 
 @pytest.mark.skipif(not RECORD.exists(), reason="record not built")
-def test_committed_record_reproduces_its_summary() -> None:
-    record = json.loads(RECORD.read_text())
+def test_committed_record_reproduces_its_summary_and_first_family(design: rc.Design) -> None:
+    record = summary.load(RECORD)
     assert record["schema"] == rc.SCHEMA
     for cell in record["cells"].values():
         assert cell["summary"] == json.loads(json.dumps(summary.summarize(cell["rows"])))
+    row = record["cells"]["beh2_q20@16M"]["rows"][0]
+    again = rc.run_cell(design, 16_000_000, row["family"])
+    for label, arms in row["scenarios"].items():
+        for arm, old in arms.items():
+            assert again["scenarios"][label][arm]["error"] == pytest.approx(old["error"], rel=1e-4, abs=1e-5)

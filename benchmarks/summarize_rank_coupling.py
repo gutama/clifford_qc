@@ -1,10 +1,11 @@
 """Merge rank_coupling_study.py cells into one record and compute the declared contrasts.
 
-python -m benchmarks.summarize_rank_coupling PART.json ... --output benchmarks/rank_coupling_study.json
+python -m benchmarks.summarize_rank_coupling PART.json ... --output benchmarks/rank_coupling_study.json.gz
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,17 @@ DESCRIPTIVE = {
     "fresh_rank": ("fresh/coupling", "fresh/full", "risk"),
     "shared_validation": ("targeted/coupling", "plugin/coupling", "square"),
 }
+
+
+def load(path: Path) -> dict[str, Any]:
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
+def compact(x: Any) -> Any:
+    """Six significant digits for family rows; the selection trace stays in the raw parts."""
+    if isinstance(x, dict):
+        return {k: compact(v) for k, v in x.items() if k != "log"}
+    return float(f"{x:.6g}") if isinstance(x, float) else x
 
 
 def value(arm: dict[str, Any], what: str) -> float:
@@ -102,11 +114,12 @@ def main() -> None:
     for cell in cells.values():
         fams = [r["family"] for r in cell["rows"]]
         assert len(set(fams)) == len(fams)
-        cell["rows"].sort(key=lambda r: r["family"])
+        cell["rows"] = sorted((compact(r) for r in cell["rows"]), key=lambda r: r["family"])
         cell["families"] = [min(fams), max(fams) + 1]
         cell["summary"] = summarize(cell["rows"])
     out = dict(schema=SCHEMA, evidence_role="exploratory_simulation", cells=dict(sorted(cells.items())))
-    args.output.write_text(json.dumps(out, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n")
+    text = json.dumps(out, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+    args.output.write_bytes(gzip.compress(text.encode(), mtime=0))
     for name, cell in out["cells"].items():
         print(f"== {name} families {cell['families']}")
         for kind in ("declared", "descriptive"):
