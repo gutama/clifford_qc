@@ -1,21 +1,21 @@
 {
   "figures": {
     "architecture_flow.pdf": {
-      "asset_git_blob_sha": "dec963708f5c53885b084b2ab2a8988bf7ccb426",
+      "asset_git_blob_sha": "66437ef739714e7436c73f528d69cf021320be27",
       "sources": {}
     },
     "cost_bracket.pdf": {
-      "asset_git_blob_sha": "1ddd5e1ae623eef81938f3abbe493e884bfbc1d3",
+      "asset_git_blob_sha": "087f695b7b76b6ae23f102bf374d7cfcad4abab5",
       "sources": {
         "benchmarks/reference_results/protocol_cost.json": "a1b5bea91d5924ae6c6878baf83e9d8b6b10ad107f4c3a2ab1644ddee1adff59"
       }
     },
     "evidence_path.pdf": {
-      "asset_git_blob_sha": "790b5b455bd251203f13996f290ca99a5da11cb3",
+      "asset_git_blob_sha": "d0a175133dad573c23bd3f3792124d9534164ca1",
       "sources": {}
     },
     "hierarchy_tradeoff.pdf": {
-      "asset_git_blob_sha": "8bcf39752cca9c8416bc0affe23073be2306dbbb",
+      "asset_git_blob_sha": "77c2a836c7c502b258f4b7774b5b5ceef25460bc",
       "sources": {
         "benchmarks/reference_results/clifford_hierarchy_beh2_v2.json": "18d64f3e2e1bf3a22edadf58418a3103db734459735f7ecc9e6217f9c596bd4d",
         "benchmarks/reference_results/clifford_hierarchy_h4_v2.json": "adc81de5120986377f18735d3166f73348b67e2271c9d715d054568d391ce4bb"
@@ -23,7 +23,7 @@
     },
     "layer_stack.pdf": {
       "architecture_sources_sha256": "5171be2b50c28ce27f46e0048a528ffe0ca775ed16e5a6b580b277b6bca3e96c",
-      "asset_git_blob_sha": "77b426198c12df81776763bae5567cd51bb5f638",
+      "asset_git_blob_sha": "899766e59ccdf9be040748309cadf5368cd5985f",
       "sources": {
         "paper_architecture/data/source_census.json": "0e4e83f8760b5379543744d9dbeb923a1558cf3d77a7e95d523999f72bf6fd47",
         "paper_architecture/make_tables.py": "2426b4a2e241f5203440fd83e4d8d346b751fe78c883aee280a0270c24ec3b26"
