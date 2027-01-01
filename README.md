@@ -210,6 +210,15 @@ For backward Heisenberg evolution of observables with certified Hilbert–Schmid
 and Pauli 1-norm truncation bounds, use `propagate_operator` with
 `TruncationPolicy` from `clifford_qc.propagation`.
 
+### Measurement planning from propagated operators
+
+[Plan grouped measurements under noise](docs/propagated_measurement.md) with
+`PropagatedCovariance` and `plan_propagated_measurement`. A truncated
+Heisenberg calculation guides grouping, calibration effort and setting counts.
+Fresh joint outcomes supply the energy. Run
+`python -m benchmarks.propagated_measurement` for a four-qubit simulation
+that checks the grouping decision against an independent forward calculation.
+
 ### Adaptive subspaces
 
 Grow a small operator-response basis for a transverse-field Ising model:
