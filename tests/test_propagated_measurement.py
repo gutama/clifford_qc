@@ -318,3 +318,28 @@ def test_default_calibration_floor_supports_inversion():
         fit = np.array([rng.multinomial(shots, col) / shots for col in blocks[0].matrix.T]).T
         failed += abs(np.linalg.det(fit)) < 1e-8
     assert failed <= 20
+
+
+def test_setting_minima_constrain_the_square_root_allocation():
+    prior = PropagatedCovariance(Program(1).clifford("H", 0).clifford("S", 0))
+    settings = compile_words(["X", "Z"])
+    plan = plan_propagated_measurement(
+        prior, settings, {1: 1., 3: 3.}, [AssignmentBlock((0,), np.eye(2))], 4000, minimum=1000
+    )
+    assert dict(zip((s.assigned_word_codes[0] for s in settings), plan.counts)) == {1: 1000, 3: 3000}
+    assert plan.objective == pytest.approx(.004)
+
+
+def test_binding_setting_changes_calibration_and_free_setting_shares():
+    from clifford_qc.measurement.propagated import _allocate
+
+    # The first setting binds. The remaining 3000 shots split 2:1.
+    cal, counts = _allocate(np.array([.01, 4.]), 1., 4000, 1000, 20, 4)
+    assert (cal, *counts) == (1000, 1000, 2000)
+    # Both calibration and the first setting bind, leaving exactly one free.
+    cal, counts = _allocate(np.array([0., 4.]), 1., 4001, 1000, 1200, 4)
+    assert (cal, *counts) == (1200, 1000, 1801)
+    for coeff in (0., 1.):
+        cal, counts = _allocate(np.zeros(2), coeff, 2007, 1000, 0 if not coeff else 4, 4)
+        assert cal == (4 if coeff else 0)
+        assert min(counts) >= 1000 and cal + sum(counts) == 2007

@@ -19,11 +19,7 @@ from ..ir import PauliWord, Program
 from ..pauli_kernel import word_mul
 from ..propagation import TruncationPolicy, propagate_operator
 from ..reference_states import immutable_array
-from .adaptive_planner import (
-    optimal_calibration_fraction,
-    proportional_integer_counts,
-    walsh_transform,
-)
+from .adaptive_planner import proportional_integer_counts, walsh_transform
 from .compiled import CompiledSetting
 from .varsi import DeterminantCovariance, _finite_real, _positive_int, _validate_codes
 
@@ -417,6 +413,50 @@ class PropagatedPlan:
     objective: float
 
 
+def _constrained_counts(weights: np.ndarray, floors: np.ndarray, budget: int) -> np.ndarray:
+    """Continuous square-root allocation with binding lower bounds.
+
+    Each free coordinate gets the same multiple of its standard deviation.
+    Fixing a violated floor can only decrease that multiple for the others.
+    """
+    counts = floors.astype(float)
+    free = weights > 0
+    while free.any():
+        remaining = budget - counts[~free].sum()
+        proposal = weights * (remaining / weights[free].sum())
+        binding = free & (proposal < floors)
+        if not binding.any():
+            counts[free] = proposal[free]
+            break
+        free[binding] = False
+    return counts
+
+
+def _allocate(
+    variances: np.ndarray, coeff: float, budget: int, minimum: int, floor: int, period: int
+) -> tuple[int, np.ndarray]:
+    """Solve jointly, then reallocate at the neighboring feasible calibration cycles."""
+    sds = np.sqrt(variances)
+    minima = np.full(len(sds), minimum, dtype=np.int64)
+    joint = _constrained_counts(np.append(sds, math.sqrt(coeff)), np.append(minima, floor), budget)
+    limit = (budget - minimum * len(sds)) // period * period
+    lower = max(floor, min(limit, math.floor(joint[-1] / period) * period))
+
+    def endpoint(cal: int) -> tuple[float, int, np.ndarray]:
+        total = budget - cal
+        continuous = _constrained_counts(sds, minima, total)
+        # Round the excess over each floor, without adding the minima twice.
+        counts = proportional_integer_counts(continuous - minima, total, minimum=minimum)
+        risk = float(np.sum(variances / counts)) + (coeff / cal if cal else 0.0)
+        return risk, cal, counts
+
+    candidates = [endpoint(lower)]
+    if lower < limit and coeff > 0:
+        candidates.append(endpoint(lower + period))
+    _, cal, counts = min(candidates, key=lambda item: item[0])
+    return cal, counts
+
+
 def plan_propagated_measurement(
     prior: PropagatedCovariance,
     settings: Sequence[CompiledSetting],
@@ -493,10 +533,7 @@ def plan_propagated_measurement(
             for f in forecasts
         ]
     )
-    sds = np.sqrt(variances)
-    split = optimal_calibration_fraction(coeff, sds, budget, floor, max_calibration_fraction=1.0)
-    cal = min(limit, max(floor, round(split.calibration_shots / period) * period))
-    counts = proportional_integer_counts(sds, budget - cal, minimum=minimum)
+    cal, counts = _allocate(variances, coeff, budget, minimum, floor, period)
     cal_var = coeff / cal if cal else 0.0
     return PropagatedPlan(
         tuple(map(int, counts)),

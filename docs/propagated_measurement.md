@@ -42,7 +42,9 @@ per setting, sum and restore the identity offset once. For a histogram,
 weight each unique string by its count. A singular fit raises an error.
 By default a noisy channel gets enough calibration shots that a singular fit
 has probability at most 1% if the prior matrices are right. An explicit
-`min_calibration` replaces that floor. Record any failed fits.
+`min_calibration` replaces that floor. Setting it to zero opts out of the
+singularity guarantee and can leave just one observation per input column.
+Record any failed fits.
 
 ## Error accounting
 
@@ -78,9 +80,12 @@ s + t − max(0, |m| − r)².
 ```
 
 The two radii affect decisions only. They are never added as independent
-variances to an energy estimate. The planner uses square-root allocation for
-the setting variances and calibration coefficient, with integer rounding,
-setting minima and complete calibration cycles. Compare the resulting
+variances to an energy estimate. The planner allocates to settings and calibration together in proportion to
+the square roots of their variance coefficients. It fixes any allocation
+below its floor at that floor, then redistributes the remaining budget among
+the free coordinates. It repeats the constrained allocation for the settings
+at the neighboring feasible calibration cycles and keeps the lower objective
+after rounding. Compare the resulting
 objective at the actual counts. This is a continuous allocation heuristic
 with rounding. Calibration and drift sensitivities are plug-in linearizations.
 The planning objective provides no confidence guarantee for the final energy
@@ -119,9 +124,9 @@ are rounded and depend on the random generator and numerical stack.
 | Uniform, selected grouping | 2 | 8,076 | .024157 | .033877 | .024174 | .034628 |
 | Absolute coefficient weights, selected grouping | 2 | 8,076 | .024157 | .033877 | .024174 | .034628 |
 | Exact propagation, selected grouping | 2 | 8,464 | .023803 | .033793 | .024400 | .033887 |
-| Eight terms, protection off | 2 | 11,264 | .025570 | .035317 | .023864 | .035568 |
+| Eight terms, protection off | 2 | 11,264 | .025571 | .035317 | .025639 | .035375 |
 | Eight terms, protected | 2 | 8,076 | .024269 | .033955 | .024751 | .034267 |
-| Eight terms, rejected grouping | 5 | 8,176 | .024928 | .035257 | .025630 | .034493 |
+| Eight terms, rejected grouping | 5 | 8,180 | .024858 | .035183 | .025374 | .035015 |
 | Refined, uniform counts | 2 | 8,464 | .023855 | .033828 | .024399 | .034256 |
 | Refined, optimized counts | 2 | 8,464 | .023803 | .033793 | .024400 | .033887 |
 
@@ -146,8 +151,8 @@ exact propagation. It forecast nominal shot and calibration variances of
 introduced a mean shift of about +.0241.
 
 Differences between arms are small. Relative to the rejected grouping, the
-protected eight-term plan lowered nominal integrated RMSE by 2.6% and the
-refined plan by 4.5%. Uniform counts on the selected grouping (.024157)
+protected eight-term plan lowered nominal integrated RMSE by 2.4% and the
+refined plan by 4.2%. Uniform counts on the selected grouping (.024157)
 slightly beat the protected eight-term counts (.024269). Adjusting counts
 within the refined design gained only 0.22%. One small exploratory simulation
 establishes neither a general measurement saving nor a computational speedup.

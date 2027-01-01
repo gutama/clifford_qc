@@ -270,7 +270,7 @@
         "modules": 16
       },
       "measurement": {
-        "lines": 13960,
+        "lines": 13997,
         "modules": 25
       },
       "models": {
@@ -290,9 +290,9 @@
         "modules": 1
       }
     },
-    "package_lines": 56812,
+    "package_lines": 56849,
     "package_modules": 156,
-    "test_lines": 63086,
+    "test_lines": 63111,
     "test_modules": 278
   }
 }
