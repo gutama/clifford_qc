@@ -16,6 +16,14 @@ from .orbital import (OrbitalBasis, as_basis, givens_network, givens_rotation,
                       momentum_basis, natural_orbital_basis,
                       orbital_rotation_program, rotate_model, rotate_one_body,
                       site_basis, wavelet_basis)
+from .orbital_selection import (
+    ORBITAL_SELECTION_SCHEMA, OrbitalCandidateEvaluation, OrbitalCostModel,
+    OrbitalSelectionResult, canonical_orbital_basis, default_orbital_candidates,
+    edmiston_ruedenberg_basis, fast_model_from_fcidump, foster_boys_basis,
+    molecular_orbital_candidates, mp2_natural_orbital_basis,
+    natural_orbital_basis_from_rdm1, pilot_ci_natural_orbital_basis,
+    rotate_fcidump, run_adaptive_orbital_acase, select_orbital_basis,
+)
 from .metadata import (ANDERSON_IMPURITY, FERMIONIC_KINDS, FERMIONIC_LATTICE,
                        FERMIONIC_ORBITAL_BASIS, MODEL_KINDS,
                        MODEL_METADATA_SCHEMA, MOLECULAR, SPIN_KINDS,
@@ -41,6 +49,12 @@ __all__ = [
     "wavelet_basis", "natural_orbital_basis", "rotate_one_body",
     "rotate_model", "givens_rotation", "givens_network",
     "orbital_rotation_program",
+    "ORBITAL_SELECTION_SCHEMA", "OrbitalCandidateEvaluation", "OrbitalCostModel",
+    "OrbitalSelectionResult", "canonical_orbital_basis", "default_orbital_candidates",
+    "edmiston_ruedenberg_basis", "fast_model_from_fcidump", "foster_boys_basis",
+    "molecular_orbital_candidates", "mp2_natural_orbital_basis",
+    "natural_orbital_basis_from_rdm1", "pilot_ci_natural_orbital_basis",
+    "rotate_fcidump", "run_adaptive_orbital_acase", "select_orbital_basis",
     "MODEL_METADATA_SCHEMA", "MODEL_KINDS", "FERMIONIC_KINDS", "SPIN_KINDS",
     "SPIN_ORDERINGS",
     # The individual kinds too: a consumer that can only compare against the

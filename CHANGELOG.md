@@ -14,6 +14,28 @@ Benchmark campaigns, their declarations and their outcomes are recorded in
 
 ### Added
 
+- **Adaptive orbital selection, operator-space tail bound, and joint accuracy/measurement benchmark.**
+  - `clifford_qc.models.orbital_selection` introduces an oracle-free orbital preprocessing stage
+    before A-CASE operator selection: `canonical_orbital_basis`, deterministic 2×2 Jacobi
+    `foster_boys_basis` (split occupied/virtual default and optional full-space, plus geometry-free
+    `edmiston_ruedenberg_basis`), correlated natural orbitals (`pilot_ci_natural_orbital_basis`,
+    `mp2_natural_orbital_basis`, `natural_orbital_basis_from_rdm1`), exact pair-factorized
+    `fast_model_from_fcidump`, `molecular_orbital_candidates` (lazy PySCF), `select_orbital_basis`,
+    and `run_adaptive_orbital_acase`.
+  - `clifford_qc.subspace.tail_bound` generalizes the determinant tail bound to non-orthogonal and
+    rank-deficient operator-generated subspaces $B = [O_1|\phi\rangle, \ldots, O_M|\phi\rangle]$ via
+    $r_M = 1 - g^\dagger S^+ g$ and the two-sided Ritz energy bracket
+    $\Delta r_M \le E_{\mathrm{Ritz}} - E_0 \le \Lambda r_M$, exposing `SpectralReference`,
+    `OperatorTailBound`, `operator_tail_bound`, `operator_tail_bound_from_gram`, `bank_tail_bound`,
+    `tail_bound_trajectory`, and `adaptive_tail_bound_trajectory` (including
+    `truncation_weight_loss` from overlap-conditioning cuts).
+  - `benchmarks/joint_accuracy/` adds a self-contained 8-instance equilibrium/stretched molecular
+    benchmark (`results.json.gz`, `results.md`, documented in `docs/extensions.md`) reporting
+    1.6 and 0.16 mHa accuracy, ground-state fidelity, retained rank and overlap conditioning,
+    unique Pauli words and QWC / 2-qubit block settings, total shots decomposed into selection +
+    two-circuit readout calibration + final estimation, and end-to-end classical computational cost
+    under `clifford_qc.evidence.v1`.
+
 - **Truncated Heisenberg operator propagation and variational circuit
   compression.** `propagate_operator(program, observable, policy=)` carries a
   `PauliSoA`, `PauliSum`, `MV` or `PauliWord` backward through a `Program`;

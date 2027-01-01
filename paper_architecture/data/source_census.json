@@ -274,25 +274,25 @@
         "modules": 24
       },
       "models": {
-        "lines": 2734,
-        "modules": 9
+        "lines": 4471,
+        "modules": 10
       },
       "orchestration": {
         "lines": 1124,
         "modules": 3
       },
       "subspace": {
-        "lines": 24578,
-        "modules": 62
+        "lines": 25553,
+        "modules": 63
       },
       "surface": {
         "lines": 44,
         "modules": 1
       }
     },
-    "package_lines": 56290,
-    "package_modules": 155,
-    "test_lines": 62766,
-    "test_modules": 277
+    "package_lines": 59002,
+    "package_modules": 157,
+    "test_lines": 63371,
+    "test_modules": 280
   }
 }
