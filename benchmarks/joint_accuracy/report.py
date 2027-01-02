@@ -122,7 +122,10 @@ def render(record: dict) -> str:
         "",
         "## 4. Pauli words, measurement settings, total shots (selection + calibration + final), and classical cost",
         "",
-        "| System | Arm | H words | Bank words | QWC / B2 settings | Shots@1.6 mHa (sel + cal + fin = tot) | Shots@0.16 mHa (tot) | Emp. med err / fid | Classical (s) |",
+        "Asymptotic `Shots@1.6 mHa` and `Shots@0.16 mHa` budgets jointly allocate calibration and final estimation shots so that the achieved RMSE (including noiseless truncation bias) stays at or below target after rounding, plus explicit selection shots. "
+        "The empirical finite-shot column (`Emp. med err / fid (fixed sel.)`) evaluates multi-seed readout-calibrated pencil estimation **conditional on the fixed preselected subspace** (`selection_shots = 0`; it does not resample noisy subspace-selection decisions).",
+        "",
+        "| System | Arm | H words | Bank words | QWC / B2 settings | Shots@1.6 mHa (sel + cal + fin = tot) | Shots@0.16 mHa (tot) | Emp. med err / fid (fixed sel.) | Classical (s) |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ])
     for inst in record["instances"]:

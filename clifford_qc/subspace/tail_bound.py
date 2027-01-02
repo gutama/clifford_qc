@@ -360,21 +360,36 @@ class TailBoundTrajectory:
         }
 
 
-def _retained_projector_weight(
+def _full_span_projector_weight(
     S: np.ndarray,
     g: np.ndarray,
+    *,
+    norm_floor: float = DEFAULT_NORM_FLOOR,
+) -> tuple[float, int]:
+    """Compute ``g^dagger S^+ g`` and numerical rank over the full span of ``S``."""
+    frame = normalize_overlap(S, norm_floor=norm_floor)
+    overlap_values, overlap_vectors = canonical_eigh(frame.matrix)
+    largest = float(overlap_values[-1])
+    if largest <= 0.0:
+        raise ValueError("overlap matrix has no positive eigenvalue")
+    num_keep = overlap_values > 1e-14 * largest
+    numerical_rank = int(num_keep.sum())
+    g_live = g[frame.indices] / frame.scaling[frame.indices]
+    X_num = overlap_vectors[:, num_keep] / np.sqrt(overlap_values[num_keep])
+    z_num = X_num.conj().T @ g_live
+    captured_num = float(np.vdot(z_num, z_num).real)
+    return captured_num, numerical_rank
+
+
+def _retained_basis_matrix(
+    S: np.ndarray,
     *,
     tau_s: float = DEFAULT_TAU_S,
     rel_tau: float = 0.0,
     max_condition: float = DEFAULT_MAX_CONDITION,
     norm_floor: float = DEFAULT_NORM_FLOOR,
-) -> tuple[float, float, int, int, float, float]:
-    """Compute ``g^dagger S_ret^+ g`` and ``g^dagger S^+ g`` in normalized metric.
-
-    Matches :func:`~clifford_qc.subspace.linalg.solve_projected`'s exact live-row
-    normalization and cutoff logic so the retained subspace projector coincides
-    with the solved Ritz subspace.
-    """
+) -> tuple[np.ndarray, int, int, float, float]:
+    """Construct the S-orthonormal retained basis matrix in generator coordinates."""
     frame = normalize_overlap(S, norm_floor=norm_floor)
     overlap_values, overlap_vectors = canonical_eigh(frame.matrix)
     largest = float(overlap_values[-1])
@@ -390,19 +405,38 @@ def _retained_projector_weight(
     kept_values = overlap_values[keep]
     condition = float(np.max(kept_values) / np.min(kept_values))
     retained_rank = int(keep.sum())
-
-    num_keep = overlap_values > 1e-14 * largest
-    numerical_rank = int(num_keep.sum())
-
-    g_live = g[frame.indices] / frame.scaling[frame.indices]
+    numerical_rank = int((overlap_values > 1e-14 * largest).sum())
+    C = np.zeros((S.shape[0], retained_rank), dtype=complex)
     X_ret = overlap_vectors[:, keep] / np.sqrt(kept_values)
-    z_ret = X_ret.conj().T @ g_live
+    C[frame.indices, :] = X_ret / frame.scaling[frame.indices, None]
+    return C, numerical_rank, retained_rank, condition, cutoff
+
+
+def _retained_projector_weight(
+    S: np.ndarray,
+    g: np.ndarray,
+    *,
+    tau_s: float = DEFAULT_TAU_S,
+    rel_tau: float = 0.0,
+    max_condition: float = DEFAULT_MAX_CONDITION,
+    norm_floor: float = DEFAULT_NORM_FLOOR,
+) -> tuple[float, float, int, int, float, float]:
+    """Compute ``g^dagger S_ret^+ g`` and ``g^dagger S^+ g`` in normalized metric.
+
+    Matches :func:`~clifford_qc.subspace.linalg.solve_projected`'s exact live-row
+    normalization and cutoff logic so the retained subspace projector coincides
+    with the solved Ritz subspace.
+    """
+    C_ret, numerical_rank, retained_rank, condition, cutoff = _retained_basis_matrix(
+        S,
+        tau_s=tau_s,
+        rel_tau=rel_tau,
+        max_condition=max_condition,
+        norm_floor=norm_floor,
+    )
+    z_ret = C_ret.conj().T @ g
     captured_ret = float(np.vdot(z_ret, z_ret).real)
-
-    X_num = overlap_vectors[:, num_keep] / np.sqrt(overlap_values[num_keep])
-    z_num = X_num.conj().T @ g_live
-    captured_num = float(np.vdot(z_num, z_num).real)
-
+    captured_num, _ = _full_span_projector_weight(S, g, norm_floor=norm_floor)
     return captured_ret, captured_num, numerical_rank, retained_rank, condition, cutoff
 
 
@@ -513,10 +547,10 @@ def operator_tail_bound_from_gram(
     first_excited_energy: float,
     max_energy: float,
     source: str = "gram_matrix_exact_oracle",
-    tau_s: float = DEFAULT_TAU_S,
-    rel_tau: float = 0.0,
-    max_condition: float = DEFAULT_MAX_CONDITION,
-    norm_floor: float = DEFAULT_NORM_FLOOR,
+    tau_s: float | None = None,
+    rel_tau: float | None = None,
+    max_condition: float | None = None,
+    norm_floor: float | None = None,
     ritz_result: SubspaceResult | None = None,
     projected_ground_state_energy: float | None = None,
     bound_tol: float = _DEFAULT_BOUND_TOL,
@@ -526,6 +560,14 @@ def operator_tail_bound_from_gram(
     Works directly from the projected matrices ``(S, H_M)`` and the ground-state
     overlap vector ``g = B^\\dagger |\\psi_0\\rangle`` without needing to hold
     full state vectors in memory.
+
+    When ``ritz_result`` is supplied, the retained-subspace projector is derived
+    directly from ``ritz_result.coefficients`` (which form an ``S``-orthonormal
+    basis of the exact solved subspace whenever ``overlap_ridge == 0``), so the
+    projector always matches the solved Ritz energy even under custom cutoffs or
+    ``overlap_noise_floor``.  If explicit truncation keywords are also supplied
+    alongside ``ritz_result``, they are checked for subspace compatibility and
+    incompatible settings raise ``ValueError``.
     """
     S = np.asarray(overlap, dtype=complex)
     Hm = np.asarray(projected_hamiltonian, dtype=complex)
@@ -546,31 +588,112 @@ def operator_tail_bound_from_gram(
     if not isinstance(source, str) or not source.strip():
         raise ValueError("source must be a nonempty string")
 
+    explicit_truncation = any(
+        val is not None for val in (tau_s, rel_tau, max_condition, norm_floor)
+    )
+    eff_tau_s = DEFAULT_TAU_S if tau_s is None else float(tau_s)
+    eff_rel_tau = 0.0 if rel_tau is None else float(rel_tau)
+    eff_max_condition = DEFAULT_MAX_CONDITION if max_condition is None else float(max_condition)
+    eff_norm_floor = DEFAULT_NORM_FLOOR if norm_floor is None else float(norm_floor)
+
     if ritz_result is not None:
-        if ritz_result.resources.get("overlap_ridge", 0.0) != 0.0:
+        ridge_max = float(ritz_result.resources.get("overlap_ridge", 0.0) or 0.0)
+        ridge_vec = ritz_result.resources.get("overlap_ridge_per_mode")
+        if ridge_max != 0.0 or (ridge_vec is not None and any(float(v) != 0.0 for v in ridge_vec)):
             raise ValueError(
                 "operator tail bound refuses nonzero overlap_ridge because the ridged "
                 "pencil modifies the subspace metric"
             )
         solved = ritz_result
+        C = np.asarray(solved.coefficients, dtype=complex)
+        ret_rank = int(solved.effective_rank)
+        if C.ndim != 2 or C.shape != (m, ret_rank) or ret_rank < 1 or ret_rank > m:
+            raise ValueError(
+                f"supplied ritz_result coefficients must have shape ({m}, {ret_rank}), got {C.shape}"
+            )
+        if len(solved.energies) != ret_rank or not np.all(np.isfinite(C)):
+            raise ValueError("supplied ritz_result has invalid energies or non-finite coefficients")
+
+        cond = float(solved.condition_number)
+        cond_scale = max(1.0, cond if math.isfinite(cond) else 1.0)
+        gram_err = float(np.linalg.norm(C.conj().T @ S @ C - np.eye(ret_rank), ord=np.inf))
+        gram_tol = max(1e-8, 1e-10 * cond_scale)
+        if gram_err > gram_tol:
+            raise ValueError(
+                "supplied ritz_result coefficients are not S-orthonormal for the given overlap "
+                f"matrix (||C^H S C - I||_inf = {gram_err:.3e} > {gram_tol:.3e})"
+            )
+
+        h_c = C.conj().T @ Hm @ C
+        e_vec = np.asarray(solved.energies, dtype=complex)
+        h_scale = max(
+            1.0,
+            float(np.linalg.norm(Hm, ord=np.inf)),
+            float(np.max(np.abs(e_vec))),
+        )
+        h_err = float(np.linalg.norm(h_c - np.diag(e_vec), ord=np.inf))
+        h_tol = max(1e-7, 1e-9 * h_scale * cond_scale)
+        if h_err > h_tol:
+            raise ValueError(
+                "supplied ritz_result disagrees with projected_hamiltonian "
+                f"(||C^H H_M C - diag(E)||_inf = {h_err:.3e} > {h_tol:.3e})"
+            )
+
+        if explicit_truncation:
+            C_cut, _, cut_rank, _, _ = _retained_basis_matrix(
+                S,
+                tau_s=eff_tau_s,
+                rel_tau=eff_rel_tau,
+                max_condition=eff_max_condition,
+                norm_floor=eff_norm_floor,
+            )
+            subspace_tol = max(1e-7, 1e-9 * cond_scale)
+            if cut_rank != ret_rank:
+                raise ValueError(
+                    f"explicit truncation settings retain rank {cut_rank}, which disagrees "
+                    f"with supplied ritz_result effective_rank={ret_rank}"
+                )
+            U = C.conj().T @ S @ C_cut
+            proj_err = float(np.linalg.norm(U @ U.conj().T - np.eye(ret_rank), ord=np.inf))
+            if proj_err > subspace_tol:
+                raise ValueError(
+                    "explicit truncation settings define a different retained subspace than "
+                    f"supplied ritz_result (||U U^H - I||_inf = {proj_err:.3e})"
+                )
+
+        # Since B C is orthonormal (C^H S C = I_r), P_ret = B C C^H B^H and
+        # ||P_ret |psi_0>||_2^2 = ||C^H g||_2^2 exactly.
+        z_ret = C.conj().T @ g
+        captured_ret = float(np.vdot(z_ret, z_ret).real)
+        cutoff = float(solved.resources.get("overlap_threshold", 0.0))
+
+        # Ensure full-span norm floor includes every row active in supplied ritz_result.
+        full_nf = eff_norm_floor
+        if norm_floor is None:
+            active_rows = np.linalg.norm(C, axis=1) > 0.0
+            if np.any(active_rows):
+                diag_norms = np.sqrt(np.clip(np.real(np.diag(S))[active_rows], 0.0, None))
+                min_active = float(np.min(diag_norms))
+                if min_active <= full_nf:
+                    full_nf = 0.5 * min_active
+        captured_num, num_rank = _full_span_projector_weight(S, g, norm_floor=full_nf)
     else:
         solved = solve_projected(
             S,
             Hm,
-            tau_s=tau_s,
-            rel_tau=rel_tau,
-            max_condition=max_condition,
-            norm_floor=norm_floor,
+            tau_s=eff_tau_s,
+            rel_tau=eff_rel_tau,
+            max_condition=eff_max_condition,
+            norm_floor=eff_norm_floor,
         )
-
-    captured_ret, captured_num, num_rank, ret_rank, cond, cutoff = _retained_projector_weight(
-        S,
-        g,
-        tau_s=tau_s,
-        rel_tau=rel_tau,
-        max_condition=max_condition,
-        norm_floor=norm_floor,
-    )
+        captured_ret, captured_num, num_rank, ret_rank, cond, cutoff = _retained_projector_weight(
+            S,
+            g,
+            tau_s=eff_tau_s,
+            rel_tau=eff_rel_tau,
+            max_condition=eff_max_condition,
+            norm_floor=eff_norm_floor,
+        )
 
     c0 = solved.ritz_vector(0)
     norm_sq = float(np.real(c0.conj() @ S @ c0))

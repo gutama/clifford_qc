@@ -143,7 +143,7 @@ EVIDENCE_DECLARATIONS = {
     },
     "empirical_finite_shot_trials": {
         "tier": "finite_sample_empirical",
-        "scope": "multi-seed binomial readout-calibration and noisy matrix-element pencil simulations under declared asymmetric readout rates",
+        "scope": "multi-seed binomial readout-calibration and noisy matrix-element pencil simulations conditional on the fixed preselected subspace (does not resample noisy subspace selection; selection shots are accounted for separately in the asymptotic budget)",
     },
     "classical_computational_cost": {
         "tier": "classical_process_measurement",

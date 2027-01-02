@@ -882,16 +882,36 @@ def pilot_ci_natural_orbital_basis(
     the 1-RDM comes from a normalized variational CI state, its occupations are
     guaranteed to lie in ``[0, 2]`` even on strongly stretched bonds where MP2
     perturbation theory can diverge.
+
+    Raises ``ValueError`` if the requested ``target_spin`` is incompatible with
+    ``data.ms2`` or has no eigenstate in the (possibly screened) pilot-CI space,
+    including trivial single-determinant spaces.
     """
+    max_dets = int(max_determinants)
+    if max_dets < 1:
+        raise ValueError("max_determinants must be at least 1")
+
+    ms_abs = abs(0.5 * data.ms2)
+    if target_spin is None:
+        spin = ms_abs
+    else:
+        spin = _finite_real(target_spin, "target_spin")
+        if spin < 0.0:
+            raise ValueError("target_spin must be nonnegative")
+        if spin < ms_abs - 1e-9:
+            raise ValueError(
+                f"requested target_spin={spin:g} is incompatible with |M_S|={ms_abs:g}"
+            )
+    s2_target = spin * (spin + 1.0)
+
     n_orb = data.n_orbitals
     n_qubits = 2 * n_orb
     occupied = _reference_occupations(n_orb, data.n_electrons, data.ms2)
-    dets, _ = _sd_determinants(n_qubits, occupied)
-    if len(dets) == 1:
-        return OrbitalBasis(name, np.eye(n_orb), {"source": "pilot_ci_trivial"})
+    all_dets, _ = _sd_determinants(n_qubits, occupied)
+    dets = all_dets
 
     # Screen by Epstein-Nesbet score from reference if SD manifold exceeds cap.
-    if len(dets) > int(max_determinants):
+    if len(dets) > max_dets:
         e_ref = _slater_condon_element(
             dets[0], dets[0], data.one_body, data.two_body, data.core_energy, n_qubits
         )
@@ -906,25 +926,45 @@ def pilot_ci_natural_orbital_basis(
             en = (h_i0 * h_i0) / max(abs(h_ii - e_ref), 1e-10)
             scored.append((en, idx))
         scored.sort(key=lambda item: (-item[0], item[1]))
-        keep = [0] + [idx for _, idx in scored[: int(max_determinants) - 1]]
+        keep = [0] + [idx for _, idx in scored[: max_dets - 1]]
         dets = [dets[idx] for idx in keep]
 
-    H_ci = _slater_condon_matrix(dets, data.one_body, data.two_body, data.core_energy, n_qubits)
-    spin = abs(0.5 * data.ms2) if target_spin is None else float(target_spin)
-    s2_target = spin * (spin + 1.0)
     S2_ci = _slater_condon_s2_matrix(dets, n_qubits)
     s2_vals, s2_vecs = canonical_eigh(S2_ci)
     match = np.abs(s2_vals - s2_target) < 1e-6
-    if np.any(match):
-        Q = s2_vecs[:, match].real
-        H_spin = 0.5 * (Q.T @ H_ci @ Q + (Q.T @ H_ci @ Q).T)
-        evals, evecs = canonical_eigh(H_spin)
-        ground_vec = Q @ evecs[:, 0].real
-        pilot_e = float(evals[0])
-    else:
-        evals, evecs = canonical_eigh(H_ci)
-        ground_vec = evecs[:, 0].real
-        pilot_e = float(evals[0])
+    if not np.any(match):
+        available = ", ".join(f"{float(v):.4g}" for v in np.unique(np.round(s2_vals, 6)))
+        hint = (
+            f"; increase max_determinants (currently {max_dets} of {len(all_dets)} SD determinants)"
+            if len(all_dets) > len(dets)
+            else ""
+        )
+        raise ValueError(
+            f"requested target_spin={spin:g} (S(S+1)={s2_target:g}) is not represented in the "
+            f"{len(dets)}-determinant pilot-CI space (available S(S+1): [{available}]){hint}"
+        )
+
+    if len(dets) == 1:
+        e_ref = _slater_condon_element(
+            dets[0], dets[0], data.one_body, data.two_body, data.core_energy, n_qubits
+        )
+        return OrbitalBasis(
+            name,
+            np.eye(n_orb),
+            {
+                "source": "pilot_ci_trivial",
+                "pilot_ci_determinants": 1,
+                "pilot_ci_energy": float(e_ref),
+                "target_spin": float(spin),
+            },
+        )
+
+    H_ci = _slater_condon_matrix(dets, data.one_body, data.two_body, data.core_energy, n_qubits)
+    Q = s2_vecs[:, match].real
+    H_spin = 0.5 * (Q.T @ H_ci @ Q + (Q.T @ H_ci @ Q).T)
+    evals, evecs = canonical_eigh(H_spin)
+    ground_vec = Q @ evecs[:, 0].real
+    pilot_e = float(evals[0])
 
     gamma = _spatial_rdm1_from_ci(dets, ground_vec, n_orb)
     return natural_orbital_basis_from_rdm1(
@@ -934,6 +974,7 @@ def pilot_ci_natural_orbital_basis(
             "source": "pilot_ci",
             "pilot_ci_determinants": len(dets),
             "pilot_ci_energy": pilot_e,
+            "target_spin": float(spin),
         },
     )
 

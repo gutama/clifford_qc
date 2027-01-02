@@ -79,7 +79,7 @@ The joint benchmark evaluates eight equilibrium and stretched molecular active s
 4. `acase_nonorthogonal` (non-orthogonal spin-adapted operator-response A-CASE with nontrivial overlap conditioning $\kappa(\bar{S}) > 1$)
 5. `adapt_gcim` (matched-size ADAPT-GCIM)
 
-Every record is validated against `clifford_qc.evidence.v1` and reports energy errors and crossing sizes at 1.6 and 0.16 mHa, exact and empirical ground-state fidelity, retained rank and overlap condition number, unique Pauli words and QWC / 2-qubit block settings, total shots decomposed into selection + two-circuit readout calibration + final estimation, and end-to-end classical computational cost.
+Every record is validated against `clifford_qc.evidence.v1` and reports energy errors and crossing sizes at 1.6 and 0.16 mHa, exact and empirical ground-state fidelity, retained rank and overlap condition number, unique Pauli words and QWC / 2-qubit block settings, total shots decomposed into selection + two-circuit readout calibration + final estimation (jointly allocated with signed asymmetric-readout calibration Jacobians so every reachable target satisfies its achieved RMSE bound after rounding), and end-to-end classical computational cost. The multi-seed finite-shot empirical trials explicitly resample asymmetric two-circuit readout calibration and noisy pencil entries **conditional on the fixed preselected subspace** (`selection_mode = "conditional_on_fixed_selection"`, `selection_shots = 0`); noisy subspace-selection variability is not resampled in those trials, while selection shots are priced separately in the asymptotic `Shots@1.6 mHa` and `Shots@0.16 mHa` budgets.
 
 ### Reproduction
 

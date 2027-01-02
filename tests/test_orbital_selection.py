@@ -195,3 +195,42 @@ def test_pyscf_stretched_molecule_candidates_and_selection():
     assert max(energies) - min(energies) < 1e-9
     # On stretched LiH CAS(4e,4o), natural orbitals have lower pilot cost than canonical & boys.
     assert sel.selected_name == "natural"
+
+
+def test_pilot_ci_natural_orbitals_refuses_unavailable_explicit_spin():
+    # 2-electron, 2-orbital synthetic fixture (M_S = 0):
+    # with max_determinants=1, only the closed-shell singlet reference is retained.
+    data_2e2o, _ = _synthetic_fcidump(2, 2, seed=5)
+    singlet_1 = pilot_ci_natural_orbital_basis(data_2e2o, max_determinants=1, target_spin=0.0)
+    assert singlet_1.metadata["source"] == "pilot_ci_trivial"
+    assert singlet_1.metadata["target_spin"] == pytest.approx(0.0)
+
+    with pytest.raises(ValueError, match="target_spin=1"):
+        pilot_ci_natural_orbital_basis(data_2e2o, max_determinants=1, target_spin=1.0)
+
+    # With the full SD space, triplet (S=1) IS available and distinct from singlet,
+    # while quintet (S=2) is impossible for 2 electrons and must raise.
+    triplet = pilot_ci_natural_orbital_basis(data_2e2o, max_determinants=16, target_spin=1.0)
+    assert triplet.metadata["target_spin"] == pytest.approx(1.0)
+    assert triplet.metadata["natural_occupations"] == pytest.approx([1.0, 1.0], abs=1e-8)
+    with pytest.raises(ValueError, match="target_spin=2"):
+        pilot_ci_natural_orbital_basis(data_2e2o, max_determinants=16, target_spin=2.0)
+
+    # Trivial 1-orbital, 2-electron closed shell (len(all_dets) == 1):
+    trivial = FCIDump(
+        n_orbitals=1,
+        n_electrons=2,
+        ms2=0,
+        one_body=np.array([[-1.0]]),
+        two_body=np.array([[[[0.6]]]]),
+        core_energy=0.0,
+        orbsym=(1,),
+        isym=1,
+        source_path="trivial_2e1o",
+        source_sha256="0" * 64,
+    )
+    ok_trivial = pilot_ci_natural_orbital_basis(trivial, target_spin=0.0)
+    assert ok_trivial.metadata["source"] == "pilot_ci_trivial"
+    with pytest.raises(ValueError, match="target_spin=1"):
+        pilot_ci_natural_orbital_basis(trivial, target_spin=1.0)
+

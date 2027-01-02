@@ -6,14 +6,14 @@ Generated from [`results.json.gz`](results.json.gz) under evidence contract `cli
 
 | System | Regime | Selected | Canonical E_p err / shots | Boys E_p err / shots | Natural E_p err / shots | Preproc (s) | Invariance (Ha) |
 |---|---|---|---:|---:|---:|---:|---:|
-| H₄ chain (0.90 Å, eq) | equilibrium | `natural` | 9.360 mHa / 3.34M | 12.008 mHa / 3.81M | 9.078 mHa / 3.35M | 0.75 | 7.5e-15 |
-| H₄ chain (2.00 Å, stretched) | stretched | `canonical` | 51.469 mHa / 1.50M | 62.354 mHa / 218.7k | 65.582 mHa / 1.56M | 0.40 | 0.0e+00 |
-| H₂···H₂ dimers (1.40 / 4.00 Å) | stretched | `boys` | 38.980 mHa / 1.71M | 12.420 mHa / 344.2k | 38.979 mHa / 1.71M | 0.49 | 3.6e-15 |
-| LiH CAS(4e,4o) (1.595 Å, eq) | equilibrium | `canonical` | ≈0 mHa / 441.9k | 0.151 mHa / 590.4k | ≈0 mHa / 456.7k | 0.26 | 0.0e+00 |
-| LiH CAS(4e,4o) (3.00 Å, stretched) | stretched | `natural` | ≈0 mHa / 716.3k | 9.144 mHa / 1.09M | ≈0 mHa / 643.9k | 0.29 | 1.1e-14 |
-| BeH₂ CAS(4e,4o) (1.326 Å, eq) | equilibrium | `canonical` | 0.003 mHa / 282.6k | 1.240 mHa / 250.1k | 0.003 mHa / 282.6k | 0.26 | 0.0e+00 |
-| BeH₂ CAS(4e,4o) (2.652 Å, stretched) | stretched | `natural` | 9.418 mHa / 450.6k | 71.395 mHa / 1.71M | 9.795 mHa / 394.8k | 0.51 | 1.2e-14 |
-| H₂O CAS(6e,5o) (1.915 Å, stretched) | stretched | `natural` | 56.827 mHa / 7.80M | 56.758 mHa / 7.74M | 54.636 mHa / 7.91M | 3.09 | 2.8e-14 |
+| H₄ chain (0.90 Å, eq) | equilibrium | `natural` | 9.360 mHa / 3.34M | 12.008 mHa / 3.81M | 9.078 mHa / 3.35M | 2.56 | 7.5e-15 |
+| H₄ chain (2.00 Å, stretched) | stretched | `canonical` | 51.469 mHa / 1.50M | 62.354 mHa / 218.7k | 65.582 mHa / 1.56M | 0.54 | 0.0e+00 |
+| H₂···H₂ dimers (1.40 / 4.00 Å) | stretched | `boys` | 38.980 mHa / 1.71M | 12.420 mHa / 344.2k | 38.979 mHa / 1.71M | 0.59 | 3.6e-15 |
+| LiH CAS(4e,4o) (1.595 Å, eq) | equilibrium | `canonical` | ≈0 mHa / 441.9k | 0.151 mHa / 590.4k | ≈0 mHa / 456.7k | 0.34 | 0.0e+00 |
+| LiH CAS(4e,4o) (3.00 Å, stretched) | stretched | `natural` | ≈0 mHa / 716.3k | 9.144 mHa / 1.09M | ≈0 mHa / 643.9k | 0.36 | 1.1e-14 |
+| BeH₂ CAS(4e,4o) (1.326 Å, eq) | equilibrium | `canonical` | 0.003 mHa / 282.6k | 1.240 mHa / 250.1k | 0.003 mHa / 282.6k | 0.37 | 0.0e+00 |
+| BeH₂ CAS(4e,4o) (2.652 Å, stretched) | stretched | `natural` | 9.418 mHa / 450.6k | 71.395 mHa / 1.71M | 9.795 mHa / 394.8k | 0.64 | 1.2e-14 |
+| H₂O CAS(6e,5o) (1.915 Å, stretched) | stretched | `natural` | 56.827 mHa / 7.80M | 56.758 mHa / 7.74M | 54.636 mHa / 7.91M | 3.68 | 2.8e-14 |
 
 ## 2. Joint accuracy (1.6 / 0.16 mHa), ground-state fidelity, rank, and conditioning
 
@@ -109,45 +109,47 @@ Exact ground-state oracle diagnostic verifying $\Delta r_M \le E_{\mathrm{Ritz}}
 
 ## 4. Pauli words, measurement settings, total shots (selection + calibration + final), and classical cost
 
-| System | Arm | H words | Bank words | QWC / B2 settings | Shots@1.6 mHa (sel + cal + fin = tot) | Shots@0.16 mHa (tot) | Emp. med err / fid | Classical (s) |
+Asymptotic `Shots@1.6 mHa` and `Shots@0.16 mHa` budgets jointly allocate calibration and final estimation shots so that the achieved RMSE (including noiseless truncation bias) stays at or below target after rounding, plus explicit selection shots. The empirical finite-shot column (`Emp. med err / fid (fixed sel.)`) evaluates multi-seed readout-calibrated pencil estimation **conditional on the fixed preselected subspace** (`selection_shots = 0`; it does not resample noisy subspace-selection decisions).
+
+| System | Arm | H words | Bank words | QWC / B2 settings | Shots@1.6 mHa (sel + cal + fin = tot) | Shots@0.16 mHa (tot) | Emp. med err / fid (fixed sel.) | Classical (s) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| H4-eq-0.90A | SCI (canonical) | 184 | 0 | 0 / 0 | 0 | 0 | — | 0.007 |
-| H4-eq-0.90A | A-CASE (canonical) | 184 | 2720 | 332 / — | 996.24M + 439.4k + 14.40M = **1.01B** | 4.03B | 26.46 mHa / 0.9847 | 0.073 |
-| H4-eq-0.90A | A-CASE (adaptive orb) | 184 | 2720 | 332 / — | 991.56M + 438.5k + 14.37M = **1.01B** | 4.02B | 61.84 mHa / 0.9799 | 0.823 |
-| H4-eq-0.90A | A-CASE (nonorth) | 184 | 8192 | 510 / — | 866.19M + 4.41M + 96.45M = **967.05M** | — | 18.67 mHa / 0.9868 | 2.478 |
-| H4-eq-0.90A | ADAPT-GCIM | 184 | 184 | 69 / — | — | — | 28.05 mHa / 0.9882 | 0.014 |
-| H4-stretch-2.00A | SCI (canonical) | 184 | 0 | 0 / 0 | 0 | 0 | — | 0.007 |
-| H4-stretch-2.00A | A-CASE (canonical) | 184 | 2720 | 318 / — | 424.33M + 555.7k + 33.53M = **458.42M** | 4.49B | 30.04 mHa / 0.5790 | 0.074 |
-| H4-stretch-2.00A | A-CASE (adaptive orb) | 184 | 2720 | 318 / — | 424.33M + 555.7k + 33.53M = **458.42M** | 4.49B | 69.13 mHa / 0.7377 | 0.477 |
-| H4-stretch-2.00A | A-CASE (nonorth) | 184 | 8192 | 494 / — | — | — | 85.64 mHa / 0.2206 | 1.718 |
-| H4-stretch-2.00A | ADAPT-GCIM | 184 | 184 | 69 / — | — | — | 13.26 mHa / 0.9620 | 0.015 |
-| H4-dimer-1.40_4.00A | SCI (canonical) | 200 | 0 | 0 / 0 | 0 | 0 | — | 0.008 |
-| H4-dimer-1.40_4.00A | A-CASE (canonical) | 200 | 3040 | 344 / — | 385.70M + 372.8k + 16.78M = **402.86M** | 2.70B | 29.68 mHa / 0.9831 | 0.086 |
-| H4-dimer-1.40_4.00A | A-CASE (adaptive orb) | 360 | 6184 | 642 / — | 162.93M + 190.1k + 5.31M = **168.43M** | 967.04M | 19.83 mHa / 0.9878 | 0.648 |
-| H4-dimer-1.40_4.00A | A-CASE (nonorth) | 360 | 16327 | 946 / — | — | — | 13.01 mHa / 0.9877 | 4.178 |
-| H4-dimer-1.40_4.00A | ADAPT-GCIM | 200 | 200 | 69 / — | — | — | 86.20 mHa / 0.9011 | 0.013 |
-| LiH-eq-1.595A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.004 |
-| LiH-eq-1.595A-cas4e4o | A-CASE (canonical) | 104 | 2876 | 90 / 51 | 95.09M + 225.2k + 919.8k = **96.24M** | 357.94M | 20.99 mHa / 0.9083 | 0.110 |
-| LiH-eq-1.595A-cas4e4o | A-CASE (adaptive orb) | 104 | 2876 | 90 / 51 | 95.09M + 225.2k + 919.8k = **96.24M** | 357.94M | 23.57 mHa / 0.9386 | 0.362 |
-| LiH-eq-1.595A-cas4e4o | A-CASE (nonorth) | 104 | 3539 | 313 / — | 110.65M + 135.96M + 247.28M = **493.89M** | 38.61B | 4.13 mHa / 0.9956 | 7.156 |
-| LiH-eq-1.595A-cas4e4o | ADAPT-GCIM | 104 | 104 | 23 / — | 449.52M + 242.8k + 952.05M = **1.40B** | — | 9.66 mHa / 0.9698 | 0.010 |
-| LiH-stretch-3.00A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.004 |
-| LiH-stretch-3.00A-cas4e4o | A-CASE (canonical) | 104 | 2876 | 90 / 54 | 102.61M + 354.0k + 2.94M = **105.90M** | 591.94M | 26.14 mHa / 0.7814 | 0.131 |
-| LiH-stretch-3.00A-cas4e4o | A-CASE (adaptive orb) | 104 | 2876 | 62 / 41 | 107.84M + 323.4k + 2.32M = **110.49M** | 540.77M | 32.80 mHa / 0.8599 | 0.383 |
-| LiH-stretch-3.00A-cas4e4o | A-CASE (nonorth) | 104 | 4090 | 311 / — | 156.86M + 223.8k + 1.07M = **158.15M** | 531.02M | 16.42 mHa / 0.9510 | 9.412 |
-| LiH-stretch-3.00A-cas4e4o | ADAPT-GCIM | 104 | 104 | 25 / — | 485.05M + 218.9k + 793.10M = **1.28B** | 80.57B | 7.63 mHa / 0.9740 | 0.010 |
-| BeH2-eq-1.326A-cas4e4o | SCI (canonical) | 60 | 0 | 0 / 0 | 0 | 0 | — | 0.004 |
-| BeH2-eq-1.326A-cas4e4o | A-CASE (canonical) | 60 | 2346 | 42 / 17 | 231.54M + 56.4k + 594.3k = **232.19M** | 657.81M | 18.08 mHa / 0.9900 | 0.077 |
-| BeH2-eq-1.326A-cas4e4o | A-CASE (adaptive orb) | 60 | 2346 | 42 / 17 | 231.54M + 56.4k + 594.3k = **232.19M** | 657.81M | 14.85 mHa / 0.9909 | 0.316 |
-| BeH2-eq-1.326A-cas4e4o | A-CASE (nonorth) | 60 | 1995 | 193 / 25 | 101.13M + 162.0k + 10.18M = **111.47M** | 1.29B | 6.74 mHa / 0.9935 | 2.758 |
-| BeH2-eq-1.326A-cas4e4o | ADAPT-GCIM | 60 | 60 | 13 / — | 750.50M + 42.1k + 814.61M = **1.57B** | 83.39B | 17.41 mHa / 0.9475 | 0.011 |
-| BeH2-stretch-2.652A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.005 |
-| BeH2-stretch-2.652A-cas4e4o | A-CASE (canonical) | 104 | 3590 | 126 / 44 | 208.85M + 140.7k + 6.64M = **215.63M** | 1.21B | 27.16 mHa / 0.9605 | 0.146 |
-| BeH2-stretch-2.652A-cas4e4o | A-CASE (adaptive orb) | 104 | 3590 | 126 / 46 | 198.91M + 118.2k + 4.55M = **203.57M** | 975.85M | 32.88 mHa / 0.9636 | 0.649 |
-| BeH2-stretch-2.652A-cas4e4o | A-CASE (nonorth) | 104 | 4094 | 313 / — | — | — | 18.64 mHa / 0.9715 | 9.824 |
-| BeH2-stretch-2.652A-cas4e4o | ADAPT-GCIM | 104 | 104 | 21 / — | 676.96M + 32.4k + 734.78M = **1.41B** | 75.21B | 8.20 mHa / 0.9833 | 0.011 |
+| H4-eq-0.90A | SCI (canonical) | 184 | 0 | 0 / 0 | 0 | 0 | — | 0.008 |
+| H4-eq-0.90A | A-CASE (canonical) | 184 | 2720 | 332 / — | 996.24M + 889.8k + 14.81M = **1.01B** | 4.12B | 43.95 mHa / 0.9894 | 0.119 |
+| H4-eq-0.90A | A-CASE (adaptive orb) | 184 | 2720 | 332 / — | 991.56M + 886.9k + 14.78M = **1.01B** | 4.10B | 60.56 mHa / 0.9850 | 2.649 |
+| H4-eq-0.90A | A-CASE (nonorth) | 184 | 8192 | 510 / — | 866.19M + 787.4k + 93.01M = **959.99M** | — | 18.25 mHa / 0.9878 | 5.405 |
+| H4-eq-0.90A | ADAPT-GCIM | 184 | 184 | 69 / — | — | — | 23.31 mHa / 0.9890 | 0.023 |
+| H4-stretch-2.00A | SCI (canonical) | 184 | 0 | 0 / 0 | 0 | 0 | — | 0.010 |
+| H4-stretch-2.00A | A-CASE (canonical) | 184 | 2720 | 318 / — | 424.33M + 1.17M + 34.11M = **459.61M** | 4.61B | 35.53 mHa / 0.8774 | 0.115 |
+| H4-stretch-2.00A | A-CASE (adaptive orb) | 184 | 2720 | 318 / — | 424.33M + 1.17M + 34.11M = **459.61M** | 4.61B | 55.41 mHa / 0.7329 | 0.641 |
+| H4-stretch-2.00A | A-CASE (nonorth) | 184 | 8192 | 494 / — | — | — | 115.98 mHa / 0.2823 | 2.209 |
+| H4-stretch-2.00A | ADAPT-GCIM | 184 | 184 | 69 / — | — | — | 15.46 mHa / 0.9607 | 0.018 |
+| H4-dimer-1.40_4.00A | SCI (canonical) | 200 | 0 | 0 / 0 | 0 | 0 | — | 0.009 |
+| H4-dimer-1.40_4.00A | A-CASE (canonical) | 200 | 3040 | 344 / — | 385.70M + 767.4k + 17.15M = **403.62M** | 2.78B | 11.90 mHa / 0.9837 | 0.099 |
+| H4-dimer-1.40_4.00A | A-CASE (adaptive orb) | 360 | 6184 | 642 / — | 162.93M + 326.4k + 5.43M = **168.69M** | 993.09M | 13.49 mHa / 0.9900 | 0.782 |
+| H4-dimer-1.40_4.00A | A-CASE (nonorth) | 360 | 16327 | 946 / — | — | — | 15.08 mHa / 0.9879 | 6.174 |
+| H4-dimer-1.40_4.00A | ADAPT-GCIM | 200 | 200 | 69 / — | — | — | 83.95 mHa / 0.9053 | 0.018 |
+| LiH-eq-1.595A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.006 |
+| LiH-eq-1.595A-cas4e4o | A-CASE (canonical) | 104 | 2876 | 90 / 51 | 95.09M + 55.4k + 790.7k = **95.94M** | 328.04M | 22.94 mHa / 0.9472 | 0.144 |
+| LiH-eq-1.595A-cas4e4o | A-CASE (adaptive orb) | 104 | 2876 | 90 / 51 | 95.09M + 55.4k + 790.7k = **95.94M** | 328.04M | 19.17 mHa / 0.9485 | 0.473 |
+| LiH-eq-1.595A-cas4e4o | A-CASE (nonorth) | 104 | 3539 | 313 / — | 110.65M + 335.8k + 159.88M = **270.87M** | 16.31B | 4.46 mHa / 0.9965 | 9.614 |
+| LiH-eq-1.595A-cas4e4o | ADAPT-GCIM | 104 | 104 | 23 / — | 449.52M + 2.10M + 954.15M = **1.41B** | — | 12.15 mHa / 0.9693 | 0.012 |
+| LiH-stretch-3.00A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.005 |
+| LiH-stretch-3.00A-cas4e4o | A-CASE (canonical) | 104 | 2876 | 90 / 54 | 102.61M + 84.4k + 2.70M = **105.40M** | 541.57M | 33.27 mHa / 0.8954 | 0.158 |
+| LiH-stretch-3.00A-cas4e4o | A-CASE (adaptive orb) | 104 | 2876 | 62 / 41 | 107.84M + 79.0k + 2.12M = **110.03M** | 495.55M | 16.05 mHa / 0.9069 | 0.468 |
+| LiH-stretch-3.00A-cas4e4o | A-CASE (nonorth) | 104 | 4090 | 311 / — | 156.86M + 50.3k + 933.3k = **157.84M** | 499.92M | 7.39 mHa / 0.9678 | 12.242 |
+| LiH-stretch-3.00A-cas4e4o | ADAPT-GCIM | 104 | 104 | 25 / — | 485.05M + 1.22M + 794.32M = **1.28B** | 80.80B | 7.58 mHa / 0.9789 | 0.012 |
+| BeH2-eq-1.326A-cas4e4o | SCI (canonical) | 60 | 0 | 0 / 0 | 0 | 0 | — | 0.007 |
+| BeH2-eq-1.326A-cas4e4o | A-CASE (canonical) | 60 | 2346 | 42 / 17 | 231.54M + 98.9k + 628.2k = **232.27M** | 665.45M | 13.79 mHa / 0.9929 | 0.099 |
+| BeH2-eq-1.326A-cas4e4o | A-CASE (adaptive orb) | 60 | 2346 | 42 / 17 | 231.54M + 98.9k + 628.2k = **232.27M** | 665.45M | 17.23 mHa / 0.9927 | 0.446 |
+| BeH2-eq-1.326A-cas4e4o | A-CASE (nonorth) | 60 | 1995 | 193 / 25 | 101.13M + 113.3k + 10.13M = **111.38M** | 1.28B | 5.14 mHa / 0.9933 | 3.805 |
+| BeH2-eq-1.326A-cas4e4o | ADAPT-GCIM | 60 | 60 | 13 / — | 750.50M + 3.29M + 817.89M = **1.57B** | 84.04B | 20.72 mHa / 0.9494 | 0.015 |
+| BeH2-stretch-2.652A-cas4e4o | SCI (canonical) | 104 | 0 | 0 / 0 | 0 | 0 | — | 0.006 |
+| BeH2-stretch-2.652A-cas4e4o | A-CASE (canonical) | 104 | 3590 | 126 / 44 | 208.85M + 267.5k + 6.76M = **215.88M** | 1.24B | 10.78 mHa / 0.9667 | 0.192 |
+| BeH2-stretch-2.652A-cas4e4o | A-CASE (adaptive orb) | 104 | 3590 | 126 / 46 | 198.91M + 201.0k + 4.63M = **203.73M** | 991.87M | 26.83 mHa / 0.9735 | 0.825 |
+| BeH2-stretch-2.652A-cas4e4o | A-CASE (nonorth) | 104 | 4094 | 313 / — | — | — | 18.50 mHa / 0.9743 | 13.002 |
+| BeH2-stretch-2.652A-cas4e4o | ADAPT-GCIM | 104 | 104 | 21 / — | 676.96M + 1.83M + 736.61M = **1.42B** | 75.58B | 8.44 mHa / 0.9885 | 0.012 |
 | H2O-stretch-1.915A-cas6e5o | SCI (canonical) | 251 | 0 | 0 / 0 | 0 | 0 | — | 0.016 |
-| H2O-stretch-1.915A-cas6e5o | A-CASE (canonical) | 251 | 7168 | 716 / — | 13.06B + 961.4k + 75.38M = **13.14B** | 41.09B | 447.21 mHa / 0.1610 | 0.210 |
-| H2O-stretch-1.915A-cas6e5o | A-CASE (adaptive orb) | 251 | 7168 | 731 / — | 13.09B + 912.9k + 71.28M = **13.16B** | 40.76B | 496.87 mHa / 0.4038 | 3.300 |
-| H2O-stretch-1.915A-cas6e5o | A-CASE (nonorth) | 251 | 56240 | 2633 / — | — | — | 58.18 mHa / 0.6084 | 10.268 |
-| H2O-stretch-1.915A-cas6e5o | ADAPT-GCIM | 251 | 251 | 77 / — | — | — | 1351.54 mHa / 0.0024 | 0.027 |
+| H2O-stretch-1.915A-cas6e5o | A-CASE (canonical) | 251 | 7168 | 716 / — | 13.06B + 1.68M + 76.08M = **13.14B** | 41.23B | 451.98 mHa / 0.4922 | 0.205 |
+| H2O-stretch-1.915A-cas6e5o | A-CASE (adaptive orb) | 251 | 7168 | 731 / — | 13.09B + 1.62M + 71.97M = **13.17B** | 40.90B | 365.48 mHa / 0.4949 | 3.885 |
+| H2O-stretch-1.915A-cas6e5o | A-CASE (nonorth) | 251 | 56240 | 2633 / — | — | — | 125.10 mHa / 0.6468 | 12.394 |
+| H2O-stretch-1.915A-cas6e5o | ADAPT-GCIM | 251 | 251 | 77 / — | — | — | 1337.39 mHa / 0.0115 | 0.033 |

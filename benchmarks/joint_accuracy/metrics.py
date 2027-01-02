@@ -37,11 +37,12 @@ from dataclasses import dataclass
 import math
 import os
 import time
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
 import numpy as np
-from scipy.linalg import expm
-from scipy.sparse import csr_matrix, vstack
+
+if TYPE_CHECKING:
+    from scipy.sparse import csr_matrix
 
 from clifford_qc.backends import SectorStatevectorBackend
 from clifford_qc.fermion import c_op, cdag_op
@@ -148,6 +149,9 @@ def _pauli_weight(n: int, code: int) -> int:
 
 def _spin_csf_space(model, target_spin: int = 0):
     """Build lexicographic spin-projected CSFs and spin-projected SD generators."""
+    from scipy.linalg import expm
+    from scipy.sparse import csr_matrix, vstack
+
     n = model.n
     n_electrons = int(model.metadata["n_electrons"])
     sector = SectorStatevectorBackend(n, n_electrons, float(target_spin))
@@ -201,10 +205,76 @@ def _determinant_expectation(bits: str, code: int) -> float:
     return sign
 
 
+def _calibration_variance_coeff(
+    n: int,
+    word_coeffs: Mapping[int, float],
+    word_expectations: Mapping[int, float] | Callable[[int], float],
+    readout: ReadoutNoiseSpec,
+    *,
+    letter_signs: Mapping[int, float] | None = None,
+) -> float:
+    """First-order shared two-circuit asymmetric calibration variance coefficient ``C_cal``.
+
+    For independent single-qubit asymmetric readout channels with flip rates
+    ``alpha = P(1|0)``, ``beta = P(0|1)``, determinant ``d = 1 - alpha - beta``,
+    and equal calibration batches ``N_cal / 2`` on ``|0...0>`` and ``|1...1>``,
+    the exact single-qubit inverse score is
+    ``s_q(z) = (z - (beta_q - alpha_q)) / (1 - alpha_q - beta_q)``.
+    Differentiating the signed observable estimator ``sum_w c_w <P_w>_hat`` at
+    ``(alpha, beta)`` yields per-qubit sensitivities
+        ``J_{alpha,q} = (1 / d) * sum_{w: q in supp(w)} c_w * (sigma_q <P_{w\\q}> + <P_w>)``,
+        ``J_{beta,q}  = (1 / d) * sum_{w: q in supp(w)} c_w * (<P_w> - sigma_q <P_{w\\q}>)``,
+    where ``sigma_q in {+1, -1}`` is the single-qubit readout sign mapping
+    Pauli letter ``letter in {1, 2, 3}`` to ``sigma_q Z`` (default ``+1`` for
+    positive single-qubit QWC rotations ``H X H = +Z``, ``H S^dag Y S H = +Z``,
+    ``I Z I = +Z``).  Summing signed contributions before squaring preserves
+    cancellations across shared calibration parameters; the total calibration
+    variance is ``C_cal / N_cal`` with
+        ``C_cal = sum_q [J_{alpha,q}^2 * 2 alpha (1-alpha) + J_{beta,q}^2 * 2 beta (1-beta)]``.
+    """
+    if readout.alpha == 0.0 and readout.beta == 0.0:
+        return 0.0
+
+    det = readout.determinant
+    var_alpha_unit = 2.0 * readout.alpha * (1.0 - readout.alpha)
+    var_beta_unit = 2.0 * readout.beta * (1.0 - readout.beta)
+    is_callable = callable(word_expectations)
+
+    def _exp(code: int) -> float:
+        if code == 0:
+            return 1.0
+        if is_callable:
+            return float(word_expectations(code))  # type: ignore[operator]
+        return float(word_expectations.get(code, 0.0))  # type: ignore[union-attr]
+
+    c_cal = 0.0
+    for q in range(n):
+        j_alpha = 0.0
+        j_beta = 0.0
+        shift = 2 * q
+        mask = ~(3 << shift)
+        for code, coeff in word_coeffs.items():
+            if code == 0 or coeff == 0.0:
+                continue
+            letter = (code >> shift) & 3
+            if letter == 0:
+                continue
+            mu_w = _exp(code)
+            mu_rest = _exp(code & mask)
+            sigma_q = 1.0 if letter_signs is None else float(letter_signs.get(letter, 1.0))
+            signed_rest = sigma_q * mu_rest
+            j_alpha += coeff * (signed_rest + mu_w)
+            j_beta += coeff * (mu_w - signed_rest)
+        j_alpha /= det
+        j_beta /= det
+        c_cal += (j_alpha * j_alpha) * var_alpha_unit + (j_beta * j_beta) * var_beta_unit
+    return float(c_cal)
+
+
 def _calibrated_shot_breakdown(
     n: int,
-    word_weights: dict[int, float],
-    word_expectations: dict[int, float],
+    word_coeffs: Mapping[int, float],
+    word_expectations: Mapping[int, float] | Callable[[int], float],
     *,
     target_mha: float,
     noiseless_error_mha: float,
@@ -213,13 +283,19 @@ def _calibrated_shot_breakdown(
     selection_scale: float,
     n_settings_qwc: int,
     qwc_grouped_var: float,
+    final_variance_override: float | None = None,
 ) -> dict[str, Any]:
     """Compute explicit selection + calibration + final shot budgets for ``target_mha``.
 
     Uses exact readout-determinant variance inflation ``prod_{q in supp(w)} d_q^{-2}``
-    for final grouped estimation, first-order shared calibration error propagation
-    for two-circuit ``ReadoutCalibration``, and Hadamard-test / grouped-entry
-    accounting for selection.  If the noiseless truncation bias already exceeds
+    (or ``final_variance_override`` for non-QWC protocols such as ADAPT-GCIM) for
+    final estimation, full first-order asymmetric shared calibration propagation
+    (attenuation + offset with signed coefficients) for two-circuit
+    ``ReadoutCalibration``, and Hadamard-test / grouped-entry accounting for
+    selection.  Jointly allocates ``calibration_shots`` and
+    ``final_estimation_shots`` and verifies after integer rounding that the
+    achieved RMSE (including noiseless truncation bias) does not exceed
+    ``target_mha``.  If the noiseless truncation bias already exceeds
     ``target_mha``, marks ``reachable=False`` and returns ``None`` for shot counts.
     """
     target_ha = target_mha * 1e-3
@@ -229,6 +305,7 @@ def _calibrated_shot_breakdown(
             "target_mha": float(target_mha),
             "reachable": False,
             "noiseless_error_mha": float(noiseless_error_mha),
+            "achieved_rmse_mha": None,
             "selection_shots": None,
             "calibration_shots": None,
             "final_estimation_shots": None,
@@ -239,54 +316,75 @@ def _calibrated_shot_breakdown(
     stat_budget_sq = max(1e-18, target_ha * target_ha - bias_ha * bias_ha)
     det = readout.determinant
 
-    # 1. Readout-inflated grouped variance for final Ritz functional estimation.
-    inflated_weights = {
-        code: weight / (det ** _pauli_weight(n, code))
-        for code, weight in word_weights.items()
-        if code != 0 and weight > 1e-14
-    }
-    if inflated_weights:
-        _, v_final, _ = _fast_qwc_sorted_insertion(n, inflated_weights)
+    # 1. Readout-inflated variance for final estimation (magnitudes only for QWC grouping).
+    if final_variance_override is not None:
+        v_final = float(final_variance_override)
     else:
-        v_final = qwc_grouped_var
+        inflated_weights = {
+            code: abs(coeff) / (det ** _pauli_weight(n, code))
+            for code, coeff in word_coeffs.items()
+            if code != 0 and abs(coeff) > 1e-14
+        }
+        if inflated_weights:
+            _, v_final, _ = _fast_qwc_sorted_insertion(n, inflated_weights)
+        else:
+            v_final = float(qwc_grouped_var)
 
-    # 2. Shared two-circuit calibration variance C_cal / N_cal:
-    #    J_q = -(1 / d_q) * sum_{w: q in supp(w)} g_w * <P_w>
-    #    Var(d_q) = 2 * [alpha(1-alpha) + beta(1-beta)] / N_cal
-    var_dq_unit = 2.0 * (
-        readout.alpha * (1.0 - readout.alpha) + readout.beta * (1.0 - readout.beta)
-    )
-    c_cal = 0.0
-    for q in range(n):
-        j_q = 0.0
-        for code, weight in word_weights.items():
-            if code != 0 and ((code >> (2 * q)) & 3) != 0:
-                j_q += weight * word_expectations.get(code, 0.0)
-        j_q /= det
-        c_cal += (j_q * j_q) * var_dq_unit
+    # 2. Full asymmetric shared two-circuit calibration variance C_cal / N_cal
+    #    preserving signed coefficients before squaring.
+    c_cal = _calibration_variance_coeff(n, word_coeffs, word_expectations, readout)
 
-    # Optimal Cauchy-Schwarz split between final estimation and calibration shots:
+    # Joint Cauchy-Schwarz allocation between final estimation and calibration shots,
+    # respecting the even-batch calibration floor and checking achieved RMSE after rounding.
+    noisy = readout.alpha > 0.0 or readout.beta > 0.0
     root_final = math.sqrt(max(0.0, v_final))
     root_cal = math.sqrt(max(0.0, c_cal))
     denom_sum = root_final + root_cal
-    if denom_sum > 0.0:
-        final_shots = int(math.ceil((root_final * denom_sum) / stat_budget_sq))
-        cal_shots = int(math.ceil((root_cal * denom_sum) / stat_budget_sq))
-    else:
-        final_shots = 0
+
+    if not noisy:
         cal_shots = 0
-    if readout.alpha > 0.0 or readout.beta > 0.0:
-        cal_shots = max(cal_shots, readout.calibration_min_shots)
-        # Ensure even split between |0...0> and |1...1> calibration batches
+        final_shots = int(math.ceil(v_final / stat_budget_sq)) if v_final > 0.0 else 0
+    else:
+        cal_floor = int(readout.calibration_min_shots)
+        if cal_floor % 2:
+            cal_floor += 1
+        cal_opt = (
+            int(math.ceil((root_cal * denom_sum) / stat_budget_sq))
+            if (denom_sum > 0.0 and c_cal > 0.0)
+            else 0
+        )
+        cal_shots = max(cal_floor, cal_opt)
         if cal_shots % 2:
             cal_shots += 1
-    else:
-        cal_shots = 0
+        if v_final > 0.0:
+            rem_var = stat_budget_sq - (c_cal / cal_shots if cal_shots > 0 else 0.0)
+            if rem_var <= 0.0:
+                cal_shots = max(cal_shots + 2, int(math.ceil(2.0 * c_cal / stat_budget_sq)))
+                if cal_shots % 2:
+                    cal_shots += 1
+                rem_var = stat_budget_sq - c_cal / cal_shots
+            final_shots = max(1, int(math.ceil(v_final / rem_var)))
+        else:
+            final_shots = 0
+            if c_cal > 0.0 and (cal_shots == 0 or c_cal / cal_shots > stat_budget_sq):
+                cal_shots = int(math.ceil(c_cal / stat_budget_sq))
+                if cal_shots % 2:
+                    cal_shots += 1
 
-    # 3. Selection shots: enough precision per selection entry to resolve couplings
-    #    at sqrt(target_ha * scale_floor) scale (consistent with community protocol
-    #    where selection precision scales with selection_entries and L1 norm).
-    #    Specifically, require standard error per selection entry <= max(2 * target_ha, 2e-3 Ha).
+    def _achieved_rmse_ha(n_fin: int, n_cal: int) -> float:
+        var = (v_final / n_fin if n_fin > 0 else 0.0) + (c_cal / n_cal if n_cal > 0 else 0.0)
+        return math.sqrt(bias_ha * bias_ha + var)
+
+    while _achieved_rmse_ha(final_shots, cal_shots) > target_ha:
+        if v_final > 0.0:
+            final_shots += 1
+        elif noisy and c_cal > 0.0:
+            cal_shots += 2
+        else:
+            break
+    achieved_rmse_mha = _achieved_rmse_ha(final_shots, cal_shots) * 1e3
+
+    # 3. Selection shots: require standard error per selection entry <= max(2 * target_ha, 2e-3 Ha).
     sel_tol = max(2.0 * target_ha, 2.0e-3)
     if selection_entries > 0 and selection_scale > 0.0:
         shots_per_entry = max(1, int(math.ceil((selection_scale / sel_tol) ** 2)))
@@ -299,6 +397,7 @@ def _calibrated_shot_breakdown(
         "target_mha": float(target_mha),
         "reachable": True,
         "noiseless_error_mha": float(noiseless_error_mha),
+        "achieved_rmse_mha": float(achieved_rmse_mha),
         "selection_shots": int(selection_shots),
         "calibration_shots": int(cal_shots),
         "final_estimation_shots": int(final_shots),
@@ -319,18 +418,23 @@ def _empirical_calibrated_pencil_trials(
     norm_h: float,
     orthogonal: bool,
     readout: ReadoutNoiseSpec,
-    selection_entries: int,
     seed_offset: int = 0,
     tau_s: float = DEFAULT_TAU_S,
     max_condition: float = DEFAULT_MAX_CONDITION,
 ) -> dict[str, Any]:
-    """Multi-seed empirical finite-shot trial with explicit two-circuit ReadoutCalibration.
+    """Multi-seed empirical finite-shot trial conditional on the fixed preselected subspace.
 
     Draws real asymmetric readout calibration errors via ``ReadoutCalibration``,
-    samples independent signed matrix-element estimates degraded by the channel
-    determinant and inverted with the estimated calibration, and solves the
-    reconstructed pencil to measure empirical error, fidelity, retained rank,
-    and conditioning.
+    samples independent matrix-element estimates degraded by both the channel
+    determinant and asymmetric offset ``beta - alpha``, inverts them with the
+    fitted calibration, and solves the reconstructed pencil to measure empirical
+    error, fidelity, retained rank, and conditioning.
+
+    Scope note: every seed evaluates the **same fixed preselected subspace**
+    (``selection_mode = "conditional_on_fixed_selection"``,
+    ``selection_resampled = False``, ``selection_shots = 0``).  These trials do
+    not include the variability of re-running noisy subspace selection;
+    selection shots are priced separately in the asymptotic target budgets.
     """
     m = S_exact.shape[0]
     n_seeds = readout.empirical_seeds
@@ -338,9 +442,8 @@ def _empirical_calibrated_pencil_trials(
     cal_shots = min(readout.calibration_min_shots, max(400, total_budget // 10))
     if cal_shots % 2:
         cal_shots += 1
-    rem = total_budget - cal_shots
-    sel_shots = rem // 4 if selection_entries > 0 else 0
-    final_shots = rem - sel_shots
+    sel_shots = 0
+    final_shots = total_budget - cal_shots
 
     n_h_entries = m * (m + 1) // 2
     n_s_entries = 0 if orthogonal else m * (m - 1) // 2
@@ -361,6 +464,7 @@ def _empirical_calibrated_pencil_trials(
     H_shifted = H_norm - shift * S_norm
     scale_h = max(float(norm_h), float(np.max(np.abs(H_shifted))) + 1e-6)
     true_det = readout.determinant
+    true_delta = readout.beta - readout.alpha
 
     errors_mha: list[float] = []
     fidelities: list[float] = []
@@ -381,16 +485,18 @@ def _empirical_calibrated_pencil_trials(
             one_shots=cal_shots // 2,
         )
         est_det = float(np.mean(cal.determinants))
+        est_delta = float(np.mean(cal.beta - cal.alpha))
 
-        # Sample upper-triangular normalized Hamiltonian entries under readout damping & inversion
+        # Sample upper-triangular normalized Hamiltonian entries under asymmetric readout & inversion
         H_hat = np.zeros_like(H_shifted, dtype=complex)
         for i in range(m):
             for j in range(i, m):
                 mu = float(np.real(H_shifted[i, j]))
-                p_plus = np.clip(0.5 + (true_det * mu) / (2.0 * scale_h), 0.0, 1.0)
+                obs_mu = true_det * (mu / scale_h) + true_delta
+                p_plus = np.clip(0.5 * (1.0 + obs_mu), 0.0, 1.0)
                 k_plus = int(rng.binomial(shots_per_entry, p_plus))
                 raw_mean = 2.0 * (k_plus / shots_per_entry) - 1.0
-                est = scale_h * (raw_mean / est_det)
+                est = scale_h * ((raw_mean - est_delta) / est_det)
                 H_hat[i, j] = est
                 H_hat[j, i] = est
 
@@ -402,9 +508,11 @@ def _empirical_calibrated_pencil_trials(
             for i in range(m):
                 for j in range(i + 1, m):
                     mu_s = float(np.real(S_norm[i, j]))
-                    p_s = np.clip(0.5 + (true_det * mu_s) / 2.0, 0.0, 1.0)
+                    obs_s = true_det * mu_s + true_delta
+                    p_s = np.clip(0.5 * (1.0 + obs_s), 0.0, 1.0)
                     k_s = int(rng.binomial(shots_per_entry, p_s))
-                    est_s = (2.0 * (k_s / shots_per_entry) - 1.0) / est_det
+                    raw_s = 2.0 * (k_s / shots_per_entry) - 1.0
+                    est_s = (raw_s - est_delta) / est_det
                     S_hat[i, j] = est_s
                     S_hat[j, i] = est_s
             noise_floor = max(tau_s, 3.0 * math.sqrt(m / max(1.0, shots_per_entry)) / est_det)
@@ -436,6 +544,8 @@ def _empirical_calibrated_pencil_trials(
     valid_err = [e for e in errors_mha if math.isfinite(e)]
     valid_cond = [c for c in conds if math.isfinite(c)]
     return {
+        "selection_mode": "conditional_on_fixed_selection",
+        "selection_resampled": False,
         "seeds": int(n_seeds),
         "valid_seeds": len(valid_err),
         "selection_shots": int(sel_shots),
@@ -544,20 +654,23 @@ def _measure_bank_and_plan(
     *,
     ref_bits: str,
     n_qubits: int,
-) -> tuple[dict[str, Any], dict[int, float], dict[int, float], float]:
+) -> tuple[dict[str, Any], dict[int, float], Callable[[int], float], float]:
     """Compute exact unique Pauli words, QWC settings, optional block-2 settings, and timing."""
     t_plan = time.perf_counter()
     bank_res = bank.resources(indices)
     word_universe = int(bank_res["word_universe"])
     rf = ritz_functional(bank, indices, result.ritz_vector(0), result.ground_energy)
-    word_weights = {
-        int(code): float(abs(coeff))
+    # Keep signed coefficients for calibration Jacobian cancellation; use magnitudes only for grouping.
+    word_coeffs = {
+        int(code): float(np.real(coeff))
         for code, coeff in rf.coefficients.items()
         if int(code) != 0 and abs(coeff) > 1e-12
     }
-    word_exps = {
-        code: _determinant_expectation(ref_bits, code) for code in word_weights
-    }
+    word_weights = {code: abs(val) for code, val in word_coeffs.items()}
+
+    def _ref_expectation(code: int) -> float:
+        return _determinant_expectation(ref_bits, code)
+
     qwc_settings, qwc_var, crawford_r = _fast_qwc_sorted_insertion(n_qubits, word_weights)
 
     block2_settings: int | None = None
@@ -587,7 +700,7 @@ def _measure_bank_and_plan(
         "pauli_products": int(bank_res.get("pauli_products", 0)),
         "stored_coefficients": int(bank_res.get("stored_coefficients", 0)),
     }
-    return summary, word_weights, word_exps, float(plan_seconds)
+    return summary, word_coeffs, _ref_expectation, float(plan_seconds)
 
 
 def _csf_generator(n: int, ref_mask: int, sector_basis: np.ndarray, csf_col: np.ndarray, label: str) -> Generator:
@@ -697,6 +810,8 @@ def _evaluate_orthogonal_arm(
             "shots_1_6_mha": {
                 "target_mha": 1.6,
                 "reachable": tb.energy_error * 1e3 <= 1.6,
+                "noiseless_error_mha": tb.energy_error * 1e3,
+                "achieved_rmse_mha": tb.energy_error * 1e3 if tb.energy_error * 1e3 <= 1.6 else None,
                 "selection_shots": 0,
                 "calibration_shots": 0,
                 "final_estimation_shots": 0,
@@ -705,6 +820,8 @@ def _evaluate_orthogonal_arm(
             "shots_0_16_mha": {
                 "target_mha": 0.16,
                 "reachable": tb.energy_error * 1e3 <= 0.16,
+                "noiseless_error_mha": tb.energy_error * 1e3,
+                "achieved_rmse_mha": tb.energy_error * 1e3 if tb.energy_error * 1e3 <= 0.16 else None,
                 "selection_shots": 0,
                 "calibration_shots": 0,
                 "final_estimation_shots": 0,
@@ -735,13 +852,13 @@ def _evaluate_orthogonal_arm(
     bank_result = bank.solve(bank_indices)
     bank_seconds = time.perf_counter() - t_bank
 
-    meas, word_weights, word_exps, plan_seconds = _measure_bank_and_plan(
+    meas, word_coeffs, word_exps, plan_seconds = _measure_bank_and_plan(
         bank, bank_indices, bank_result, ref_bits=ref.bits, n_qubits=model.n
     )
     sel_entries = d + (m_cap - 1) * (2 * d - m_cap) // 2
     shots_16 = _calibrated_shot_breakdown(
         model.n,
-        word_weights,
+        word_coeffs,
         word_exps,
         target_mha=1.6,
         noiseless_error_mha=tb.energy_error * 1e3,
@@ -753,7 +870,7 @@ def _evaluate_orthogonal_arm(
     )
     shots_016 = _calibrated_shot_breakdown(
         model.n,
-        word_weights,
+        word_coeffs,
         word_exps,
         target_mha=0.16,
         noiseless_error_mha=tb.energy_error * 1e3,
@@ -773,7 +890,6 @@ def _evaluate_orthogonal_arm(
         norm_h=ham_l1,
         orthogonal=True,
         readout=readout,
-        selection_entries=sel_entries,
         seed_offset=seed_offset,
     )
     total_classical = (
@@ -860,7 +976,7 @@ def _evaluate_nonorthogonal_acase_arm(
     path_errors_mha = [(e - spectrum.ground_energy) * 1e3 for e in adaptive.energy_history]
     ham_words = sum(1 for code in model.hamiltonian.terms if code != 0)
     ham_l1 = float(sum(abs(val) for code, val in model.hamiltonian.terms.items() if code != 0))
-    meas, word_weights, word_exps, plan_seconds = _measure_bank_and_plan(
+    meas, word_coeffs, word_exps, plan_seconds = _measure_bank_and_plan(
         adaptive.bank,
         adaptive.indices,
         adaptive.result,
@@ -873,7 +989,7 @@ def _evaluate_nonorthogonal_acase_arm(
     sel_entries = pool_size + max(0, m_ret - 1) * max(1, pool_size)
     shots_16 = _calibrated_shot_breakdown(
         model.n,
-        word_weights,
+        word_coeffs,
         word_exps,
         target_mha=1.6,
         noiseless_error_mha=tb.energy_error * 1e3,
@@ -885,7 +1001,7 @@ def _evaluate_nonorthogonal_acase_arm(
     )
     shots_016 = _calibrated_shot_breakdown(
         model.n,
-        word_weights,
+        word_coeffs,
         word_exps,
         target_mha=0.16,
         noiseless_error_mha=tb.energy_error * 1e3,
@@ -910,7 +1026,6 @@ def _evaluate_nonorthogonal_acase_arm(
         norm_h=ham_l1,
         orthogonal=False,
         readout=readout,
-        selection_entries=sel_entries,
         seed_offset=seed_offset,
     )
     total_classical = (
@@ -1017,16 +1132,22 @@ def _evaluate_adapt_gcim_arm(
     det = readout.determinant
     v_final_approx = float(final_entries) * ((ham_l1 / det) ** 2)
     ref_bits = DeterminantReference.from_program(model.reference).bits
-    ham_weights = {
-        int(code): float(abs(val)) for code, val in model.hamiltonian.terms.items() if int(code) != 0
+    ham_coeffs = {
+        int(code): float(np.real(val))
+        for code, val in model.hamiltonian.terms.items()
+        if int(code) != 0 and abs(val) > 1e-12
     }
-    ham_exps = {code: _determinant_expectation(ref_bits, code) for code in ham_weights}
+    ham_weights = {code: abs(val) for code, val in ham_coeffs.items()}
+
+    def _ref_expectation(code: int) -> float:
+        return _determinant_expectation(ref_bits, code)
+
     qwc_h, _, r_hat_h = _fast_qwc_sorted_insertion(model.n, ham_weights)
 
     shots_16 = _calibrated_shot_breakdown(
         model.n,
-        ham_weights,
-        ham_exps,
+        ham_coeffs,
+        _ref_expectation,
         target_mha=1.6,
         noiseless_error_mha=tb.energy_error * 1e3,
         readout=readout,
@@ -1034,11 +1155,12 @@ def _evaluate_adapt_gcim_arm(
         selection_scale=2.0 * ham_l1,
         n_settings_qwc=final_entries,
         qwc_grouped_var=v_final_approx,
+        final_variance_override=v_final_approx,
     )
     shots_016 = _calibrated_shot_breakdown(
         model.n,
-        ham_weights,
-        ham_exps,
+        ham_coeffs,
+        _ref_expectation,
         target_mha=0.16,
         noiseless_error_mha=tb.energy_error * 1e3,
         readout=readout,
@@ -1046,15 +1168,8 @@ def _evaluate_adapt_gcim_arm(
         selection_scale=2.0 * ham_l1,
         n_settings_qwc=final_entries,
         qwc_grouped_var=v_final_approx,
+        final_variance_override=v_final_approx,
     )
-    for target_mha, rec in ((1.6, shots_16), (0.16, shots_016)):
-        if rec["reachable"]:
-            stat_sq = max(1e-18, (target_mha * 1e-3) ** 2 - (max(0.0, tb.energy_error) ** 2))
-            gcim_final = int(math.ceil(v_final_approx / stat_sq))
-            rec["final_estimation_shots"] = gcim_final
-            rec["total_shots"] = (
-                rec["selection_shots"] + rec["calibration_shots"] + gcim_final
-            )
 
     S_gcim = B_sec.conj().T @ B_sec
     H_gcim = B_sec.conj().T @ (H_sec @ B_sec)
@@ -1067,7 +1182,6 @@ def _evaluate_adapt_gcim_arm(
         norm_h=ham_l1,
         orthogonal=False,
         readout=readout,
-        selection_entries=sel_entries,
         seed_offset=seed_offset,
     )
     total_classical = selection_seconds + eig_seconds

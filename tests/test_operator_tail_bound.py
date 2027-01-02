@@ -262,3 +262,93 @@ def test_tail_bound_trajectory_matrix_api():
     assert traj.residual_weights[1] >= traj.residual_weights[2] - 1e-12
     assert traj.energy_errors[0] >= traj.energy_errors[1] - 1e-12
     assert traj.energy_errors[1] >= traj.energy_errors[2] - 1e-12
+
+
+def test_ritz_result_retains_solved_subspace_and_rejects_incompatible_cutoffs():
+    from clifford_qc.subspace.linalg import solve_projected
+
+    # Exact counterexample from PR review: rank-1 solve at tau_s=0.001 drops the
+    # small overlap mode carrying |psi_0>, leaving Ritz error ~0.999975 Ha.
+    B = np.array([[0.0, 0.01], [1.0, 1.0]], dtype=complex)
+    H = np.diag([0.0, 1.0]).astype(complex)
+    S = B.conj().T @ B
+    Hm = B.conj().T @ H @ B
+    g = B.conj().T @ np.array([1.0, 0.0], dtype=complex)
+
+    solved = solve_projected(S, Hm, tau_s=0.001)
+    assert solved.effective_rank == 1
+
+    # Passing ritz_result without repeating tau_s must derive the projector from solved.
+    tb = operator_tail_bound_from_gram(
+        S,
+        Hm,
+        g,
+        ground_energy=0.0,
+        first_excited_energy=1.0,
+        max_energy=1.0,
+        ritz_result=solved,
+    )
+    assert tb.retained_rank == 1
+    assert tb.numerical_rank == 2
+    assert tb.bounds_satisfied is True
+    assert tb.energy_error == pytest.approx(solved.ground_energy, abs=1e-12)
+    assert tb.energy_error == pytest.approx(0.999975, abs=1e-4)
+    assert tb.lower_bound == pytest.approx(tb.energy_error, abs=1e-12)
+    assert tb.upper_bound == pytest.approx(tb.energy_error, abs=1e-12)
+    assert tb.truncation_weight_loss > 0.99
+
+    # Repeating a compatible cutoff reproduces the exact same rank-1 bracket.
+    tb_repeat = operator_tail_bound_from_gram(
+        S,
+        Hm,
+        g,
+        ground_energy=0.0,
+        first_excited_energy=1.0,
+        max_energy=1.0,
+        tau_s=0.001,
+        ritz_result=solved,
+    )
+    assert tb_repeat.retained_rank == 1
+    assert tb_repeat.r_m == pytest.approx(tb.r_m, abs=1e-12)
+    assert tb_repeat.bounds_satisfied is True
+
+    # Explicit incompatible truncation settings must be rejected.
+    with pytest.raises(ValueError, match="disagrees with supplied ritz_result"):
+        operator_tail_bound_from_gram(
+            S,
+            Hm,
+            g,
+            ground_energy=0.0,
+            first_excited_energy=1.0,
+            max_energy=1.0,
+            tau_s=1e-10,
+            ritz_result=solved,
+        )
+
+    # Also works when solved used overlap_noise_floor without repeating cutoffs.
+    solved_nf = solve_projected(S, Hm, overlap_noise_floor=0.001)
+    tb_nf = operator_tail_bound_from_gram(
+        S,
+        Hm,
+        g,
+        ground_energy=0.0,
+        first_excited_energy=1.0,
+        max_energy=1.0,
+        ritz_result=solved_nf,
+    )
+    assert tb_nf.retained_rank == 1
+    assert tb_nf.r_m == pytest.approx(tb.r_m, abs=1e-12)
+    assert tb_nf.bounds_satisfied is True
+
+    # Passing a ritz_result solved for a different Hamiltonian must be rejected.
+    with pytest.raises(ValueError, match="disagrees with projected_hamiltonian"):
+        operator_tail_bound_from_gram(
+            S,
+            Hm + 0.5 * S,
+            g,
+            ground_energy=0.0,
+            first_excited_energy=1.0,
+            max_energy=1.0,
+            ritz_result=solved,
+        )
+
