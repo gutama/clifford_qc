@@ -7,6 +7,10 @@ with nearly dependent generators.**
 
 The declaration below was committed in `f66307f` before any evaluation family ran.
 
+**Follow-up:** the recalibration gain below holds for a single drift step only. When rates keep moving,
+recalibrating once without a drift prior is much worse than not recalibrating; see
+[`CONTINUOUS_DRIFT_STUDY.md`](CONTINUOUS_DRIFT_STUDY.md).
+
 ## Results
 
 Ratios below 1 favour the ingredient. Intervals are 98.75%. Bold marks an interval entirely below 1,
