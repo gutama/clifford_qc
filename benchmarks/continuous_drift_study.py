@@ -162,16 +162,15 @@ def run_cell(d: rc.Design, budget: int, family: int) -> dict[str, Any]:
             interleaved=sum(rc.register(at(u), n, int(c), srng) for u, c in zip(starts, parts, strict=True)))
         cals = {k: rc.Calibration(v) for k, v in late.items()}
         arms: dict[str, Any] = {}
-        ready: dict[tuple, tuple] = {}
-        for arm, (timing, prior, sequential) in ARMS.items():
-            if (timing, prior) not in ready:
-                fit = rc.Gls(d, cals[timing], pilot, prior)
-                fit.load(counts)
-                w = fit.weights(goal)
-                ready[timing, prior] = fit, w, fit.tables(w)
-            fit, w, tables = ready[timing, prior]
-            hist, mean_law = ends[sequential]
-            arms[arm] = score(d, fit, w, tables, const, hist, mean_law, counts, pick)
+        for timing, prior in dict.fromkeys((t, p) for t, p, _ in ARMS.values()):  # one large fit alive at a time
+            fit = rc.Gls(d, cals[timing], pilot, prior)
+            fit.load(counts)
+            w = fit.weights(goal)
+            tables = fit.tables(w)
+            for arm, (arm_timing, arm_prior, sequential) in ARMS.items():
+                if (arm_timing, arm_prior) == (timing, prior):
+                    arms[arm] = score(d, fit, w, tables, const, *ends[sequential], counts, pick)
+            del fit, w, tables
         out[scenario] = arms
     return dict(family=family, scenarios=out)
 
@@ -213,11 +212,17 @@ def summarize(rows: list) -> dict[str, Any]:
 _DESIGN: dict[str, rc.Design] = {}
 
 
-def _work(task: tuple[str, str, int, int]) -> dict[str, Any]:
-    case, cache, budget, family = task
+def _work(task: tuple[str, str, int, int, Path | None]) -> dict[str, Any]:
+    case, cache, budget, family, folder = task
+    saved = folder / f"{case}_{budget}_{family}.json" if folder else None
+    if saved and saved.exists():
+        return json.loads(saved.read_text())
     if case not in _DESIGN:
         _DESIGN[case] = rc.Design(case, Path(cache))
-    return run_cell(_DESIGN[case], budget, family)
+    row = compact(run_cell(_DESIGN[case], budget, family))
+    if saved:
+        saved.write_text(json.dumps(row))
+    return row
 
 
 def report(cells: dict[str, Any]) -> None:
@@ -236,15 +241,18 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--cache", type=Path, required=True, help="H2O circuit cache (created on first use)")
     ap.add_argument("--output", type=Path, required=True, help=".json.gz record; existing cells are kept")
+    ap.add_argument("--checkpoint", type=Path, help="folder for finished families, so a stopped run can resume")
     args = ap.parse_args()
+    if args.checkpoint:
+        args.checkpoint.mkdir(parents=True, exist_ok=True)
     for spec in args.cells:
         case, millions, start, count = spec.split(":")
         began = time.monotonic()
         d = _DESIGN[case] = rc.Design(case, args.cache)
         budget = int(millions) * 1_000_000
-        tasks = [(case, str(args.cache), budget, int(start) + i) for i in range(int(count))]
+        tasks = [(case, str(args.cache), budget, int(start) + i, args.checkpoint) for i in range(int(count))]
         with ProcessPoolExecutor(args.jobs) as pool:
-            rows = [compact(r) for r in pool.map(_work, tasks)]
+            rows = list(pool.map(_work, tasks))
         record = load(args.output) if args.output.exists() else dict(schema=SCHEMA, cells={})
         assert record["schema"] == SCHEMA
         cell = dict(case=case, budget=budget, root=d.root, rows=rows, summary=summarize(rows))
