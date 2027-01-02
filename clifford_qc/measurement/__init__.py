@@ -134,6 +134,16 @@ from .adaptive_planner import (
     walsh_transform,
 )
 
+from .propagated import (
+    AssignmentBlock,
+    Moment,
+    PropagatedCovariance,
+    PropagatedPlan,
+    SettingForecast,
+    calibrated_scores,
+    plan_propagated_measurement,
+)
+
 __all__ = ["WordCache", "GroupedWordCache", "CommutatorBank", "simultaneous_z_radius",
            "jeffreys_mean_var", "empirical_bernstein_radius", "candidate_radius",
            "UniformFixed", "UniformDoubling", "VarianceProportional",
@@ -183,3 +193,5 @@ __all__ += ["DEFAULT_DRIFT_PRIOR", "DEFAULT_GAP_FLOOR", "DEFAULT_LOSS_PRIOR",
             "optimal_calibration_fraction", "plan_adaptive_endpoint",
             "proportional_integer_counts", "readout_block_jacobian",
             "readout_drift_jacobian", "titterington_optimal_shares", "walsh_transform"]
+__all__ += ["AssignmentBlock", "Moment", "PropagatedCovariance", "PropagatedPlan",
+            "SettingForecast", "calibrated_scores", "plan_propagated_measurement"]

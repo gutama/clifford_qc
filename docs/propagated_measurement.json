@@ -1,0 +1,230 @@
+{
+  "diagnostics": {
+    "refined_state": 0.00036596364769848173,
+    "refined_device": 7.033239481564493e-05,
+    "refined_calibration": 0.00013067641607256738,
+    "refined_drift": 0.0005806875496830507,
+    "refined_block_size": 4,
+    "refined_objectives": [
+      0.0013039000823335967,
+      0.0011982410878753167
+    ],
+    "refined_retries": 60,
+    "refined_above_tolerance": 0,
+    "refined_peak_terms": 24,
+    "refined_max_mean_drop": 0.0,
+    "selected_block_size": 4,
+    "candidate_objectives": [
+      0.001498252376239542,
+      0.001476147697725947
+    ],
+    "propagated_words": 49,
+    "peak_terms": 8,
+    "propagation_radii": [
+      2.304009309171878,
+      1.9517155952610155
+    ],
+    "sampling_radii": [
+      0.13429544809882957,
+      0.13429544809882957
+    ],
+    "state": 0.00025956960634143043,
+    "device": 5.904702534870414e-05,
+    "calibration": 0.00015832136596623375,
+    "drift": 0.0006917120830165228
+  },
+  "schedules": {
+    "uniform": [
+      8076,
+      [
+        15962,
+        15962
+      ]
+    ],
+    "L1": [
+      8076,
+      [
+        15962,
+        15962
+      ]
+    ],
+    "exact propagation": [
+      8464,
+      [
+        16624,
+        14912
+      ]
+    ],
+    "unprotected": [
+      11264,
+      [
+        20312,
+        8424
+      ]
+    ],
+    "truncated": [
+      8076,
+      [
+        15044,
+        16880
+      ]
+    ],
+    "rejected grouping": [
+      8180,
+      [
+        15142,
+        4274,
+        4279,
+        4062,
+        4063
+      ]
+    ],
+    "refined": [
+      8464,
+      [
+        16624,
+        14912
+      ]
+    ],
+    "uniform refined grouping": [
+      8464,
+      [
+        15768,
+        15768
+      ]
+    ]
+  },
+  "trials": 500,
+  "readout_x1.0": {
+    "uniform": {
+      "sampled_rmse": 0.02417380350385544,
+      "integrated_rmse": 0.02415716505528969,
+      "sampled_bias": 0.000269633850073868,
+      "conditional_bias": -9.182391398023792e-05,
+      "calibration_variance": 0.00014921818126508292,
+      "shot_variance": 0.00043434201061224773
+    },
+    "L1": {
+      "sampled_rmse": 0.02417380350385544,
+      "integrated_rmse": 0.02415716505528969,
+      "sampled_bias": 0.000269633850073868,
+      "conditional_bias": -9.182391398023792e-05,
+      "calibration_variance": 0.00014921818126508292,
+      "shot_variance": 0.00043434201061224773
+    },
+    "exact propagation": {
+      "sampled_rmse": 0.024399919180983904,
+      "integrated_rmse": 0.023803059613793382,
+      "sampled_bias": 0.0004444736064413872,
+      "conditional_bias": 0.00013286546106992602,
+      "calibration_variance": 0.0001293763773499728,
+      "shot_variance": 0.00043719161639708325
+    },
+    "unprotected": {
+      "sampled_rmse": 0.025638791724277382,
+      "integrated_rmse": 0.025570762574417562,
+      "sampled_bias": 0.0007868343804078149,
+      "conditional_bias": 0.0005026339353985993,
+      "calibration_variance": 0.00010978043829224684,
+      "shot_variance": 0.0005438308194719727
+    },
+    "truncated": {
+      "sampled_rmse": 0.024751283602629376,
+      "integrated_rmse": 0.024268585792958545,
+      "sampled_bias": -0.00038513442621667694,
+      "conditional_bias": -9.182391398023792e-05,
+      "calibration_variance": 0.00014921818126508292,
+      "shot_variance": 0.0004397376434939277
+    },
+    "rejected grouping": {
+      "sampled_rmse": 0.02537401894957388,
+      "integrated_rmse": 0.024857806642397947,
+      "sampled_bias": -0.00019749268358333416,
+      "conditional_bias": -0.0006221691854286723,
+      "calibration_variance": 0.00012224430754507632,
+      "shot_variance": 0.0004952791490304701
+    },
+    "refined": {
+      "sampled_rmse": 0.024399919180983907,
+      "integrated_rmse": 0.023803059613793382,
+      "sampled_bias": 0.000444473606441389,
+      "conditional_bias": 0.0001328654610699327,
+      "calibration_variance": 0.00012937637734997275,
+      "shot_variance": 0.00043719161639708325
+    },
+    "uniform refined grouping": {
+      "sampled_rmse": 0.02439864572979163,
+      "integrated_rmse": 0.023854874868570818,
+      "sampled_bias": -0.0016758448471928063,
+      "conditional_bias": 0.0001328654610699327,
+      "calibration_variance": 0.00012937637734997275,
+      "shot_variance": 0.00043966102441445347
+    }
+  },
+  "readout_x1.15": {
+    "uniform": {
+      "sampled_rmse": 0.03462804383244092,
+      "integrated_rmse": 0.03387696261113853,
+      "sampled_bias": 0.02559145307049072,
+      "conditional_bias": 0.023904643720950757,
+      "calibration_variance": 0.00014524503087398193,
+      "shot_variance": 0.00043097157345690576
+    },
+    "L1": {
+      "sampled_rmse": 0.03462804383244092,
+      "integrated_rmse": 0.03387696261113853,
+      "sampled_bias": 0.02559145307049072,
+      "conditional_bias": 0.023904643720950757,
+      "calibration_variance": 0.00014524503087398193,
+      "shot_variance": 0.00043097157345690576
+    },
+    "exact propagation": {
+      "sampled_rmse": 0.033887219258713484,
+      "integrated_rmse": 0.03379254116278677,
+      "sampled_bias": 0.024289206193460793,
+      "conditional_bias": 0.024126972224820412,
+      "calibration_variance": 0.00012594405936969147,
+      "shot_variance": 0.00043388099013169103
+    },
+    "unprotected": {
+      "sampled_rmse": 0.03537520005061511,
+      "integrated_rmse": 0.03531746632199137,
+      "sampled_bias": 0.025310544700558105,
+      "conditional_bias": 0.024492681201758727,
+      "calibration_variance": 0.00010699527613245077,
+      "shot_variance": 0.0005404367188215587
+    },
+    "truncated": {
+      "sampled_rmse": 0.034266519728286024,
+      "integrated_rmse": 0.03395462302672275,
+      "sampled_bias": 0.02484060322941301,
+      "conditional_bias": 0.023904643720950757,
+      "calibration_variance": 0.00014524503087398193,
+      "shot_variance": 0.00043623940258727883
+    },
+    "rejected grouping": {
+      "sampled_rmse": 0.03501521707392154,
+      "integrated_rmse": 0.03518270509024101,
+      "sampled_bias": 0.025227257545742704,
+      "conditional_bias": 0.024965379398389116,
+      "calibration_variance": 0.00011965380906601094,
+      "shot_variance": 0.0004948987598953477
+    },
+    "refined": {
+      "sampled_rmse": 0.033887219258713484,
+      "integrated_rmse": 0.03379254116278677,
+      "sampled_bias": 0.0242892061934608,
+      "conditional_bias": 0.02412697222482042,
+      "calibration_variance": 0.00012594405936969166,
+      "shot_variance": 0.00043388099013169103
+    },
+    "uniform refined grouping": {
+      "sampled_rmse": 0.03425638753066269,
+      "integrated_rmse": 0.03382756294967395,
+      "sampled_bias": 0.025469187217017592,
+      "conditional_bias": 0.02412697222482042,
+      "calibration_variance": 0.00012594405936969166,
+      "shot_variance": 0.00043624916700720607
+    }
+  }
+}

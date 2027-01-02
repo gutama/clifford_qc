@@ -6,6 +6,8 @@ rather than re-exported here, so ``from clifford_qc.models import hubbard``
 works in a bare install.
 """
 
+from typing import TYPE_CHECKING
+
 from .lattice import (anderson_impurity, extended_hubbard, honeycomb_links,
                       hubbard, kanamori, kitaev_honeycomb, reference_sector,
                       spin_orbital)
@@ -16,14 +18,6 @@ from .orbital import (OrbitalBasis, as_basis, givens_network, givens_rotation,
                       momentum_basis, natural_orbital_basis,
                       orbital_rotation_program, rotate_model, rotate_one_body,
                       site_basis, wavelet_basis)
-from .orbital_selection import (
-    ORBITAL_SELECTION_SCHEMA, OrbitalCandidateEvaluation, OrbitalCostModel,
-    OrbitalSelectionResult, canonical_orbital_basis, default_orbital_candidates,
-    edmiston_ruedenberg_basis, fast_model_from_fcidump, foster_boys_basis,
-    molecular_orbital_candidates, mp2_natural_orbital_basis,
-    natural_orbital_basis_from_rdm1, pilot_ci_natural_orbital_basis,
-    rotate_fcidump, run_adaptive_orbital_acase, select_orbital_basis,
-)
 from .metadata import (ANDERSON_IMPURITY, FERMIONIC_KINDS, FERMIONIC_LATTICE,
                        FERMIONIC_ORBITAL_BASIS, MODEL_KINDS,
                        MODEL_METADATA_SCHEMA, MOLECULAR, SPIN_KINDS,
@@ -65,3 +59,25 @@ __all__ = [
     "model_metadata", "validate_model_metadata", "spin_convention",
     "sector_parity_matches",
 ]
+
+
+# Orbital selection uses subspace solvers. Keep model construction, including
+# the optional chemistry pools, independent of that layer until requested.
+if TYPE_CHECKING:
+    from .orbital_selection import (
+        ORBITAL_SELECTION_SCHEMA, OrbitalCandidateEvaluation, OrbitalCostModel,
+        OrbitalSelectionResult, canonical_orbital_basis, default_orbital_candidates,
+        edmiston_ruedenberg_basis, fast_model_from_fcidump, foster_boys_basis,
+        molecular_orbital_candidates, mp2_natural_orbital_basis,
+        natural_orbital_basis_from_rdm1, pilot_ci_natural_orbital_basis,
+        rotate_fcidump, run_adaptive_orbital_acase, select_orbital_basis,
+    )
+
+
+def __getattr__(name: str):
+    if name not in __all__:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from . import orbital_selection
+    value = getattr(orbital_selection, name)
+    globals()[name] = value
+    return value
