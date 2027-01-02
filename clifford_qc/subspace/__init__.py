@@ -157,8 +157,18 @@ from .information import (
     qwc_bases_for_words, qwc_setting_resources, run_resource_aware_acase,
     score_information_candidate, select_information_candidate,
 )
+from .tail_bound import (
+    OPERATOR_TAIL_BOUND_SCHEMA, TAIL_BOUND_TRAJECTORY_SCHEMA,
+    OperatorTailBound, SpectralReference, TailBoundTrajectory,
+    adaptive_tail_bound_trajectory, bank_tail_bound, build_trial_matrix,
+    operator_tail_bound, operator_tail_bound_from_gram, tail_bound_trajectory,
+)
 
 __all__ = [
+    "OPERATOR_TAIL_BOUND_SCHEMA", "TAIL_BOUND_TRAJECTORY_SCHEMA",
+    "OperatorTailBound", "SpectralReference", "TailBoundTrajectory",
+    "adaptive_tail_bound_trajectory", "bank_tail_bound", "build_trial_matrix",
+    "operator_tail_bound", "operator_tail_bound_from_gram", "tail_bound_trajectory",
     "canonical_phase_tolerant", "deterministic_phase_pivot",
     "SecondMomentStorageError", "SecondMomentStoragePolicy", "SecondMomentStoragePreflight",
     "second_moment_storage_preflight",

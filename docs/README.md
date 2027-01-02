@@ -40,6 +40,7 @@ claim, use its declaration, result record and checker together.
 | Report sampled second moments and real-time responses | [Phase 15/16 completion](restart/PHASE15_16_COMPLETION.md), [completion contract](restart/PHASE15_16_COMPLETION_CONTRACT.md) | The sampled and polynomial workflows have declared input, uncertainty, truncation and conditioning limits. |
 | Record, resume and validate executions | [Runner and artifacts](restart/RUNNER_ARTIFACTS.md), [replay verification](restart/REPLAY_VERIFICATION.md) | Immutable receipts and recorded numerical replay do not imply byte-identical strict replay. |
 | Choose a phase convention | [Deterministic phase pivot](deterministic_phase_pivot.md) | The tolerance-based convention is opt-in and changes the representative, not the state ray. |
+| Select orbital bases, evaluate tail bounds, and run joint benchmarks | [Extensions guide](extensions.md), [joint benchmark results](../benchmarks/joint_accuracy/results.md) | Oracle-free orbital preprocessing; exact-oracle tail bound diagnostic; joint accuracy, fidelity, rank, conditioning, shot, and classical-cost benchmark. |
 
 ## Research evidence and reproduction
 
