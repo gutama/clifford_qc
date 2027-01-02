@@ -1,6 +1,7 @@
 # Recalibration when readout never stops drifting
 
-**Status: declared, not yet evaluated. Simulation only.**
+**Status: BeH2 cells evaluated and in `continuous_drift_study.json.gz`; H2O cells still running, write-up pending.
+Simulation only. The declaration below was committed in `68629d7` before evaluation.**
 
 ## Declaration
 
